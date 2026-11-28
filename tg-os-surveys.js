@@ -10,7 +10,9 @@ const yes=()=>tenant()&&typeof supa!=='undefined'&&!!supa?.from;
 const base=location.origin+location.pathname.replace(/[^/]*$/,'')+'inquerito-satisfacao.html?token=';
 const label=n=>Number(n)<=2?'Insatisfeito':Number(n)===3?'Neutro':'Satisfeito';
 const stamp=v=>v?new Date(v).toLocaleDateString('pt-PT'):'—';
-let cache={owner:'',at:0,items:[]},activeOS='',warned='';
+const completedOS=id=>(records().servicos||[]).find(os=>
+ os.status==='concluído'&&String(os.id)===String(id)&&String(os.adminId)===tenant());
+let cache={owner:'',at:0,items:[]},warned='';
 async function fetchRows(force=false){
  const t=tenant();if(!yes())return [];
  if(!force&&cache.owner===t&&Date.now()-cache.at<20000)return cache.items;
@@ -24,8 +26,8 @@ function uuidToken(){
 }
 async function linkForOS(osId){
  if(!yes())throw Error('Não tem permissões para gerar o link.');
- const os=(records().servicos||[]).find(x=>String(x.id)===String(osId)&&String(x.adminId)===tenant());
- if(!os||!os.clienteId)throw Error('OS ou cliente não encontrado.');
+ const os=completedOS(osId);
+ if(!os?.clienteId)throw Error('O inquérito só está disponível para uma OS concluída com cliente.');
  const existing=(await fetchRows()).find(r=>String(r.servico_id)===String(os.id));
  if(existing){
   if(new Date(existing.expira_em).getTime()<Date.now())throw Error('O link desta OS expirou. É necessário criar um novo inquérito.');
@@ -59,11 +61,13 @@ function shareDialog(link){
  });
  input.focus();input.select();
 }
-async function copyLink(osId){
- const button=document.querySelector('[data-sat-os-button]');
+async function copyLink(osId,button){
+ const isCurrent=()=>!button||button.isConnected&&!!button.closest('#modalGenericoOverlay.open.modal-veros');
  if(button)button.disabled=true;
- try{const row=await linkForOS(osId);shareDialog(surveyUrl(row));}
- catch(e){toast(e.message||'Erro ao gerar link.',true);}
+ try{
+  const row=await linkForOS(osId);
+  if(isCurrent()&&completedOS(osId))shareDialog(surveyUrl(row));
+ }catch(e){if(isCurrent())toast(e.message||'Erro ao gerar link.',true);}
  finally{if(button)button.disabled=false;}
 }
 function toast(message,error=false){
@@ -71,40 +75,39 @@ function toast(message,error=false){
  node.textContent=message;node.className=error?'tg-survey-toast is-error':'tg-survey-toast';node.hidden=false;
  clearTimeout(window.__tgSurveyToastTimer);window.__tgSurveyToastTimer=setTimeout(()=>node.hidden=true,6500);
 }
-function mountOS(osId){
- if(!yes())return;
- const os=(records().servicos||[]).find(x=>String(x.id)===String(osId)&&String(x.adminId)===tenant());if(!os)return;
- const target=[...document.querySelectorAll('#modalGenericoOverlay.modal-veros,.modal-overlay.open,.modal.open,[role="dialog"][open],[role="dialog"].open,.ws-os-overlay.open,.tgm-modal.open')].filter(x=>x.offsetWidth>0||x.getClientRects().length).at(-1);
- if(!target)return;
- let host=target.querySelector('[data-survey-os-action]');
- if(host?.dataset.osId===String(osId))return;
- if(!host){host=document.createElement('div');host.className='tg-survey-actions';host.dataset.surveyOsAction='';(target.querySelector('#verOsConteudo,#modalGenericoCampos,.modal-content,.modal-body,.modal-card,.tgm-modal-content')||target).append(host);}
- host.dataset.osId=String(osId);
+function mountOS(){
+ const slot=document.querySelector('#modalGenericoOverlay.open.modal-veros [data-survey-os-slot]');
+ if(!slot)return;
+ const osId=slot.dataset.surveyOsSlot;
+ if(!yes()||!completedOS(osId)){
+  slot.replaceChildren();
+  return;
+ }
+ if(slot.firstElementChild)return;
+ const host=document.createElement('div');
+ host.className='tg-survey-actions';
+ host.dataset.surveyOsAction='';
+ slot.append(host);
  host.innerHTML='<strong><i class="fas fa-star"></i> Inquérito de satisfação</strong><p>Envie um link personalizado ao cliente após a intervenção.</p><button type="button" class="btn btn-outline" data-sat-os-button>Enviar inquérito</button><button type="button" class="btn btn-outline" data-sat-view-response disabled>Ver resposta</button><small data-sat-os-state>Inquérito respondido: Não</small>';
- host.querySelector('[data-sat-os-button]').addEventListener('click',()=>copyLink(osId));
+ const send=host.querySelector('[data-sat-os-button]');
+ send.addEventListener('click',()=>copyLink(osId,send));
  host.querySelector('[data-sat-view-response]').addEventListener('click',()=>showOSResponse(osId));
  fetchRows(true).then(rows=>{
-  if(!host.isConnected||host.dataset.osId!==String(osId))return;
-  const row=rows.find(r=>String(r.servico_id)===String(osId));
+  if(!host.isConnected)return;
+  const row=rows.find(r=>String(r.servico_id)===osId);
   const answered=!!row?.respondido_em;
   host.querySelector('[data-sat-os-state]').textContent='Inquérito respondido: '+(answered?'Sim':'Não');
   host.querySelector('[data-sat-view-response]').disabled=!answered;
-  host.querySelector('[data-sat-os-button]').disabled=answered;
-  host.querySelector('[data-sat-os-button]').textContent=answered?'Já respondido':'Enviar inquérito';
+  send.disabled=answered;
+  send.textContent=answered?'Já respondido':'Enviar inquérito';
  }).catch(()=>{if(host.isConnected)host.querySelector('[data-sat-os-state]').textContent='Não foi possível consultar o estado';});
-}
-function installOS(){
- if(typeof window.abrirVerOS!=='function'||window.abrirVerOS.__surveyWrapped)return;
- const original=window.abrirVerOS;
- const wrapped=function(...args){const answer=original.apply(this,args);activeOS=String(args[0]||'');setTimeout(()=>mountOS(activeOS),180);return answer;};
- wrapped.__surveyWrapped=true;window.abrirVerOS=wrapped;
 }
 function customerName(id){return (records().clientes||[]).find(x=>String(x.id)===String(id)&&String(x.adminId)===tenant())?.nome||'Cliente';}
 function rowsForCustomer(rows,id){return rows.filter(r=>String(r.cliente_id)===String(id));}
 function technician(os){return (records().funcionarios||[]).find(p=>p.id===os?.funcionarioId)?.nome||(records().encarregados||[]).find(p=>p.id===os?.funcionarioId)?.nome||'—';}
 function showOSResponse(osId){
  if(!tenant())return;
- const os=(records().servicos||[]).find(x=>String(x.id)===String(osId)&&String(x.adminId)===tenant());
+ const os=completedOS(osId);
  if(!os)return;
  const overlay=document.createElement('div');overlay.className='tg-sat-warning';overlay.id='tgOsSurveyResponse';
  const frame=document.createElement('div');frame.className='tg-sat-warning-card tg-sat-response-dialog';
@@ -342,7 +345,7 @@ function watchCustomerSelect(event){
 }
 let ticking=false;
 function refresh(){
- if(ticking)return;ticking=true;setTimeout(()=>{ticking=false;installOS();injectCustomerTab();if(activeOS)mountOS(activeOS);removeLegacySurveyColumn();if(document.getElementById('hdcSatisfacao')&&!document.getElementById('tgOsSatisfactionDashboard'))dashboard();},200);
+ if(ticking)return;ticking=true;setTimeout(()=>{ticking=false;injectCustomerTab();mountOS();removeLegacySurveyColumn();if(document.getElementById('hdcSatisfacao')&&!document.getElementById('tgOsSatisfactionDashboard'))dashboard();},200);
 }
 document.addEventListener('change',watchCustomerSelect,true);
 document.addEventListener('tg:interface-updated',()=>{cache.at=0;refresh();dashboard();removeLegacySurveyColumn();});
@@ -364,7 +367,7 @@ document.addEventListener('click',event=>{
 document.addEventListener('DOMContentLoaded',()=>{
  observeClientNavigation();
  refresh();
- setInterval(()=>{if(tenant()){installOS();injectCustomerTab();removeLegacySurveyColumn();}if(document.getElementById('hdcSatisfacao'))dashboard();},30000);
+ setInterval(()=>{if(tenant()){injectCustomerTab();removeLegacySurveyColumn();}if(document.getElementById('hdcSatisfacao'))dashboard();},30000);
 });
-window.TGOSSurveys={linkForOS,copyLink,openCustomer,fetchRows,dashboard,warnCustomer,showOSResponse};
+window.TGOSSurveys={mountOS,linkForOS,copyLink,openCustomer,fetchRows,dashboard,warnCustomer,showOSResponse};
 })();
