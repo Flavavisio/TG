@@ -1,6 +1,7 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs'),vm=require('node:vm');
+const {criar:criarAnexos}=require('../tg-anexos.js');
 const source=fs.readFileSync('app-principal.js','utf8');
 const fn=name=>source.match(new RegExp('        (?:async )?function '+name+'\\([^]*?\\n        \\}'))[0];
 const own=x=>({adminId:'a',...x});
@@ -171,14 +172,37 @@ test('duration formatter handles exact seconds, hour boundaries, zero and invali
 test('only attendees count; early departure, lunch and three different people retain their own durations',()=>{
  const {ctx,dados}=setup({ponto:[clock('r','r','2026-11-03','08:00:01','12:00:01',{servicoId:'os',pausaAlmoco:true}),clock('r2','r','2026-11-03','13:00:01','17:00:01',{servicoId:'os'}),clock('f','f','2026-11-03','08:00:01','12:00:01',{servicoId:'os',pausaAlmoco:true})]});dados.servicos[0].funcionariosIds=['r','f','absent'];assert.equal(ctx._formatarTempoTrabalhado(Object.values(ctx._horasContabilizadasOSPorPessoa('os')).reduce((n,h)=>n+h,0)),'12 h');assert.equal(ctx._horasContabilizadasOSPorPessoa('os').absent,undefined);
 });
-test('the generated signed sheet PDF itself shows the combined team time and keeps internal costs private',async()=>{
- for(const tipo of ['empresa','cliente']){
-  const {ctx,dados}=standaloneTeamExample(),output=[];const before=JSON.stringify(dados);
-  const target={lastAutoTable:{finalY:30},text:t=>output.push(String(t)),splitTextToSize:t=>[String(t)],getTextWidth:t=>String(t).length*2,autoTable:o=>{output.push(JSON.stringify(o.body));target.lastAutoTable={finalY:30}}};
+test('the signed sheet PDF includes the signature and team time while keeping costs internal',async()=>{
+ const base='https://projeto.example.invalid';
+ const path='empresa/folhasObra/signed/assinatura.png';
+ const reference=base+'/storage/v1/object/public/anexos-privados/'+path;
+ const png='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aS1kAAAAASUVORK5CYII=';
+ const data=Buffer.from(png,'base64');
+ const inline='data:image/png;base64,'+png;
+ class FileReader {
+  async readAsDataURL(blob){
+   try { this.result='data:'+blob.type+';base64,'+Buffer.from(await blob.arrayBuffer()).toString('base64'); }
+   catch(error){ this.onerror(error);return; }
+   this.onload();
+  }
+ }
+ for(const assinatura of [inline,reference]) for(const tipo of ['empresa','cliente']){
+  const {ctx,dados}=standaloneTeamExample(),output=[],images=[],downloads=[],saved=[];
+  dados.folhasObra[0].assinatura=assinatura;
+  dados.folhasObra[0].assinaturaNome='Cliente de teste';
+  const before=JSON.stringify(dados);
+  const target={lastAutoTable:{finalY:30},text:t=>output.push(String(t)),splitTextToSize:t=>[String(t)],getTextWidth:t=>String(t).length*2,autoTable:o=>{output.push(JSON.stringify(o.body));target.lastAutoTable={finalY:30}},addImage:(source,format)=>images.push([source,format])};
   const doc=new Proxy(target,{get:(o,k)=>k in o?o[k]:()=>{}});
-  Object.assign(ctx,{window:{jspdf:{jsPDF:class{constructor(){return doc}}}},obterDescricaoOS:()=> 'OS-EXEMPLO-2',obterLogoEmpresa:()=>({nome:'Empresa exemplo',logo:null}),obterClienteDaFolha:()=>null});
+  const supa={storage:{from:bucket=>({async download(caminho){
+   downloads.push([bucket,caminho]);return {data:new Blob([data],{type:'image/png'})};
+  }})}};
+  Object.assign(ctx,{window:{jspdf:{jsPDF:class{constructor(){return doc}}}},anexosTG:criarAnexos(supa,base),FileReader,_tgGuardarPdf:(pdf,name)=>saved.push([pdf,name]),obterDescricaoOS:()=> 'OS-EXEMPLO-2',obterLogoEmpresa:()=>({nome:'Empresa exemplo',logo:null}),obterClienteDaFolha:()=>null});
   vm.runInContext(fn('gerarPDFFolha'),ctx);await ctx.gerarPDFFolha('signed',tipo);
   const text=output.join(' ');assert.match(text,/58 min 39 s/);assert.match(text,/29 min 37 s/);assert.match(text,/29 min 2 s/);assert.match(text,/Responsável pela folha/i);
+  assert.match(text,/Assinatura do cliente \(Cliente de teste\)/);
+  assert.deepEqual(images,[[inline,'PNG']]);
+  assert.deepEqual(downloads,assinatura===reference?[['anexos-privados',path]]:[]);
+  assert.deepEqual(saved,[[doc,'folha_OS_EXEMPLO_2_'+(tipo==='empresa'?'interno':'cliente')+'.pdf']]);
   if(tipo==='empresa')assert.match(text,/10\.76 €/);else assert.doesNotMatch(text,/10\.76|4\.84|5\.92|USO INTERNO/);
   assert.equal(JSON.stringify(dados),before);
  }
