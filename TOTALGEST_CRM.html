@@ -4,18 +4,18 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Total Gest — CRM Comercial</title>
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" integrity="sha384-t1nt8BQoYMLFN5p42tRAtuAAFQaCQODekUVeKKZrEnEyp4H2R0RHFz0KWpmj7i8g" crossorigin="anonymous">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/canvas-confetti/1.9.3/confetti.browser.min.js"></script>
-<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css">
-<link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css">
-<script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2" integrity="sha384-7i/4BYWz4Mn+lJfg2HWfEPfZQ7tmFKF3CTSKlXBpxWjNlLjcg+T6smpHG4gLmU1u" crossorigin="anonymous"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" integrity="sha384-JcnsjUPPylna1s1fvi1u12X5qjY5OL56iySh75FdtrwhO/SWXgMjoVqcKyIIWOLk" crossorigin="anonymous"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js" integrity="sha384-fCAW/rDWORTbQXSiB7mOg0QtQ5c+r0f544y6XoKjuVva0nMBlCpNUjiFeG5iMdS3" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js" integrity="sha384-sPwMflxqfAN+Q5mvlkLmHiX3PORGbZSXHiSGPTXT9VHCD/AB+b+r+vJWsqprv+7k" crossorigin="anonymous"></script>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha384-sHL9NAb7lN7rfvG5lfHpm643Xkcjzp4jFvuavGOndn6pjVqS6ny56CAt3nsEVT4H" crossorigin="anonymous">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha384-cxOPjt7s7Iz04uaHJceBmS+qpjv2JkIHNVcuOrM+YHwZOmJGBXI00mdUXEq65HTH" crossorigin="anonymous"></script>
+<link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" integrity="sha384-pmjIAcz2bAn0xukfxADbZIb3t8oRT9Sv0rvO+BR5Csr6Dhqq+nZs59P0pPKQJkEV" crossorigin="anonymous">
+<link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" integrity="sha384-wgw+aLYNQ7dlhK47ZPK7FRACiq7ROZwgFNg0m04avm4CaXS+Z9Y7nMu8yNjBKYC+" crossorigin="anonymous">
+<script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js" integrity="sha384-eXVCORTRlv4FUUgS/xmOyr66XBVraen8ATNLMESp92FKXLAMiKkerixTiBvXriZr" crossorigin="anonymous"></script>
 <style>
     :root {
         --navy:#0f2044; --navy-deep:#0a1730; --navy-light:#1e3a6e; --navy-mid:#1c3363;
@@ -662,7 +662,8 @@
         function gerarId() {
             return Date.now().toString(36) + Math.random().toString(36).substring(2, 6);
         }
-        function escapeHtmlSimples(s) { return String(s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+        function escapeHtmlSimples(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+        function escapeArgumentoEvento(valor) { return escapeHtmlSimples(JSON.stringify(String(valor))); }
         function getDataHoje() {
             return new Date().toISOString().slice(0, 10);
         }
@@ -826,9 +827,17 @@
                 dados[col] = (data || []).map(M[col].from);
             });
         }
-        function mostrarStatusCRM(msg) {
+        function mostrarStatusCRM(msg, acao) {
             const el = document.getElementById('statusToast');
-            el.innerHTML = msg;
+            el.textContent = msg;
+            if (acao) {
+                const botao = document.createElement('button');
+                botao.type = 'button';
+                botao.textContent = acao.rotulo;
+                botao.className = 'btn btn-sm btn-outline';
+                botao.addEventListener('click', acao.executar);
+                el.append(' ', botao);
+            }
             el.style.display = 'block';
             clearTimeout(window._statusToastTimer);
             window._statusToastTimer = setTimeout(() => { el.style.display = 'none'; }, 6000);
@@ -873,7 +882,10 @@
                 if (error) { console.error('upsert ' + meta.tabela + ':', error.message); houveErro = error; }
             }
             if (houveErro) {
-                mostrarStatusCRM('⚠️ Algumas alterações podem não ter sido guardadas no servidor: ' + houveErro.message + ' <a onclick="guardarDados(dados)">Tentar de novo</a>');
+                mostrarStatusCRM('⚠️ Algumas alterações podem não ter sido guardadas no servidor: ' + houveErro.message, {
+                    rotulo: 'Tentar de novo',
+                    executar: () => guardarDados(dados).catch(() => {})
+                });
                 throw houveErro;
             }
             window._tgModuleUnsynced = false;
@@ -891,7 +903,10 @@
             const { error } = await supa.from(meta.tabela).delete().eq('id', id);
             if (error) {
                 console.error('apagar ' + meta.tabela + ':', error.message);
-                mostrarStatusCRM('⚠️ Não foi possível apagar no servidor: ' + error.message + ' <a onclick="location.reload()">Recarregar</a>');
+                mostrarStatusCRM('⚠️ Não foi possível apagar no servidor: ' + error.message, {
+                    rotulo: 'Recarregar',
+                    executar: () => location.reload()
+                });
             }
             if (!error) _tgModuleSaved([col]);
         }
@@ -971,7 +986,7 @@
                     selResp.style.display = '';
                     const pessoas = _pessoasParaAtribuir(tid);
                     const valorAtual = selResp.value;
-                    selResp.innerHTML = '<option value="">Todos os responsáveis</option>' + pessoas.map(p => `<option value="${p.id}">${escapeHtmlSimples(p.nome)}</option>`).join('');
+                    selResp.innerHTML = '<option value="">Todos os responsáveis</option>' + pessoas.map(p => `<option value="${escapeHtmlSimples(p.id)}">${escapeHtmlSimples(p.nome)}</option>`).join('');
                     selResp.value = valorAtual;
                 } else {
                     selResp.style.display = 'none'; // vendedor não precisa de filtrar — já só vê as suas
@@ -992,7 +1007,7 @@
             cont.innerHTML = colunas.map(col => {
                 const nestaColuna = leads.filter(l => l.estado === col.key);
                 return `
-                <div class="kanban-col" ondragover="leadDragOver(event)" ondragleave="leadDragLeave(event)" ondrop="leadDrop(event,'${col.key}')">
+                <div class="kanban-col" ondragover="leadDragOver(event)" ondragleave="leadDragLeave(event)" ondrop="leadDrop(event,${escapeArgumentoEvento(col.key)})">
                     <div class="kanban-col-head">
                         <span class="kanban-col-dot" style="background:${col.cor};"></span>
                         <span class="kanban-col-title">${col.label}</span>
@@ -1014,7 +1029,7 @@
                 ${(l.telefone || l.telemovel) ? `<a href="tel:${escapeHtmlSimples(l.telefone || l.telemovel)}" onclick="event.stopPropagation()" title="Ligar" class="lead-card-contato"><i class="fas fa-phone"></i></a>` : ''}
                 ${l.email ? `<a href="mailto:${escapeHtmlSimples(l.email)}" onclick="event.stopPropagation()" title="Email" class="lead-card-contato"><i class="fas fa-envelope"></i></a>` : ''}
             `;
-            return `<div class="kanban-card" style="border-left-color:${cor};" draggable="true" ondragstart="leadDragStart(event,'${l.id}')" onclick="abrirModalLead('${l.id}')">
+            return `<div class="kanban-card" style="border-left-color:${cor};" draggable="true" ondragstart="leadDragStart(event,${escapeArgumentoEvento(l.id)})" onclick="abrirModalLead(${escapeArgumentoEvento(l.id)})">
                 <div class="titulo">${escapeHtmlSimples(l.empresa)}</div>
                 ${l.nomeContacto ? `<div class="sub">${escapeHtmlSimples(l.nomeContacto)}</div>` : ''}
                 <div class="rodape">
@@ -1078,11 +1093,11 @@
             document.getElementById('modalGenericoTitulo').textContent = lead ? 'Editar Lead' : 'Novo Lead';
             const campoResponsavel = ehGestor
                 ? `<div class="form-group"><label>Responsável comercial</label>
-                    <select id="lead_responsavel"><option value="">— Sem responsável —</option>${pessoas.map(p => `<option value="${p.id}" ${lead && lead.responsavelComercial === p.id ? 'selected' : ''}>${escapeHtmlSimples(p.nome)}</option>`).join('')}</select>
+                    <select id="lead_responsavel"><option value="">— Sem responsável —</option>${pessoas.map(p => `<option value="${escapeHtmlSimples(p.id)}" ${lead && lead.responsavelComercial === p.id ? 'selected' : ''}>${escapeHtmlSimples(p.nome)}</option>`).join('')}</select>
                   </div>`
                 : `<div class="form-group"><label>Responsável comercial</label>
-                    <select id="lead_responsavel" disabled><option value="${usuarioLogado.id}" selected>${escapeHtmlSimples(usuarioLogado.nome || 'Eu')} (tu)</option></select>
-                    <input type="hidden" id="lead_responsavel_valor" value="${usuarioLogado.id}" />
+                    <select id="lead_responsavel" disabled><option value="${escapeHtmlSimples(usuarioLogado.id)}" selected>${escapeHtmlSimples(usuarioLogado.nome || 'Eu')} (tu)</option></select>
+                    <input type="hidden" id="lead_responsavel_valor" value="${escapeHtmlSimples(usuarioLogado.id)}" />
                     <div class="help-text">Leads que crias ficam automaticamente atribuídas a ti.</div>
                   </div>`;
             const moradaInicial = (lead && lead.morada) || preset?.morada || '';
@@ -1098,7 +1113,7 @@
                 <div class="form-group"><label>Telefone</label><input type="text" id="lead_telefone" placeholder="+351 912345678" oninput="aplicarMascaraTelefone(this)" value="${lead && lead.telefone ? escapeHtmlSimples(lead.telefone) : ''}" /></div>
                 <div class="form-group"><label>Email</label><input type="email" id="lead_email" value="${lead && lead.email ? escapeHtmlSimples(lead.email) : ''}" /></div>
                 <div class="form-group"><label>Morada</label><input type="text" id="lead_morada" placeholder="Rua, número, código postal, cidade" value="${escapeHtmlSimples(moradaInicial)}" />
-                    ${latInicial !== '' ? `<div class="help-text"><i class="fas fa-map-pin"></i> Pin já colocado no mapa.</div>` : (lead ? `<div style="margin-top:6px;"><button type="button" class="btn btn-sm" style="background:#f1f5f9;" onclick="salvarLead('${lead.id}', true)"><i class="fas fa-map-pin"></i> Criar/atualizar pin no mapa</button></div>` : `<div class="help-text">Depois de guardar a lead, podes criar o pin dela no mapa.</div>`)}
+                    ${latInicial !== '' ? `<div class="help-text"><i class="fas fa-map-pin"></i> Pin já colocado no mapa.</div>` : (lead ? `<div style="margin-top:6px;"><button type="button" class="btn btn-sm" style="background:#f1f5f9;" onclick="salvarLead(${escapeArgumentoEvento(lead.id)}, true)"><i class="fas fa-map-pin"></i> Criar/atualizar pin no mapa</button></div>` : `<div class="help-text">Depois de guardar a lead, podes criar o pin dela no mapa.</div>`)}
                 </div>
                 <input type="hidden" id="lead_lat" value="${latInicial}" />
                 <input type="hidden" id="lead_lng" value="${lngInicial}" />
@@ -1125,11 +1140,11 @@
                 <div class="form-group"><label>Observações</label><textarea id="lead_observacoes">${lead && lead.observacoes ? escapeHtmlSimples(lead.observacoes) : ''}</textarea></div>
                 ${lead ? `<div class="form-group"><label>Fase do lead</label><select id="lead_estado">${LEAD_ESTADOS.concat([{ key: 'perdido', label: 'Perdido' }]).map(e => `<option value="${e.key}" ${lead.estado === e.key ? 'selected' : ''}>${e.label}</option>`).join('')}</select></div>` : ''}
                 ${lead ? `<div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;">
-                    <button type="button" class="btn btn-sm" style="background:#f1f5f9;" onclick="registarAtividadeComercial('${lead.id}', null)"><i class="fas fa-comment-dots"></i> Registar atividade</button>
-                    <button type="button" class="btn btn-sm" style="background:#f1f5f9;" onclick="document.getElementById('modalGenericoOverlay').classList.remove('open');abrirEditorProposta(null,null,'${lead.id}')"><i class="fas fa-file-invoice-dollar"></i> Criar orçamento</button>
+                    <button type="button" class="btn btn-sm" style="background:#f1f5f9;" onclick="registarAtividadeComercial(${escapeArgumentoEvento(lead.id)}, null)"><i class="fas fa-comment-dots"></i> Registar atividade</button>
+                    <button type="button" class="btn btn-sm" style="background:#f1f5f9;" onclick="document.getElementById('modalGenericoOverlay').classList.remove('open');abrirEditorProposta(null,null,${escapeArgumentoEvento(lead.id)})"><i class="fas fa-file-invoice-dollar"></i> Criar orçamento</button>
                 </div>` : ''}
                 ${lead ? _leadHistoricoAtividadesHTML(lead.id) : ''}
-                ${lead ? `<div style="margin-top:8px;"><button type="button" class="btn btn-sm" style="background:#fee2e2;color:#991b1b;" onclick="excluirLead('${lead.id}')"><i class="fas fa-trash"></i> Eliminar lead</button></div>` : ''}
+                ${lead ? `<div style="margin-top:8px;"><button type="button" class="btn btn-sm" style="background:#fee2e2;color:#991b1b;" onclick="excluirLead(${escapeArgumentoEvento(lead.id)})"><i class="fas fa-trash"></i> Eliminar lead</button></div>` : ''}
             `;
             document.getElementById('modalGenericoForm').onsubmit = function (ev) { ev.preventDefault(); salvarLead(id); };
             document.getElementById('modalGenericoOverlay').classList.add('open');
@@ -1239,10 +1254,10 @@
             document.getElementById('modalGenericoCampos').innerHTML = `
                 <p class="help-text" style="margin-bottom:14px;">${escapeHtmlSimples(morada || 'Localização selecionada no mapa')}</p>
                 <div style="display:flex;flex-direction:column;gap:10px;">
-                    <button type="button" class="btn btn-outline" style="justify-content:flex-start;padding:14px 16px;" onclick="document.getElementById('modalGenericoOverlay').classList.remove('open');abrirModalVisita(null, null, {lat: ${latlng.lat}, lng: ${latlng.lng}, morada: '${escapeHtmlSimples(morada || '').replace(/'/g, "\\'")}'});">
+                    <button type="button" class="btn btn-outline" style="justify-content:flex-start;padding:14px 16px;" onclick="document.getElementById('modalGenericoOverlay').classList.remove('open');abrirModalVisita(null, null, {lat: ${Number(latlng.lat)}, lng: ${Number(latlng.lng)}, morada: ${escapeArgumentoEvento(morada || '')}});">
                         <i class="fas fa-map-pin" style="margin-right:10px;color:#0ea5e9;"></i> Pin / Visita <span class="help-text" style="margin-left:auto;">Marcar um local a visitar</span>
                     </button>
-                    <button type="button" class="btn btn-outline" style="justify-content:flex-start;padding:14px 16px;" onclick="document.getElementById('modalGenericoOverlay').classList.remove('open');abrirModalLead(null, {lat: ${latlng.lat}, lng: ${latlng.lng}, morada: '${escapeHtmlSimples(morada || '').replace(/'/g, "\\'")}'});">
+                    <button type="button" class="btn btn-outline" style="justify-content:flex-start;padding:14px 16px;" onclick="document.getElementById('modalGenericoOverlay').classList.remove('open');abrirModalLead(null, {lat: ${Number(latlng.lat)}, lng: ${Number(latlng.lng)}, morada: ${escapeArgumentoEvento(morada || '')}});">
                         <i class="fas fa-bullseye" style="margin-right:10px;color:#f4520e;"></i> Lead <span class="help-text" style="margin-left:auto;">Um potencial cliente novo</span>
                     </button>
                 </div>
@@ -1257,8 +1272,8 @@
             if (telefone) html += `<a href="tel:${escapeHtmlSimples(telefone)}" class="mapa-mini-btn" title="Ligar"><i class="fas fa-phone"></i></a>`;
             if (telWpp) html += `<a href="https://wa.me/${telWpp}" target="_blank" rel="noopener" class="mapa-mini-btn" title="WhatsApp"><i class="fab fa-whatsapp"></i></a>`;
             if (email) html += `<a href="mailto:${escapeHtmlSimples(email)}" class="mapa-mini-btn" title="Email"><i class="fas fa-envelope"></i></a>`;
-            if (visitaId) html += `<button type="button" class="mapa-mini-btn" title="Registar Visita" onclick="_mapaRegistarVisitaRapido('${visitaId}')"><i class="fas fa-clipboard-check"></i></button>`;
-            html += `<button type="button" class="mapa-mini-btn" title="Criar Orçamento" onclick="_mapaAbrirOrcamentoDePin('${leadIdParaOrcamento || ''}', '${visitaId || ''}', '${escapeHtmlSimples(nome || '').replace(/'/g, "\\'")}')"><i class="fas fa-file-invoice-dollar"></i></button>`;
+            if (visitaId) html += `<button type="button" class="mapa-mini-btn" title="Registar Visita" onclick="_mapaRegistarVisitaRapido(${escapeArgumentoEvento(visitaId)})"><i class="fas fa-clipboard-check"></i></button>`;
+            html += `<button type="button" class="mapa-mini-btn" title="Criar Orçamento" onclick="_mapaAbrirOrcamentoDePin(${escapeArgumentoEvento(leadIdParaOrcamento || '')}, ${escapeArgumentoEvento(visitaId || '')}, ${escapeArgumentoEvento(nome || '')})"><i class="fas fa-file-invoice-dollar"></i></button>`;
             html += `<button type="button" class="mapa-mini-btn" title="Detalhes" onclick="${botaoEditarOnclick}"><i class="fas fa-circle-info"></i></button>`;
             html += '</div>';
             return html;
@@ -1301,7 +1316,7 @@
                 selVend.style.display = '';
                 if (!selVend.dataset.preenchido) {
                     const pessoas = _todosVendedoresParaMapa();
-                    selVend.innerHTML = '<option value="">Todos os vendedores</option>' + pessoas.map(p => `<option value="${p.id}">${escapeHtmlSimples(p.nome)}</option>`).join('');
+                    selVend.innerHTML = '<option value="">Todos os vendedores</option>' + pessoas.map(p => `<option value="${escapeHtmlSimples(p.id)}">${escapeHtmlSimples(p.nome)}</option>`).join('');
                     selVend.dataset.preenchido = '1';
                 }
             } else {
@@ -1383,7 +1398,7 @@
                         ${l.nomeContacto ? `<span style="color:#666;">${escapeHtmlSimples(l.nomeContacto)}</span><br>` : ''}
                         <span style="color:#666;">${escapeHtmlSimples(l.morada || '')}</span><br>
                         <span style="color:${cor};font-weight:600;">${escapeHtmlSimples(nomeVendedor(l.responsavelComercial))}</span>
-                        ${_mapaBotoesRapidos(l.empresa, l.telefone || l.telemovel, l.email, l.id, `abrirModalLead('${l.id}')`)}
+                        ${_mapaBotoesRapidos(l.empresa, l.telefone || l.telemovel, l.email, l.id, `abrirModalLead(${escapeArgumentoEvento(l.id)})`)}
                     </div>
                 `);
                 bounds.push([l.lat, l.lng]);
@@ -1397,16 +1412,16 @@
                     iconSize: [16, 16], iconAnchor: [8, 16]
                 });
                 const marker = L.marker([v.lat, v.lng], { icon }).addTo(_mapaMarkersLayer);
-                marker.bindTooltip(`<b>${escapeHtmlSimples(v.nome || 'Pin')}</b><br>${escapeHtmlSimples(nomeVendedor(v.responsavelId))}${v.data ? '<br>📅 ' + v.data : ''}`, { direction: 'top', offset: [0, -14] });
+                marker.bindTooltip(`<b>${escapeHtmlSimples(v.nome || 'Pin')}</b><br>${escapeHtmlSimples(nomeVendedor(v.responsavelId))}${v.data ? '<br>📅 ' + escapeHtmlSimples(v.data) : ''}`, { direction: 'top', offset: [0, -14] });
                 const leadLigada = v.leadId ? dados.leads?.find(l => l.id === v.leadId) : null;
                 marker.bindPopup(`
                     <div style="min-width:190px;font-size:.82rem;">
                         <b>${escapeHtmlSimples(v.nome || 'Pin')}</b><br>
                         <span style="color:#666;">${escapeHtmlSimples(v.morada || '')}</span><br>
                         <span style="color:${cor};font-weight:600;">${escapeHtmlSimples(nomeVendedor(v.responsavelId))}</span>
-                        ${v.data ? `<br>📅 ${v.data}${v.hora ? ' às ' + v.hora : ''}` : ''}
+                        ${v.data ? `<br>📅 ${escapeHtmlSimples(v.data)}${v.hora ? ' às ' + escapeHtmlSimples(v.hora) : ''}` : ''}
                         <br><span style="text-transform:capitalize;">${v.estado === 'concluida' ? '✅ Concluída' : '🕓 Planeada'}</span>
-                        ${_mapaBotoesRapidos(v.nome, leadLigada?.telefone || leadLigada?.telemovel, leadLigada?.email, v.leadId, `abrirModalVisita('${v.id}')`, v.id)}
+                        ${_mapaBotoesRapidos(v.nome, leadLigada?.telefone || leadLigada?.telemovel, leadLigada?.email, v.leadId, `abrirModalVisita(${escapeArgumentoEvento(v.id)})`, v.id)}
                     </div>
                 `);
                 bounds.push([v.lat, v.lng]);
@@ -1434,8 +1449,8 @@
             const lngInicial = visita?.lng ?? preset?.lng ?? '';
             document.getElementById('modalGenericoTitulo').textContent = visita ? 'Editar Pin / Visita' : 'Novo Pin / Visita';
             const campoResponsavel = ehGestor
-                ? `<div class="form-group"><label>Vendedor</label><select id="visita_responsavel">${pessoas.map(p => `<option value="${p.id}" ${(visita?.responsavelId || usuarioLogado.id) === p.id ? 'selected' : ''}>${escapeHtmlSimples(p.nome)}</option>`).join('')}</select></div>`
-                : `<div class="form-group"><label>Vendedor</label><select id="visita_responsavel" disabled><option value="${usuarioLogado.id}" selected>${escapeHtmlSimples(usuarioLogado.nome || 'Eu')} (tu)</option></select><input type="hidden" id="visita_responsavel_valor" value="${usuarioLogado.id}" /></div>`;
+                ? `<div class="form-group"><label>Vendedor</label><select id="visita_responsavel">${pessoas.map(p => `<option value="${escapeHtmlSimples(p.id)}" ${(visita?.responsavelId || usuarioLogado.id) === p.id ? 'selected' : ''}>${escapeHtmlSimples(p.nome)}</option>`).join('')}</select></div>`
+                : `<div class="form-group"><label>Vendedor</label><select id="visita_responsavel" disabled><option value="${escapeHtmlSimples(usuarioLogado.id)}" selected>${escapeHtmlSimples(usuarioLogado.nome || 'Eu')} (tu)</option></select><input type="hidden" id="visita_responsavel_valor" value="${escapeHtmlSimples(usuarioLogado.id)}" /></div>`;
             document.getElementById('modalGenericoCampos').innerHTML = `
                 <div class="form-group"><label>Nome / referência *</label><input type="text" id="visita_nome" value="${escapeHtmlSimples(visita?.nome || lead?.empresa || '')}" required /></div>
                 <div class="form-group"><label>Morada *</label><input type="text" id="visita_morada" placeholder="Rua, número, código postal, cidade" value="${escapeHtmlSimples(moradaInicial)}" required /></div>
@@ -1452,7 +1467,7 @@
                 <input type="hidden" id="visita_lng" value="${lngInicial}" />
                 <input type="hidden" id="visita_morada_original" value="${escapeHtmlSimples(moradaInicial)}" />
                 ${latInicial !== '' ? `<div style="margin-top:8px;"><a href="https://www.mapillary.com/app/?lat=${latInicial}&lng=${lngInicial}&z=18&focus=map" target="_blank" rel="noopener" class="btn btn-sm" style="background:#eef0f7;text-decoration:none;color:#161c2c;"><i class="fas fa-camera"></i> Ver Street View (Mapillary)</a></div>` : ''}
-                ${visita ? `<div style="margin-top:8px;"><button type="button" class="btn btn-sm" style="background:#fee2e2;color:#991b1b;" onclick="excluirVisita('${visita.id}')"><i class="fas fa-trash"></i> Eliminar pin</button></div>` : ''}
+                ${visita ? `<div style="margin-top:8px;"><button type="button" class="btn btn-sm" style="background:#fee2e2;color:#991b1b;" onclick="excluirVisita(${escapeArgumentoEvento(visita.id)})"><i class="fas fa-trash"></i> Eliminar pin</button></div>` : ''}
             `;
             document.getElementById('modalGenericoForm').onsubmit = function (ev) { ev.preventDefault(); salvarVisita(id); };
             document.getElementById('modalGenericoOverlay').classList.add('open');
@@ -1543,7 +1558,7 @@
                 const nestaColuna = oports.filter(o => o.estado === col.key);
                 const totalColuna = nestaColuna.reduce((s, o) => s + (Number(o.valor) || 0), 0);
                 return `
-                <div class="kanban-col" ondragover="oportDragOver(event)" ondragleave="oportDragLeave(event)" ondrop="oportDrop(event,'${col.key}')">
+                <div class="kanban-col" ondragover="oportDragOver(event)" ondragleave="oportDragLeave(event)" ondrop="oportDrop(event,${escapeArgumentoEvento(col.key)})">
                     <div class="kanban-col-head">
                         <span class="kanban-col-dot" style="background:${col.cor};"></span>
                         <span class="kanban-col-title">${col.label}</span>
@@ -1558,7 +1573,7 @@
         }
         function _oportCardHTML(o, cor) {
             const cli = o.clienteId ? (dados.clientes?.find(c => c.id === o.clienteId)?.nome) : null;
-            return `<div class="kanban-card" style="border-left-color:${cor};" draggable="true" ondragstart="oportDragStart(event,'${o.id}')" onclick="abrirModalOportunidade('${o.id}')">
+            return `<div class="kanban-card" style="border-left-color:${cor};" draggable="true" ondragstart="oportDragStart(event,${escapeArgumentoEvento(o.id)})" onclick="abrirModalOportunidade(${escapeArgumentoEvento(o.id)})">
                 <div class="titulo">${escapeHtmlSimples(o.nome)}</div>
                 ${cli ? `<div class="sub">${escapeHtmlSimples(cli)}</div>` : ''}
                 <div class="valor">${_fmtEuro(o.valor)}</div>
@@ -1592,24 +1607,24 @@
             document.getElementById('modalGenericoCampos').innerHTML = `
                 <div class="form-group"><label>Nome do negócio *</label><input type="text" id="oport_nome" value="${oport ? escapeHtmlSimples(oport.nome) : (leadOrigem ? escapeHtmlSimples(leadOrigem.empresa) : '')}" required /></div>
                 <div class="form-group"><label>Cliente</label>
-                    <select id="oport_cliente"><option value="">— Sem cliente associado —</option>${clientesTenant.map(c => `<option value="${c.id}" ${oport && oport.clienteId === c.id ? 'selected' : ''}>${escapeHtmlSimples(c.nome)}</option>`).join('')}</select>
+                    <select id="oport_cliente"><option value="">— Sem cliente associado —</option>${clientesTenant.map(c => `<option value="${escapeHtmlSimples(c.id)}" ${oport && oport.clienteId === c.id ? 'selected' : ''}>${escapeHtmlSimples(c.nome)}</option>`).join('')}</select>
                 </div>
                 <div class="form-group"><label>Contacto</label><input type="text" id="oport_contacto" value="${oport && oport.contacto ? escapeHtmlSimples(oport.contacto) : (leadOrigem ? escapeHtmlSimples(leadOrigem.nomeContacto || '') : '')}" /></div>
                 <div class="form-group"><label>Valor (€) *</label><input type="number" step="0.01" min="0" id="oport_valor" value="${oport ? oport.valor : ''}" required /></div>
                 <div class="form-group"><label>Margem prevista (%)</label><input type="number" step="0.1" min="0" max="100" id="oport_margem" value="${oport && oport.margemPrevista != null ? oport.margemPrevista : ''}" /></div>
                 <div class="form-group"><label>Comissão (%)</label><input type="number" step="0.1" min="0" max="100" id="oport_comissao" value="${oport && oport.comissaoPercentagem != null ? oport.comissaoPercentagem : ''}" /></div>
                 <div class="form-group"><label>Data prevista de fecho</label><input type="date" id="oport_data_fecho" value="${oport && oport.dataPrevistaFecho ? oport.dataPrevistaFecho : ''}" /></div>
-                <div class="form-group"><label>Responsável</label><select id="oport_responsavel"><option value="">— Sem responsável —</option>${pessoas.map(p => `<option value="${p.id}" ${oport && oport.responsavel === p.id ? 'selected' : ''}>${escapeHtmlSimples(p.nome)}</option>`).join('')}</select></div>
+                <div class="form-group"><label>Responsável</label><select id="oport_responsavel"><option value="">— Sem responsável —</option>${pessoas.map(p => `<option value="${escapeHtmlSimples(p.id)}" ${oport && oport.responsavel === p.id ? 'selected' : ''}>${escapeHtmlSimples(p.nome)}</option>`).join('')}</select></div>
                 <div class="form-group"><label>Concorrente</label><input type="text" id="oport_concorrente" value="${oport && oport.concorrente ? escapeHtmlSimples(oport.concorrente) : ''}" /></div>
                 <div class="form-group"><label>Produtos / Serviços</label><textarea id="oport_produtos">${oport && oport.produtosServicos ? escapeHtmlSimples(oport.produtosServicos) : ''}</textarea></div>
                 <div class="form-group"><label>Descrição</label><textarea id="oport_descricao">${oport && oport.descricao ? escapeHtmlSimples(oport.descricao) : ''}</textarea></div>
                 ${oport ? `<div class="form-group"><label>Fase da oportunidade</label><select id="oport_estado">${OPORT_ESTADOS.concat([{ key: 'perdido', label: 'Perdido' }]).map(e => `<option value="${e.key}" ${oport.estado === e.key ? 'selected' : ''}>${e.label}</option>`).join('')}</select></div>` : ''}
                 ${oport && oport.estado === 'ganho' && oport.comissaoPercentagem ? `<div class="form-group ff-span2" style="background:#f0fdf4;border-radius:8px;padding:10px;">
-                    <label style="display:flex;align-items:center;gap:8px;font-weight:400;margin:0;"><input type="checkbox" id="oport_comissao_paga" ${oport.comissaoPaga ? 'checked' : ''} style="width:auto;" onchange="_oportToggleComissaoPaga('${oport.id}', this.checked)" /> Comissão paga (${_fmtEuro((oport.valor || 0) * (oport.comissaoPercentagem || 0) / 100)})</label>
+                    <label style="display:flex;align-items:center;gap:8px;font-weight:400;margin:0;"><input type="checkbox" id="oport_comissao_paga" ${oport.comissaoPaga ? 'checked' : ''} style="width:auto;" onchange="_oportToggleComissaoPaga(${escapeArgumentoEvento(oport.id)}, this.checked)" /> Comissão paga (${_fmtEuro((oport.valor || 0) * (oport.comissaoPercentagem || 0) / 100)})</label>
                 </div>` : ''}
                 ${oport ? `<div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;">
-                    <button type="button" class="btn btn-sm" style="background:#f1f5f9;" onclick="mudarTabCRM('propostas'); abrirEditorProposta(null,'${oport.id}')"><i class="fas fa-file-invoice-dollar"></i> Criar proposta a partir daqui</button>
-                    <button type="button" class="btn btn-sm" style="background:#fee2e2;color:#991b1b;" onclick="excluirOportunidade('${oport.id}')"><i class="fas fa-trash"></i> Eliminar</button>
+                    <button type="button" class="btn btn-sm" style="background:#f1f5f9;" onclick="mudarTabCRM('propostas'); abrirEditorProposta(null,${escapeArgumentoEvento(oport.id)})"><i class="fas fa-file-invoice-dollar"></i> Criar proposta a partir daqui</button>
+                    <button type="button" class="btn btn-sm" style="background:#fee2e2;color:#991b1b;" onclick="excluirOportunidade(${escapeArgumentoEvento(oport.id)})"><i class="fas fa-trash"></i> Eliminar</button>
                 </div>` : ''}
             `;
             document.getElementById('modalGenericoForm').onsubmit = function (ev) { ev.preventDefault(); salvarOportunidade(id, leadIdOrigem); };
@@ -1785,10 +1800,10 @@
                 const cli = p.clienteId ? (dados.clientes?.find(c => c.id === p.clienteId)?.nome) : '-';
                 const vendedor = p.responsavelComercial ? obterNomeFuncionario(p.responsavelComercial) : '—';
                 const percentualInput = ehGestor
-                    ? `<input type="number" step="0.1" min="0" max="100" value="${p.comissaoPercentagem ?? ''}" style="width:70px;" onchange="_orcDefinirComissao('${p.id}', this.value)" />`
+                    ? `<input type="number" step="0.1" min="0" max="100" value="${escapeHtmlSimples(p.comissaoPercentagem ?? '')}" style="width:70px;" onchange="_orcDefinirComissao(${escapeArgumentoEvento(p.id)}, this.value)" />`
                     : `${p.comissaoPercentagem != null ? p.comissaoPercentagem + '%' : '—'}`;
                 const acaoPaga = ehGestor
-                    ? `<button class="btn btn-sm" style="background:${p.comissaoPaga ? '#fee2e2' : '#dcfce7'};color:${p.comissaoPaga ? '#991b1b' : '#166534'};" onclick="_orcTogglePaga('${p.id}')">${p.comissaoPaga ? 'Marcar por pagar' : 'Marcar paga'}</button>`
+                    ? `<button class="btn btn-sm" style="background:${p.comissaoPaga ? '#fee2e2' : '#dcfce7'};color:${p.comissaoPaga ? '#991b1b' : '#166534'};" onclick="_orcTogglePaga(${escapeArgumentoEvento(p.id)})">${p.comissaoPaga ? 'Marcar por pagar' : 'Marcar paga'}</button>`
                     : '';
                 return `<tr>
                     <td><strong>${escapeHtmlSimples(p.nome || p.numero)}</strong><div class="text-muted" style="font-size:.72rem;">${escapeHtmlSimples(p.numero)}</div></td>
@@ -1798,7 +1813,7 @@
                     <td>${percentualInput}</td>
                     <td><strong>${_fmtEuro(comissao)}</strong></td>
                     <td>${p.comissaoPaga ? '<span class="badge" style="background:#16a34a;color:#fff;">Paga</span>' : '<span class="badge" style="background:#f59e0b;color:#fff;">Prevista</span>'}</td>
-                    <td>${acaoPaga} <button class="btn btn-sm" style="background:#f1f5f9;" onclick="abrirEditorProposta('${p.id}')" title="Ver orçamento"><i class="fas fa-eye"></i></button></td>
+                    <td>${acaoPaga} <button class="btn btn-sm" style="background:#f1f5f9;" onclick="abrirEditorProposta(${escapeArgumentoEvento(p.id)})" title="Ver orçamento"><i class="fas fa-eye"></i></button></td>
                 </tr>`;
             }).join('');
             document.getElementById('emptyComissoesOrc').style.display = propostas.length ? 'none' : 'block';
@@ -1832,7 +1847,7 @@
             const selResp = document.getElementById('comissoesFiltroResponsavel');
             if (selResp && !selResp.dataset.preenchido) {
                 const pessoas = _pessoasParaAtribuir(tid);
-                selResp.innerHTML = '<option value="">Todos</option>' + pessoas.map(p => `<option value="${p.id}">${escapeHtmlSimples(p.nome)}</option>`).join('');
+                selResp.innerHTML = '<option value="">Todos</option>' + pessoas.map(p => `<option value="${escapeHtmlSimples(p.id)}">${escapeHtmlSimples(p.nome)}</option>`).join('');
                 selResp.dataset.preenchido = '1';
             }
             const filtroResp = selResp?.value || '';
@@ -1860,7 +1875,7 @@
                     <td><strong>${_fmtEuro(comissao)}</strong></td>
                     <td>${o.dataFecho ? new Date(o.dataFecho).toLocaleDateString('pt-PT') : '-'}</td>
                     <td>${o.comissaoPaga ? '<span class="badge" style="background:#16a34a;color:#fff;">Paga</span>' : '<span class="badge" style="background:#f59e0b;color:#fff;">Prevista</span>'}</td>
-                    <td><button class="btn btn-sm" style="background:#f1f5f9;" onclick="abrirModalOportunidade('${o.id}')" title="Ver"><i class="fas fa-eye"></i></button></td>
+                    <td><button class="btn btn-sm" style="background:#f1f5f9;" onclick="abrirModalOportunidade(${escapeArgumentoEvento(o.id)})" title="Ver"><i class="fas fa-eye"></i></button></td>
                 </tr>`;
             }).join('');
             document.getElementById('emptyComissoes').style.display = ganhas.length ? 'none' : 'block';
@@ -2043,11 +2058,11 @@
                 <div style="display:flex;gap:14px;flex-wrap:wrap;margin-bottom:18px;">
                     ${leadsParados.length ? `<div class="table-wrapper" style="flex:1;min-width:260px;padding:14px 16px;">
                         <div style="font-weight:700;color:#b45309;margin-bottom:6px;"><i class="fas fa-clock"></i> ${leadsParados.length} lead${leadsParados.length > 1 ? 's' : ''} sem contacto há +7 dias</div>
-                        ${leadsParados.slice(0, 5).map(l => `<div style="font-size:.82rem;padding:3px 0;cursor:pointer;" onclick="abrirModalLead('${l.id}')">${escapeHtmlSimples(l.empresa)}</div>`).join('')}
+                        ${leadsParados.slice(0, 5).map(l => `<div style="font-size:.82rem;padding:3px 0;cursor:pointer;" onclick="abrirModalLead(${escapeArgumentoEvento(l.id)})">${escapeHtmlSimples(l.empresa)}</div>`).join('')}
                     </div>` : ''}
                     ${propostasAExpirar.length ? `<div class="table-wrapper" style="flex:1;min-width:260px;padding:14px 16px;">
                         <div style="font-weight:700;color:#dc2626;margin-bottom:6px;"><i class="fas fa-hourglass-half"></i> ${propostasAExpirar.length} proposta${propostasAExpirar.length > 1 ? 's' : ''} a expirar em 7 dias</div>
-                        ${propostasAExpirar.slice(0, 5).map(p => `<div style="font-size:.82rem;padding:3px 0;cursor:pointer;" onclick="abrirEditorProposta('${p.id}')">${escapeHtmlSimples(p.numero)} — ${escapeHtmlSimples(p.nome || '')}</div>`).join('')}
+                        ${propostasAExpirar.slice(0, 5).map(p => `<div style="font-size:.82rem;padding:3px 0;cursor:pointer;" onclick="abrirEditorProposta(${escapeArgumentoEvento(p.id)})">${escapeHtmlSimples(p.numero)} — ${escapeHtmlSimples(p.nome || '')}</div>`).join('')}
                     </div>` : ''}
                     ${visitasProximas.length ? `<div class="table-wrapper" style="flex:1;min-width:260px;padding:14px 16px;">
                         <div style="font-weight:700;color:#2563eb;margin-bottom:6px;"><i class="fas fa-map-location-dot"></i> Próximas visitas</div>
@@ -2124,11 +2139,11 @@
                 const botaoOS = p.estado === 'aceite' && _ehGestorComercial()
                     ? (obraInfo
                         ? `<span class="badge" style="background:#dcfce7;color:#166534;" title="Obra ${escapeHtmlSimples(obraInfo.nome || '')}"><i class="fas fa-check"></i> Obra criada</span>`
-                        : `<button class="btn btn-sm" style="background:#dcfce7;color:#166534;" onclick="abrirCriarObraDeProposta('${p.id}')" title="Criar Obra"><i class="fas fa-building"></i> Criar Obra</button>`)
-                        + ` <button class="btn btn-sm" style="background:#fef3c7;color:#92400e;" onclick="abrirFazerEncomendaDeProposta('${p.id}')" title="Fazer encomenda a fornecedores"><i class="fas fa-truck-loading"></i> Encomenda</button>`
+                        : `<button class="btn btn-sm" style="background:#dcfce7;color:#166534;" onclick="abrirCriarObraDeProposta(${escapeArgumentoEvento(p.id)})" title="Criar Obra"><i class="fas fa-building"></i> Criar Obra</button>`)
+                        + ` <button class="btn btn-sm" style="background:#fef3c7;color:#92400e;" onclick="abrirFazerEncomendaDeProposta(${escapeArgumentoEvento(p.id)})" title="Fazer encomenda a fornecedores"><i class="fas fa-truck-loading"></i> Encomenda</button>`
                     : '';
                 const _tipoBadges = { medicoes: 'Medições', capitulos: 'Capítulos', resumo: 'Resumo' };
-                const _selectEstado = `<select onchange="alterarEstadoPropostaLista('${p.id}', this.value)" onclick="event.stopPropagation()" style="background:${est.cor};color:#fff;border:none;border-radius:12px;padding:4px 22px 4px 10px;font-size:.75rem;font-weight:700;cursor:pointer;appearance:auto;">
+                const _selectEstado = `<select onchange="alterarEstadoPropostaLista(${escapeArgumentoEvento(p.id)}, this.value)" onclick="event.stopPropagation()" style="background:${est.cor};color:#fff;border:none;border-radius:12px;padding:4px 22px 4px 10px;font-size:.75rem;font-weight:700;cursor:pointer;appearance:auto;">
                     ${PROPOSTA_ESTADOS.map(e => `<option value="${e.key}" ${p.estado === e.key ? 'selected' : ''} style="background:#fff;color:#161c2c;">${e.label}</option>`).join('')}
                 </select>`;
                 return `<tr>
@@ -2139,9 +2154,9 @@
                     <td>${p.dataCriacao ? new Date(p.dataCriacao).toLocaleDateString('pt-PT') : '-'}</td>
                     <td>
                         ${botaoOS}
-                        <button class="btn btn-sm" style="background:#f1f5f9;" onclick="abrirEditorProposta('${p.id}')" title="Editar"><i class="fas fa-pen"></i></button>
-                        <button class="btn btn-sm" style="background:#e0e7ff;color:#3730a3;" onclick="duplicarProposta('${p.id}')" title="Duplicar orçamento"><i class="fas fa-copy"></i></button>
-                        <button class="btn btn-sm" style="background:#fee2e2;color:#991b1b;" onclick="excluirProposta('${p.id}')" title="Eliminar"><i class="fas fa-trash"></i></button>
+                        <button class="btn btn-sm" style="background:#f1f5f9;" onclick="abrirEditorProposta(${escapeArgumentoEvento(p.id)})" title="Editar"><i class="fas fa-pen"></i></button>
+                        <button class="btn btn-sm" style="background:#e0e7ff;color:#3730a3;" onclick="duplicarProposta(${escapeArgumentoEvento(p.id)})" title="Duplicar orçamento"><i class="fas fa-copy"></i></button>
+                        <button class="btn btn-sm" style="background:#fee2e2;color:#991b1b;" onclick="excluirProposta(${escapeArgumentoEvento(p.id)})" title="Eliminar"><i class="fas fa-trash"></i></button>
                     </td>
                 </tr>`;
             }).join('');
@@ -2279,7 +2294,7 @@
             // Preencher cliente
             const clientesTenant = (dados.clientes || []).filter(c => c.adminId === tid);
             document.getElementById('orc_cliente').innerHTML = '<option value="">— Selecionar cliente —</option>' +
-                clientesTenant.map(c => `<option value="${c.id}" ${_orcAtual.clienteId === c.id ? 'selected' : ''}>${escapeHtmlSimples(c.nome)}</option>`).join('');
+                clientesTenant.map(c => `<option value="${escapeHtmlSimples(c.id)}" ${_orcAtual.clienteId === c.id ? 'selected' : ''}>${escapeHtmlSimples(c.nome)}</option>`).join('');
             document.getElementById('orc_estado').innerHTML = PROPOSTA_ESTADOS.map(e => `<option value="${e.key}" ${_orcAtual.estado === e.key ? 'selected' : ''}>${e.label}</option>`).join('');
 
             // Vendedor responsável — um "vendedor" (não-admin) só se pode atribuir a si próprio;
@@ -2289,10 +2304,10 @@
             if (!_orcAtual.responsavelComercial && !ehGestor) _orcAtual.responsavelComercial = usuarioLogado.id;
             if (ehGestor) {
                 const pessoas = _pessoasParaAtribuir(tid);
-                selVend.innerHTML = '<option value="">— Sem vendedor atribuído —</option>' + pessoas.map(p => `<option value="${p.id}" ${_orcAtual.responsavelComercial === p.id ? 'selected' : ''}>${escapeHtmlSimples(p.nome)}</option>`).join('');
+                selVend.innerHTML = '<option value="">— Sem vendedor atribuído —</option>' + pessoas.map(p => `<option value="${escapeHtmlSimples(p.id)}" ${_orcAtual.responsavelComercial === p.id ? 'selected' : ''}>${escapeHtmlSimples(p.nome)}</option>`).join('');
                 selVend.disabled = false;
             } else {
-                selVend.innerHTML = `<option value="${usuarioLogado.id}" selected>${escapeHtmlSimples(usuarioLogado.nome || 'Eu')} (tu)</option>`;
+                selVend.innerHTML = `<option value="${escapeHtmlSimples(usuarioLogado.id)}" selected>${escapeHtmlSimples(usuarioLogado.nome || 'Eu')} (tu)</option>`;
                 selVend.disabled = true;
             }
 
@@ -2382,7 +2397,7 @@
                 cont.innerHTML = `<div class="orc-sugestao-vazia">${artigosTenant.length ? 'Sem artigos correspondentes.' : 'Ainda não há artigos no Armazém — cria-os na aplicação principal (Artigos / Stock).'}</div>`;
             } else {
                 cont.innerHTML = filtrados.map(a => `
-                    <div class="orc-sugestao-item" onmousedown="_orcAdicionarArtigo('${a.id}')">
+                    <div class="orc-sugestao-item" onmousedown="_orcAdicionarArtigo(${escapeArgumentoEvento(a.id)})">
                         <span>${escapeHtmlSimples(a.nome)}</span>
                         <span class="ref">${escapeHtmlSimples(a.referencia || a.marca || '')}</span>
                     </div>`).join('');
@@ -2579,7 +2594,7 @@
             const artigosTenant = (dados.artigos || []).filter(a => a.adminId === tid);
             const categorias = [...new Set(artigosTenant.map(a => a.categoria).filter(Boolean))].sort();
             const marcas = [...new Set(artigosTenant.map(a => a.marca).filter(Boolean))].sort();
-            document.getElementById('modalGenericoTitulo').innerHTML = '<i class="fas fa-boxes-stacked"></i> Artigos ligados — ' + (l.codigo || 'linha ' + (i + 1));
+            document.getElementById('modalGenericoTitulo').innerHTML = '<i class="fas fa-boxes-stacked"></i> Artigos ligados — ' + escapeHtmlSimples(l.codigo || 'linha ' + (i + 1));
             document.getElementById('modalGenericoBox').classList.add('modal-wide');
             document.getElementById('modalGenericoCampos').innerHTML = `
                 <p class="help-text">Estas quantidades são o total necessário para esta linha — não têm de bater certo com a quantidade escrita acima, são independentes.</p>
@@ -2658,7 +2673,7 @@
             if (marcaSel) artigosTenant = artigosTenant.filter(a => a.marca === marcaSel);
             const filtrados = (t ? artigosTenant.filter(a => (a.nome || '').toLowerCase().includes(t) || (a.referencia || '').toLowerCase().includes(t)) : artigosTenant).slice(0, 30);
             cont.innerHTML = filtrados.length ? filtrados.map(a => `
-                    <div class="orc-sugestao-item" onmousedown="_medAdicionarArtigo('${a.id}')">
+                    <div class="orc-sugestao-item" onmousedown="_medAdicionarArtigo(${escapeArgumentoEvento(a.id)})">
                         <span>${escapeHtmlSimples(a.nome)}</span>
                         <span class="ref">${escapeHtmlSimples(a.referencia || a.marca || '')}</span>
                     </div>`).join('') : `<div class="orc-sugestao-vazia">${artigosTenant.length ? 'Sem artigos correspondentes.' : 'Sem artigos nesta categoria/marca.'}</div>`;
@@ -2830,7 +2845,7 @@
                             <td><input type="number" class="crm-enc-qtd" data-i="${i}" value="${it.quantidade}" min="0.01" step="0.01" style="width:80px;"></td>
                             <td><select class="crm-enc-fornecedor" data-i="${i}">
                                 <option value="">— escolher fornecedor —</option>
-                                ${fornecedores.map(f => `<option value="${f.id}">${escapeHtmlSimples(f.nome)}</option>`).join('')}
+                                ${fornecedores.map(f => `<option value="${escapeHtmlSimples(f.id)}">${escapeHtmlSimples(f.nome)}</option>`).join('')}
                             </select></td>
                         </tr>`;
                     }).join('')}
@@ -3007,8 +3022,8 @@
                 <div class="form-group"><label>Nome da Obra</label><input type="text" id="crmObraNome" value="${escapeHtmlSimples(p.nome || '')}" required></div>
                 <div class="form-group"><label>Cliente</label>
                     ${clienteIdInvalido || !cliente
-                        ? `<select id="crmObraCliente"><option value="">${clienteIdInvalido ? '— escolher cliente (obrigatório) —' : '— sem cliente associado —'}</option>${clientesTenant.map(c => `<option value="${c.id}">${escapeHtmlSimples(c.nome)}</option>`).join('')}</select>`
-                        : `<input type="text" value="${escapeHtmlSimples(cliente.nome)}" readonly style="background:#f1f5f9;"><input type="hidden" id="crmObraCliente" value="${cliente.id}">`}
+                        ? `<select id="crmObraCliente"><option value="">${clienteIdInvalido ? '— escolher cliente (obrigatório) —' : '— sem cliente associado —'}</option>${clientesTenant.map(c => `<option value="${escapeHtmlSimples(c.id)}">${escapeHtmlSimples(c.nome)}</option>`).join('')}</select>`
+                        : `<input type="text" value="${escapeHtmlSimples(cliente.nome)}" readonly style="background:#f1f5f9;"><input type="hidden" id="crmObraCliente" value="${escapeHtmlSimples(cliente.id)}">`}
                 </div>
                 <div class="form-group"><label>Morada</label><input type="text" id="crmObraMorada" value="${escapeHtmlSimples(cliente?.morada || '')}"></div>
                 <div class="form-group"><label>Valor</label><input type="number" step="0.01" id="crmObraValor" value="${p.valor || 0}"></div>
@@ -3076,8 +3091,8 @@
                 ${clienteIdInvalido ? `<div class="help-text" style="color:#dc2626;margin-bottom:8px;"><i class="fas fa-triangle-exclamation"></i> O cliente ligado a este orçamento já não existe (foi apagado ou trocado) — escolhe um cliente válido abaixo para poder criar a OS.</div>` : ''}
                 <div class="form-group"><label>Cliente</label>
                     ${clienteIdInvalido || !cliente
-                        ? `<select id="crmOsCliente"><option value="">${clienteIdInvalido ? '— escolher cliente (obrigatório) —' : '— sem cliente associado —'}</option>${clientesTenant.map(c => `<option value="${c.id}">${c.nome}</option>`).join('')}</select>`
-                        : `<input type="text" value="${cliente.nome}" readonly style="background:#f1f5f9;"><input type="hidden" id="crmOsCliente" value="${cliente.id}">`}
+                        ? `<select id="crmOsCliente"><option value="">${clienteIdInvalido ? '— escolher cliente (obrigatório) —' : '— sem cliente associado —'}</option>${clientesTenant.map(c => `<option value="${escapeHtmlSimples(c.id)}">${c.nome}</option>`).join('')}</select>`
+                        : `<input type="text" value="${cliente.nome}" readonly style="background:#f1f5f9;"><input type="hidden" id="crmOsCliente" value="${escapeHtmlSimples(cliente.id)}">`}
                 </div>
                 <div class="form-group"><label>Morada</label><input type="text" id="crmOsMorada" value="${cliente?.morada || ''}"></div>
                 <div class="form-group"><label>Data</label><input type="date" id="crmOsData" value="${getDataHoje()}"></div>
@@ -3086,7 +3101,7 @@
                 <div class="form-group ff-span2"><label>Funcionários atribuídos</label>
                     <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:6px;">
                         ${funcionariosTenant.map(f => `<label style="display:flex;align-items:center;gap:6px;padding:6px 10px;border:1px solid var(--border);border-radius:20px;cursor:pointer;font-size:.85rem;">
-                            <input type="checkbox" class="crm-os-func-chk" value="${f.id}" ${p.responsavelComercial === f.id ? 'checked' : ''} onchange="_crmOsAtualizarResponsavel()" style="width:auto;"> ${f.nome}
+                            <input type="checkbox" class="crm-os-func-chk" value="${escapeHtmlSimples(f.id)}" ${p.responsavelComercial === f.id ? 'checked' : ''} onchange="_crmOsAtualizarResponsavel()" style="width:auto;"> ${f.nome}
                         </label>`).join('') || '<span class="help-text">Sem funcionários disponíveis.</span>'}
                     </div>
                     <div class="help-text" style="margin-top:6px;">Podes escolher mais do que um — todos ficam atribuídos à OS.</div>
@@ -3119,7 +3134,7 @@
             if (!sel) return;
             const anterior = sel.value;
             const marcados = [...document.querySelectorAll('.crm-os-func-chk:checked')].map(el => ({ id: el.value, nome: el.closest('label').textContent.trim() }));
-            sel.innerHTML = '<option value="">— nenhum / a definir depois —</option>' + marcados.map(f => `<option value="${f.id}" ${f.id === anterior ? 'selected' : ''}>${f.nome}</option>`).join('');
+            sel.innerHTML = '<option value="">— nenhum / a definir depois —</option>' + marcados.map(f => `<option value="${escapeHtmlSimples(f.id)}" ${f.id === anterior ? 'selected' : ''}>${f.nome}</option>`).join('');
         }
         async function _confirmarCriarOSDeProposta(propostaId) {
             const p = dados.propostas?.find(x => x.id === propostaId);

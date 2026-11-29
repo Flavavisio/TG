@@ -16,7 +16,13 @@ function pdf() {
     return doc;
 }
 (async () => {
-for (const entry of ['TOTALGEST_CRM.html', 'TOTALGEST CRM.html']) {
+    const legacy = fs.readFileSync(path.join(root, 'TOTALGEST CRM.html'), 'utf8');
+    const destination = [];
+    vm.runInNewContext(legacy.match(/<script>([\s\S]*?)<\/script>/)[1], {
+        location: { search: '?origem=atalho', hash: '#leads', replace: url => destination.push(url) }
+    });
+    assert.deepEqual(destination, ['TOTALGEST_CRM.html?origem=atalho#leads']);
+    const entry = 'TOTALGEST_CRM.html';
     const html = fs.readFileSync(path.join(root, entry), 'utf8');
     for (const match of html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)) new vm.Script(match[1]);
     const saved = [], downloads = [], alerts = [];
@@ -66,5 +72,4 @@ for (const entry of ['TOTALGEST_CRM.html', 'TOTALGEST CRM.html']) {
     assert.deepEqual(JSON.parse(JSON.stringify(crm.calls)),JSON.parse(JSON.stringify(warehouse.calls)));
     assert(crm.calls.some(c=>c[0]==='text' && String(c[1])==='Empresa Fiscal Lda'));
     console.log(entry+': numbering, mapping, persistence/retry, double click and warehouse PDF parity passed');
-}
 })().catch(e=>{console.error(e); process.exit(1);});
