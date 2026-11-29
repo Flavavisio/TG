@@ -3056,7 +3056,7 @@ function _assistEstado(value) {
             const dataFmtCurta = (dataStr) => new Date(dataStr + 'T12:00:00').toLocaleDateString('pt-PT', { day: '2-digit', month: '2-digit' });
             const emp = obterLogoEmpresa(adminId);
             painel.innerHTML = `
-                ${emp.logo ? `<div style="text-align:center;margin-bottom:14px;"><img src="${emp.logo}" style="max-height:56px;max-width:220px;border-radius:8px;background:#fff;padding:6px 10px;" /></div>` : ''}
+                ${emp.logo ? `<div style="text-align:center;margin-bottom:14px;"><img src="${escapeHtmlSimples(emp.logo)}" style="max-height:56px;max-width:220px;border-radius:8px;background:#fff;padding:6px 10px;" /></div>` : ''}
                 <div style="display:flex;align-items:center;justify-content:center;gap:14px;margin-bottom:18px;">
                     <button type="button" onclick="_quiosqueAgendaNavegarDia(-1)" style="width:48px;height:48px;border:none;border-radius:12px;background:#334155;color:#fff;font-size:1.1rem;cursor:pointer;flex-shrink:0;"><i class="fas fa-chevron-left"></i></button>
                     <div style="background:#fff;border-radius:100px;padding:10px 26px;min-width:220px;text-align:center;">
@@ -4289,7 +4289,7 @@ function _assistEstado(value) {
                 const _linhaVenc = (label, campo, ms) => `<div style="display:flex;align-items:center;gap:5px;white-space:nowrap;">
                         <span style="font-size:.72rem;color:#475569;">${label}:</span>
                         <span style="font-size:.72rem;font-weight:600;">${_fmtDataVenc(ms)}</span>
-                        <i class="fas fa-pen" style="font-size:.66rem;color:#94a3b8;cursor:pointer;" onclick="_editarDataVencimentoAddon('${admin.id}','${campo}')" title="Editar data"></i>
+                        <i class="fas fa-pen" style="font-size:.66rem;color:#94a3b8;cursor:pointer;" onclick="_editarDataVencimentoAddon(${escapeArgumentoEvento(admin.id)},${escapeArgumentoEvento(campo)})" title="Editar data"></i>
                     </div>`;
                 const _linhasVencimentos = [];
                 if (admin.licenca) _linhasVencimentos.push(_linhaVenc('Licença base', 'licenca', admin.licenca.dataExpiracao));
@@ -4310,33 +4310,33 @@ function _assistEstado(value) {
                     : (valida && diasRest <= 5 && diasRest > 0) ? 'linha-fixa-vermelho' : '';
                 return `
                         <tr class="${linhaClasse}">
-                            <td><strong>${admin.nome}</strong></td>
-                            <td>${admin.email}</td>
-                            <td>${admin.empresa || '-'}</td>
-                            <td>${planoLabel}${admin.precoFundador ? " <i class=\"fas fa-star\" style=\"color:#d97706;\" title=\"Preço Fundador (-10%)\"></i>" : ""}</td>
-                            <td>${admin.ehDistribuidor ? `<span class="badge" style="background:#7c3aed;color:#fff;">Distribuidor (${admin.distribuidorDesconto || 0}%)</span>` : (admin.distribuidorId ? `<span style="font-size:.75rem;color:#7c3aed;"><i class="fas fa-diagram-project"></i> ${escapeHtmlSimples(dados.administradores?.find(a => a.id === admin.distribuidorId)?.nome || '—')}</span>` : '-')}</td>
-                            <td>${valor}€ <span style="color:#94a3b8;font-size:.72rem;">${_addons.length ? '(base ' + valorBase.toFixed(2) + '€ + add-ons)' : ''}</span>${addonsBadgesHtml}</td>
-                            <td>${admin.licenca ? admin.licenca.maxFuncionarios : '-'}</td>
-                            <td>${admin.licenca ? admin.licenca.codigo : '-'}</td>
+                            <td><strong>${escapeHtmlSimples(admin.nome)}</strong></td>
+                            <td>${escapeHtmlSimples(admin.email)}</td>
+                            <td>${escapeHtmlSimples(admin.empresa || '-')}</td>
+                            <td>${escapeHtmlSimples(planoLabel)}${admin.precoFundador ? " <i class=\"fas fa-star\" style=\"color:#d97706;\" title=\"Preço Fundador (-10%)\"></i>" : ""}</td>
+                            <td>${admin.ehDistribuidor ? `<span class="badge" style="background:#7c3aed;color:#fff;">Distribuidor (${Number(admin.distribuidorDesconto) || 0}%)</span>` : (admin.distribuidorId ? `<span style="font-size:.75rem;color:#7c3aed;"><i class="fas fa-diagram-project"></i> ${escapeHtmlSimples(dados.administradores?.find(a => a.id === admin.distribuidorId)?.nome || '—')}</span>` : '-')}</td>
+                            <td>${escapeHtmlSimples(valor)}€ <span style="color:#94a3b8;font-size:.72rem;">${_addons.length ? '(base ' + valorBase.toFixed(2) + '€ + add-ons)' : ''}</span>${addonsBadgesHtml}</td>
+                            <td>${escapeHtmlSimples(admin.licenca ? admin.licenca.maxFuncionarios : '-')}</td>
+                            <td>${escapeHtmlSimples(admin.licenca ? admin.licenca.codigo : '-')}</td>
                             <td class="${diasRest <= 5 && diasRest > 0 ? 'licenca-a-vencer' : diasRest > 0 ? 'licenca-ativa' : 'licenca-expirada'}">
                                 ${admin.licenca ? (valida ? `${diasRest} dias` : 'Expirada') : '-'}
                                 ${isDemo ? '<span class="badge badge-demo">Demo</span>' : ''}
                             </td>
                             <td>${vencimentosHtml}</td>
-                            <td><span class="badge ${statusClass}">${statusLabel}</span></td>
+                            <td><span class="badge ${statusClass}">${escapeHtmlSimples(statusLabel)}</span></td>
                             <td>${_riscoCancelamentoBadge(admin)}</td>
                             <td>
                                 <div class="acoes">
-                                    ${pendentePagamento ? `<button class="btn btn-sm btn-success" onclick="ativarLicenca('${admin.id}')" title="Confirmar pagamento e ativar"><i class="fas fa-circle-check"></i> Ativar</button>` : ''}
+                                    ${pendentePagamento ? `<button class="btn btn-sm btn-success" onclick="ativarLicenca(${escapeArgumentoEvento(admin.id)})" title="Confirmar pagamento e ativar"><i class="fas fa-circle-check"></i> Ativar</button>` : ''}
                                     ${admin.lembretePagamentoEm ? `
-                                        <span class="lembrete-contador" data-lembrete-em="${admin.lembretePagamentoEm}" style="display:inline-flex;align-items:center;gap:6px;background:#fef3c7;color:#92400e;font-size:.78rem;font-weight:700;padding:5px 10px;border-radius:6px;" title="Tempo até a conta ser desativada automaticamente, se o pagamento não for confirmado"><i class="fas fa-hourglass-half"></i> —</span>
-                                        <button class="btn btn-sm btn-outline" onclick="cancelarLembretePagamento('${admin.id}')" title="Cancelar o prazo — a conta deixa de ser desativada automaticamente"><i class="fas fa-xmark"></i></button>
-                                    ` : (admin.licenca ? `<button class="btn btn-sm" style="background:#f59e0b;color:#fff;" onclick="lembrarPagamentoLicenca('${admin.id}')" title="Enviar lembrete de pagamento (prazo de 48h)"><i class="fas fa-bell"></i> Lembrar</button>` : '')}
-                                    ${admin.licenca ? `<button class="btn btn-sm btn-renovar" onclick="renovarLicenca('${admin.id}')" title="Renovar +${admin.licenca?.dias || PLANOS[admin.licenca?.plano]?.dias || 30} dias"><i class="fas fa-sync-alt"></i> Renovar</button>` : ''}
-                                    ${admin.ativo ? `<button class="btn btn-sm btn-desativar" onclick="desativarAdmin('${admin.id}')"><i class="fas fa-toggle-off"></i></button>` :
-                                    `<button class="btn btn-sm btn-reativar" onclick="reativarAdmin('${admin.id}')"><i class="fas fa-toggle-on"></i></button>`}
-                                    <button class="btn btn-sm btn-warning" onclick="abrirModalEditarAdmin('${admin.id}')"><i class="fas fa-edit"></i></button>
-                                    <button class="btn btn-sm btn-danger" onclick="confirmarEliminarAdmin('${admin.id}')"><i class="fas fa-trash"></i></button>
+                                        <span class="lembrete-contador" data-lembrete-em="${escapeHtmlSimples(admin.lembretePagamentoEm)}" style="display:inline-flex;align-items:center;gap:6px;background:#fef3c7;color:#92400e;font-size:.78rem;font-weight:700;padding:5px 10px;border-radius:6px;" title="Tempo até a conta ser desativada automaticamente, se o pagamento não for confirmado"><i class="fas fa-hourglass-half"></i> —</span>
+                                        <button class="btn btn-sm btn-outline" onclick="cancelarLembretePagamento(${escapeArgumentoEvento(admin.id)})" title="Cancelar o prazo — a conta deixa de ser desativada automaticamente"><i class="fas fa-xmark"></i></button>
+                                    ` : (admin.licenca ? `<button class="btn btn-sm" style="background:#f59e0b;color:#fff;" onclick="lembrarPagamentoLicenca(${escapeArgumentoEvento(admin.id)})" title="Enviar lembrete de pagamento (prazo de 48h)"><i class="fas fa-bell"></i> Lembrar</button>` : '')}
+                                    ${admin.licenca ? `<button class="btn btn-sm btn-renovar" onclick="renovarLicenca(${escapeArgumentoEvento(admin.id)})" title="Renovar +${escapeHtmlSimples(admin.licenca?.dias || PLANOS[admin.licenca?.plano]?.dias || 30)} dias"><i class="fas fa-sync-alt"></i> Renovar</button>` : ''}
+                                    ${admin.ativo ? `<button class="btn btn-sm btn-desativar" onclick="desativarAdmin(${escapeArgumentoEvento(admin.id)})"><i class="fas fa-toggle-off"></i></button>` :
+                                    `<button class="btn btn-sm btn-reativar" onclick="reativarAdmin(${escapeArgumentoEvento(admin.id)})"><i class="fas fa-toggle-on"></i></button>`}
+                                    <button class="btn btn-sm btn-warning" onclick="abrirModalEditarAdmin(${escapeArgumentoEvento(admin.id)})"><i class="fas fa-edit"></i></button>
+                                    <button class="btn btn-sm btn-danger" onclick="confirmarEliminarAdmin(${escapeArgumentoEvento(admin.id)})"><i class="fas fa-trash"></i></button>
                                 </div>
                             </td>
                         </tr>
@@ -4383,13 +4383,13 @@ function _assistEstado(value) {
                 if (!admin.ativo) statusClass = 'badge-inativo';
                 return `
                         <tr>
-                            <td><strong>${admin.nome}</strong></td>
-                            <td>${admin.empresa || '-'}</td>
-                            <td>${planoLabel}</td>
+                            <td><strong>${escapeHtmlSimples(admin.nome)}</strong></td>
+                            <td>${escapeHtmlSimples(admin.empresa || '-')}</td>
+                            <td>${escapeHtmlSimples(planoLabel)}</td>
                             <td>${addonsBadgesLicHtml}</td>
                             <td>${valorTotalLic.toFixed(2)}€</td>
-                            <td>${admin.licenca ? admin.licenca.maxFuncionarios : '-'}</td>
-                            <td>${admin.licenca ? admin.licenca.codigo : '-'}</td>
+                            <td>${escapeHtmlSimples(admin.licenca ? admin.licenca.maxFuncionarios : '-')}</td>
+                            <td>${escapeHtmlSimples(admin.licenca ? admin.licenca.codigo : '-')}</td>
                             <td>${dataInicio}</td>
                             <td>${dataExpiracao}</td>
                             <td><span class="badge ${statusClass}">${status}</span></td>
@@ -4421,16 +4421,16 @@ function _assistEstado(value) {
                 // Um distribuidor não tem permissão para as ações de Super Admin (renovar/alterar
                 // plano diretamente) — é encaminhado para o modal próprio dele em "Distribuição".
                 const acoes = ehDistrib
-                    ? `<button class="btn btn-sm btn-renovar" onclick="abrirSecao('distribuicao');setTimeout(()=>abrirModalLicencaDistribuidor('${admin.id}'),60);"><i class="fas fa-id-card"></i> Gerir Licença</button>`
-                    : `<button class="btn btn-sm btn-renovar" onclick="renovarLicenca('${admin.id}')"><i class="fas fa-sync-alt"></i> Renovar</button>
-                       <button class="btn btn-sm btn-warning" onclick="abrirAlterarPlanoSuper('${admin.id}')"><i class="fas fa-exchange-alt"></i> Alterar Plano</button>
-                       <button class="btn btn-sm btn-primary" onclick="notificarCliente('${admin.id}')"><i class="fas fa-envelope"></i> Notificar</button>`;
+                    ? `<button class="btn btn-sm btn-renovar" onclick="abrirSecao('distribuicao');setTimeout(()=>abrirModalLicencaDistribuidor(${escapeArgumentoEvento(admin.id)}),60);"><i class="fas fa-id-card"></i> Gerir Licença</button>`
+                    : `<button class="btn btn-sm btn-renovar" onclick="renovarLicenca(${escapeArgumentoEvento(admin.id)})"><i class="fas fa-sync-alt"></i> Renovar</button>
+                       <button class="btn btn-sm btn-warning" onclick="abrirAlterarPlanoSuper(${escapeArgumentoEvento(admin.id)})"><i class="fas fa-exchange-alt"></i> Alterar Plano</button>
+                       <button class="btn btn-sm btn-primary" onclick="notificarCliente(${escapeArgumentoEvento(admin.id)})"><i class="fas fa-envelope"></i> Notificar</button>`;
                 return `
                         <tr>
-                            <td><strong>${admin.nome}</strong></td>
-                            <td>${admin.empresa || '-'}</td>
-                            <td>${planoLabel}</td>
-                            <td>${valor}€</td>
+                            <td><strong>${escapeHtmlSimples(admin.nome)}</strong></td>
+                            <td>${escapeHtmlSimples(admin.empresa || '-')}</td>
+                            <td>${escapeHtmlSimples(planoLabel)}</td>
+                            <td>${escapeHtmlSimples(valor)}€</td>
                             <td class="licenca-a-vencer">${diasRest} dias</td>
                             <td>${acoes}</td>
                         </tr>
@@ -4492,7 +4492,7 @@ function _assistEstado(value) {
                             <span style="font-weight:700;color:${cor};">${l.pct.toFixed(0)}%</span>
                         </div>
                     </td>
-                    <td>${l.total}</td>
+                    <td>${escapeHtmlSimples(l.total)}</td>
                     <td style="font-size:.78rem;color:#475569;">${l.quemUsa.length ? escapeHtmlSimples(l.quemUsa.join(', ')) : '<span style="color:#cbd5e1;">Ninguém ainda</span>'}</td>
                 </tr>`;
             }).join('');
@@ -4522,12 +4522,12 @@ function _assistEstado(value) {
             tbody.innerHTML = lista.map(h => `
                 <tr>
                     <td>${new Date(h.dataCriacao).toLocaleDateString('pt-PT')} ${new Date(h.dataCriacao).toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' })}</td>
-                    <td>${obterNomeEmpresa(h.adminId)}</td>
-                    <td><span class="badge" style="background:${_tipoCor[h.tipo] || '#64748b'};color:#fff;">${_tipoLabel[h.tipo] || h.tipo}</span></td>
-                    <td>${h.descricao || '-'}</td>
+                    <td>${escapeHtmlSimples(obterNomeEmpresa(h.adminId))}</td>
+                    <td><span class="badge" style="background:${_tipoCor[h.tipo] || '#64748b'};color:#fff;">${escapeHtmlSimples(_tipoLabel[h.tipo] || h.tipo)}</span></td>
+                    <td>${escapeHtmlSimples(h.descricao || '-')}</td>
                     <td>${h.valor != null ? Number(h.valor).toFixed(2) + ' €' : '-'}</td>
-                    <td>${h.feitoPor || '-'}</td>
-                    <td><button class="btn btn-sm btn-danger" title="Eliminar registo" onclick="excluirHistoricoLicenca('${h.id}')"><i class="fas fa-trash"></i></button></td>
+                    <td>${escapeHtmlSimples(h.feitoPor || '-')}</td>
+                    <td><button class="btn btn-sm btn-danger" title="Eliminar registo" onclick="excluirHistoricoLicenca(${escapeArgumentoEvento(h.id)})"><i class="fas fa-trash"></i></button></td>
                 </tr>
             `).join('');
         }
@@ -4567,11 +4567,11 @@ function _assistEstado(value) {
                 return `<tr>
                     <td><strong>${escapeHtmlSimples(c.nome)}</strong><div class="help-text">${escapeHtmlSimples(c.empresa || '')}</div></td>
                     <td>${escapeHtmlSimples(distribuidor?.nome || '—')} <span class="help-text">(${desconto}% desc.)</span></td>
-                    <td>${c.licenca ? (PLANOS[c.licenca.plano]?.label || c.licenca.plano) : '-'}</td>
+                    <td>${escapeHtmlSimples(c.licenca ? (PLANOS[c.licenca.plano]?.label || c.licenca.plano) : '-')}</td>
                     <td>${addonsAtivos.length ? addonsAtivos.map(ad => `<span class="badge" style="background:#eef0f7;color:#161c2c;font-size:.68rem;">${ad.label}</span>`).join(' ') : '<span class="help-text">Nenhum</span>'}</td>
                     <td><strong>${valorTotal.toFixed(2)} €</strong>${valorAddons > 0 ? `<div class="help-text">licença ${valorLicenca.toFixed(2)}€ + add-ons ${valorAddons.toFixed(2)}€</div>` : ''}</td>
-                    <td><span class="badge" style="background:${statusCor};color:#fff;">${statusLabel}</span></td>
-                    <td>${pendente ? `<button class="btn btn-sm btn-renovar" onclick="ativarLicenca('${c.id}')"><i class="fas fa-check"></i> Validar</button>` : '<span class="help-text">—</span>'}</td>
+                    <td><span class="badge" style="background:${statusCor};color:#fff;">${escapeHtmlSimples(statusLabel)}</span></td>
+                    <td>${pendente ? `<button class="btn btn-sm btn-renovar" onclick="ativarLicenca(${escapeArgumentoEvento(c.id)})"><i class="fas fa-check"></i> Validar</button>` : '<span class="help-text">—</span>'}</td>
                 </tr>`;
             }).join('');
         }
@@ -4661,27 +4661,27 @@ function _assistEstado(value) {
                             return `<tr style="background:#eff6ff;">
                                 <td colspan="9" style="padding:9px 12px;">
                                     <i class="fas fa-layer-group"></i> <strong>${_contagemGrupo[p.grupoId]} pedidos pendentes</strong> feitos juntos por ${escapeHtmlSimples(admin?.nome || '')} — aprovar um a um deixa os outros por confirmar.
-                                    <button class="btn btn-sm btn-success" style="margin-left:8px;" onclick="aprovarGrupoPedidosRenovacao('${p.grupoId}')"><i class="fas fa-check-double"></i> Aprovar tudo</button>
-                                    <button class="btn btn-sm btn-danger" onclick="rejeitarGrupoPedidosRenovacao('${p.grupoId}')"><i class="fas fa-xmark"></i> Rejeitar tudo</button>
+                                    <button class="btn btn-sm btn-success" style="margin-left:8px;" onclick="aprovarGrupoPedidosRenovacao(${escapeArgumentoEvento(p.grupoId)})"><i class="fas fa-check-double"></i> Aprovar tudo</button>
+                                    <button class="btn btn-sm btn-danger" onclick="rejeitarGrupoPedidosRenovacao(${escapeArgumentoEvento(p.grupoId)})"><i class="fas fa-xmark"></i> Rejeitar tudo</button>
                                 </td>
                             </tr>`;
                         })() : ''}
                         <tr>
-                            <td>${admin?.nome || 'Admin removido'}</td>
-                            <td>${admin?.empresa || '-'}</td>
-                            <td>${tipoLabel}</td>
-                            <td>${planoAtual}</td>
-                            <td>${planoPedido}</td>
+                            <td>${escapeHtmlSimples(admin?.nome || 'Admin removido')}</td>
+                            <td>${escapeHtmlSimples(admin?.empresa || '-')}</td>
+                            <td>${escapeHtmlSimples(tipoLabel)}</td>
+                            <td>${escapeHtmlSimples(planoAtual)}</td>
+                            <td>${escapeHtmlSimples(planoPedido)}</td>
                             <td>${valorPedido}${(ehModulo || p.tipo === 'renovacao' || p.tipo === 'alteracao') ? `<br><small style="color:#64748b;">Ref: ${refPagamento(p.id)}</small>` : ''}</td>
                             <td>${new Date(p.dataCriacao).toLocaleDateString('pt-PT')}</td>
-                            <td><span class="badge ${statusClass}">${statusLabel}</span></td>
+                            <td><span class="badge ${statusClass}">${escapeHtmlSimples(statusLabel)}</span></td>
                             <td>
                                 <div class="acoes">
                                     ${p.status === 'pendente' ? `
-                                        <button class="btn btn-sm btn-success" onclick="aprovarPedidoRenovacao('${p.id}')"><i class="fas fa-check"></i> Confirmar pagamento e ativar</button>
-                                        <button class="btn btn-sm btn-danger" onclick="rejeitarPedidoRenovacao('${p.id}')"><i class="fas fa-times"></i> Rejeitar</button>
+                                        <button class="btn btn-sm btn-success" onclick="aprovarPedidoRenovacao(${escapeArgumentoEvento(p.id)})"><i class="fas fa-check"></i> Confirmar pagamento e ativar</button>
+                                        <button class="btn btn-sm btn-danger" onclick="rejeitarPedidoRenovacao(${escapeArgumentoEvento(p.id)})"><i class="fas fa-times"></i> Rejeitar</button>
                                     ` : ''}
-                                    <button class="btn btn-sm btn-danger" title="Eliminar pedido" onclick="excluirPedidoRenovacao('${p.id}')"><i class="fas fa-trash"></i></button>
+                                    <button class="btn btn-sm btn-danger" title="Eliminar pedido" onclick="excluirPedidoRenovacao(${escapeArgumentoEvento(p.id)})"><i class="fas fa-trash"></i></button>
                                 </div>
                             </td>
                         </tr>
@@ -4894,8 +4894,8 @@ function _assistEstado(value) {
             container.innerHTML = `
                     ${fbBanner}
                     <div class="report-card ${fbClasse}" style="border-left-color: ${valida ? '#16a34a' : '#dc2626'};">
-                        <h4><i class="fas fa-id-card"></i> ${admin.nome}</h4>
-                        <div class="report-item"><span>Empresa</span><span>${admin.empresa || '-'}</span></div>
+                        <h4><i class="fas fa-id-card"></i> ${escapeHtmlSimples(admin.nome)}</h4>
+                        <div class="report-item"><span>Empresa</span><span>${escapeHtmlSimples(admin.empresa || '-')}</span></div>
                         <div class="report-item"><span>Plano</span><span>${planoLabel} ${isDemo ? '<span class="badge badge-demo">Demo</span>' : ''}</span></div>
                         <div class="report-item"><span>Valor contratado da licença</span><span>${valor}€${_IVA_INC}</span></div>
                         <div class="report-item"><span>Funcionários permitidos</span><span>${maxFunc}</span></div>
@@ -16640,7 +16640,7 @@ function _assistEstado(value) {
             const _emAtraso = _obrasAv && obra.dataFimPrevista && obra.estado !== 'concluida' && obra.dataFimPrevista < getDataHoje();
             const _modalEl = document.querySelector('#modalGenericoOverlay .modal');
             if (_modalEl) _modalEl.style.maxWidth = '860px'; // mesma largura do "Ver OS" — evita saltos ao alternar entre os dois
-            document.getElementById('modalGenericoTitulo').innerHTML = '<i class="fas fa-building-shield"></i> ' + obra.nome;
+            document.getElementById('modalGenericoTitulo').innerHTML = '<i class="fas fa-building-shield"></i> ' + escapeHtmlSimples(obra.nome);
             document.getElementById('modalGenericoCampos').innerHTML = `
                 ${_emAtraso ? `<div style="background:#fef2f2;border:1px solid #fecaca;color:#991b1b;border-radius:8px;padding:8px 12px;margin-bottom:12px;font-size:.85rem;"><i class="fas fa-triangle-exclamation"></i> Obra em atraso — fim previsto era ${obra.dataFimPrevista.split('-').reverse().join('/')}.</div>` : ''}
                 <div style="display:flex;flex-wrap:wrap;gap:16px;margin-bottom:14px;">
@@ -17425,7 +17425,7 @@ function _assistEstado(value) {
             const dataInicio = ultimoAuto ? ultimoAuto.dataFim : null; // null = desde o início da obra
             const dataInicioTxt = dataInicio ? dataInicio.split('-').reverse().join('/') : (obra.dataCriacao ? new Date(obra.dataCriacao).toLocaleDateString('pt-PT') : 'início da obra');
             const dataFimSugerida = getDataHoje();
-            document.getElementById('modalGenericoTitulo').innerHTML = '<i class="fas fa-file-invoice-dollar"></i> Novo Auto de Medição — ' + obra.nome;
+            document.getElementById('modalGenericoTitulo').innerHTML = '<i class="fas fa-file-invoice-dollar"></i> Novo Auto de Medição — ' + escapeHtmlSimples(obra.nome);
             document.getElementById('modalGenericoCampos').innerHTML = `
                 <p style="color:#64748b;">Este auto conta tudo o que foi gasto/trabalhado ${dataInicio ? `<strong>depois</strong> de ${dataInicio} (o auto anterior, #${ultimoAuto.numero}, já cobriu até esse dia inclusive — não volta a contar)` : 'desde o início da obra'}, até à data que escolheres abaixo (essa já incluída).</p>
                 <div class="form-group"><label>Início deste período</label><input type="text" value="${dataInicioTxt}" disabled /></div>
@@ -17565,7 +17565,7 @@ function _assistEstado(value) {
             const obra = dados.obras?.find(o => o.id === a.obraId);
             const linhasHoras = a.horasPorFuncionario.length ? a.horasPorFuncionario.map(h => `<tr><td>${escapeHtmlSimples(h.nome)}</td><td>${_formatarTempoTrabalhado(h.horas)}</td></tr>`).join('') : '<tr><td colspan="2" style="color:#94a3b8;">Sem horas.</td></tr>';
             const linhasMat = a.materiais.length ? a.materiais.map(m => `<tr><td>${escapeHtmlSimples(m.nome)}</td><td>${m.qty}</td><td>${_finEur(m.precoVenda)}</td><td>${_finEur(m.qty * m.precoVenda)}</td></tr>`).join('') : '<tr><td colspan="4" style="color:#94a3b8;">Sem materiais.</td></tr>';
-            document.getElementById('modalGenericoTitulo').innerHTML = `<i class="fas fa-file-invoice-dollar"></i> Auto de Medição #${a.numero} — ${obra ? obra.nome : ''}`;
+            document.getElementById('modalGenericoTitulo').innerHTML = `<i class="fas fa-file-invoice-dollar"></i> Auto de Medição #${escapeHtmlSimples(a.numero)} — ${escapeHtmlSimples(obra ? obra.nome : '')}`;
             document.getElementById('modalGenericoCampos').innerHTML = `
                 <p style="color:#64748b;">Início: ${a.dataInicio ? a.dataInicio.split('-').reverse().join('/') : 'início da obra'} · Data do pedido: ${a.dataFim ? a.dataFim.split('-').reverse().join('/') : '—'}</p>
                 <h4 style="margin:14px 0 6px;">Horas por funcionário (total: ${_formatarTempoTrabalhado(a.totalHoras)})</h4>
@@ -17892,7 +17892,7 @@ function _assistEstado(value) {
                     cli.style.background = '#f1f5f9';
                     cli.style.color = '#334155';
                     const cliAjuda = document.getElementById('s_cliente_ajuda');
-                    if (cliAjuda) cliAjuda.innerHTML = '<div class="help-text" style="margin:-10px 0 14px;"><i class="fas fa-lock"></i> Cliente já definido na obra "' + obra.nome + '" — não pode ser alterado aqui.</div>';
+                    if (cliAjuda) cliAjuda.innerHTML = '<div class="help-text" style="margin:-10px 0 14px;"><i class="fas fa-lock"></i> Cliente já definido na obra "' + escapeHtmlSimples(obra.nome) + '" — não pode ser alterado aqui.</div>';
                 }
                 const d = document.getElementById('s_descricao'); if (d) d.value = desc;
                 const localSel = document.getElementById('s_local');
@@ -17917,7 +17917,7 @@ function _assistEstado(value) {
                         el.style.color = '#334155';
                     });
                     const moradaAjuda = document.getElementById('s_morada_ajuda');
-                    if (moradaAjuda) moradaAjuda.innerHTML = '<i class="fas fa-lock"></i> Morada já definida no local criado para a obra "' + obra.nome + '" — não pode ser alterada aqui.';
+                    if (moradaAjuda) moradaAjuda.innerHTML = '<i class="fas fa-lock"></i> Morada já definida no local criado para a obra "' + escapeHtmlSimples(obra.nome) + '" — não pode ser alterada aqui.';
                 }
                 const t = document.getElementById('modalTitulo'); if (t) t.innerHTML = '<i class="fas fa-clipboard-list"></i> Nova OS da obra — preencha data, hora e funcionário';
                 // Replica quem estava atribuído à obra, e quem era o responsável pela folha/relatório
@@ -17937,7 +17937,7 @@ function _assistEstado(value) {
                     valorEl.style.background = '#f1f5f9';
                     valorEl.style.color = '#334155';
                     valorEl.style.fontWeight = '700';
-                    if (valorAjuda) valorAjuda.innerHTML = '<i class="fas fa-lock"></i> Valor já definido na obra "' + obra.nome + '" — não pode ser alterado aqui.';
+                    if (valorAjuda) valorAjuda.innerHTML = '<i class="fas fa-lock"></i> Valor já definido na obra "' + escapeHtmlSimples(obra.nome) + '" — não pode ser alterado aqui.';
                 } else if (valorAjuda) {
                     valorAjuda.textContent = '';
                 }
@@ -18952,7 +18952,7 @@ function _assistEstado(value) {
         }
         function abrirAjusteStock(artigoId) {
             const a = dados.artigos?.find(x => x.id === artigoId); if (!a) return;
-            document.getElementById('modalGenericoTitulo').innerHTML = '<i class="fas fa-sliders-h"></i> Ajustar stock — ' + a.nome;
+            document.getElementById('modalGenericoTitulo').innerHTML = '<i class="fas fa-sliders-h"></i> Ajustar stock — ' + escapeHtmlSimples(a.nome);
             document.getElementById('modalGenericoCampos').innerHTML = `
                 <p style="color:#64748b;">Stock atual (total, todos os armazéns): <strong>${stockAtualArtigo(artigoId)} ${a.unidade || ''}</strong></p>
                 <div class="form-group"><label>Armazém</label><select id="aj_armazem">${_armazensOpts(a.adminId, _armazemPrincipalId(a.adminId))}</select></div>
@@ -18984,7 +18984,7 @@ function _assistEstado(value) {
             const obra = obraPerm; if (!obra) return;
             _omObraId = obraId;
             _omItens = (dados.obraMateriais || []).filter(m => m.obraId === obraId).map(m => { const a = dados.artigos?.find(x => x.id === m.artigoId); return { id: m.id, marca: a ? (a.marca || '') : '', categoria: a ? (a.categoria || '') : '', artigoId: m.artigoId, qtdPrevista: m.qtdPrevista }; });
-            document.getElementById('modalGenericoTitulo').innerHTML = '<i class="fas fa-tasks"></i> Plano de materiais — ' + obra.nome;
+            document.getElementById('modalGenericoTitulo').innerHTML = '<i class="fas fa-tasks"></i> Plano de materiais — ' + escapeHtmlSimples(obra.nome);
             const _historicoAdd = (dados.auditoria || []).filter(a => a.entidade === 'obra' && a.entidadeId === obraId && a.acao === 'adicionar_material').sort((a, b) => b.data - a.data);
             const _historicoHtml = _historicoAdd.length ? `
                 <div style="background:#fffbeb;border:1px solid #fde68a;border-radius:8px;padding:10px 12px;margin-bottom:12px;">
@@ -21387,8 +21387,8 @@ function _assistEstado(value) {
                         if (temErp) totalErpGlobal++;
                         if (temRondas) totalRondasGlobal++;
                         html += `<tr class="${rowClass}">
-                                    <td>${admin.empresa || 'Sem empresa'}</td>
-                                    <td>${admin.nome}</td>
+                                    <td>${escapeHtmlSimples(admin.empresa || 'Sem empresa')}</td>
+                                    <td>${escapeHtmlSimples(admin.nome)}</td>
                                     <td>${planoLabel}</td>
                                     <td>${dataExp}</td>
                                     <td>${funcs}${atingiuLimite ? ' ⚠️' : ''}</td>
@@ -22019,7 +22019,7 @@ function _assistEstado(value) {
             const btnOnboarding = document.getElementById('btnOnboarding');
             const btnEnviarNotif = document.getElementById('btnEnviarNotif');
             if (usuarioLogado) {
-                display.innerHTML = `<i class="fas fa-user-circle"></i> ${usuarioLogado.nome} (${usuarioLogado.role})`;
+                display.innerHTML = `<i class="fas fa-user-circle"></i> ${escapeHtmlSimples(usuarioLogado.nome)} (${escapeHtmlSimples(usuarioLogado.role)})`;
                 btnLogin.style.display = 'none';
                 btnLogout.style.display = 'inline-block';
                 btnPerfil.style.display = 'inline-block';
@@ -22675,7 +22675,7 @@ function _assistEstado(value) {
         function atualizarContactos() {
             const container = document.getElementById('contactosContent');
             if (!container) return;
-            let logo = null, nome = 'Totalgest';
+            let logo = null, nome = 'Totalgest', contactoDistribuidorHtml = '';
             if (usuarioLogado && usuarioLogado.role !== 'superadmin') {
                 let adminId = usuarioLogado.role === 'admin' ? usuarioLogado.id : usuarioLogado.adminId;
                 if (!adminId) {
@@ -22687,28 +22687,28 @@ function _assistEstado(value) {
                 if (admin?.distribuidorId) {
                     const distribuidor = dados.administradores?.find(a => a.id === admin.distribuidorId);
                     if (distribuidor) {
-                        window._contactoDistribuidorHtml = `<div style="margin-top:14px; padding-top:14px; border-top:1px solid #e2e8f0;">
+                        contactoDistribuidorHtml = `<div style="margin-top:14px; padding-top:14px; border-top:1px solid #e2e8f0;">
                             <p style="color:#64748b; font-size:.85rem; margin-bottom:4px;">Suporte e faturação através de:</p>
-                            <p style="font-weight:700;">${distribuidor.empresa || distribuidor.nome}</p>
-                            ${distribuidor.email ? `<p style="color:#64748b; font-size:.85rem;"><i class="fas fa-envelope"></i> ${distribuidor.email}</p>` : ''}
+                            <p style="font-weight:700;">${escapeHtmlSimples(distribuidor.empresa || distribuidor.nome)}</p>
+                            ${distribuidor.email ? `<p style="color:#64748b; font-size:.85rem;"><i class="fas fa-envelope"></i> ${escapeHtmlSimples(distribuidor.email)}</p>` : ''}
                         </div>`;
                     }
-                } else { window._contactoDistribuidorHtml = ''; }
+                }
             } else {
                 const config = obterConfig();
                 logo = config?.logo || null;
                 nome = config?.nome || 'Totalgest';
             }
             const logoHtml = logo ?
-                `<img src="${logo}" alt="Logo" class="logo-grande" />` :
+                `<img src="${escapeHtmlSimples(logo)}" alt="Logo" class="logo-grande" />` :
                 `<i class="fas fa-building" style="font-size:60px; color:#1a5f7a; opacity:0.5;"></i>`;
             container.innerHTML = `
                         ${logoHtml}
-                        <h2>${nome}</h2>
+                        <h2>${escapeHtmlSimples(nome)}</h2>
                         <div class="aviso-login">
                             <i class="fas fa-lock"></i> Área restrita - Faça login para aceder às funcionalidades da plataforma.
                         </div>
-                        ${window._contactoDistribuidorHtml || ''}
+                        ${contactoDistribuidorHtml}
                     `;
         }
 
@@ -22788,7 +22788,7 @@ function _assistEstado(value) {
                         <label>Logótipo (opcional)</label>
                         <input type="file" id="ee_logo" accept="image/*" onchange="previewEditarEmpresaLogo(event)" />
                         <div id="ee_logo_preview" style="margin-top:6px;">
-                            ${config.logo ? `<img src="${config.logo}" style="max-width:100px; max-height:100px; border-radius:8px;" />` : ''}
+                            ${config.logo ? `<img src="${escapeHtmlSimples(config.logo)}" style="max-width:100px; max-height:100px; border-radius:8px;" />` : ''}
                         </div>
                     </div>
                 `;
@@ -24017,7 +24017,7 @@ async function salvarAdmin(e) {
                 <div class="form-group" style="margin-top:10px;"><label>Novo preço a cobrar ao cliente (€)</label><input type="number" id="dist_lic_preco_cobrado" min="0" step="0.01" value="${c.precoDistribuidorCobrado ?? ''}" placeholder="deixa em branco para não alterar" /></div>
                 <div id="dist_lic_resumo" class="help-text" style="margin-top:8px;background:#f5f3ff;padding:10px;border-radius:8px;"></div>
                 ${c.licenca ? `<div style="margin-top:16px;padding-top:14px;border-top:1px solid #fecaca;">
-                    <button type="button" class="btn btn-sm" style="background:#fee2e2;color:#991b1b;" onclick="eliminarLicencaDistribuidor('${c.id}')"><i class="fas fa-trash"></i> Eliminar Licença</button>
+                    <button type="button" class="btn btn-sm" style="background:#fee2e2;color:#991b1b;" onclick="eliminarLicencaDistribuidor(${escapeArgumentoEvento(c.id)})"><i class="fas fa-trash"></i> Eliminar Licença</button>
                     <div class="help-text" style="margin-top:6px;">Remove a licença deste cliente — ele perde o acesso à app até lhe atribuíres um plano novo. Não apaga a conta nem os dados dele.</div>
                 </div>` : ''}
             `;
@@ -24186,8 +24186,8 @@ async function salvarAdmin(e) {
                     <td>
                         ${addonsAtivos.length ? addonsAtivos.map(ad => `<span class="badge" style="background:#eef0f7;color:#161c2c;font-size:.68rem;">${ad.label}</span>`).join(' ') : '<span class="help-text">Nenhum</span>'}
                         <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px;">
-                            <button type="button" class="btn btn-sm btn-outline" onclick="abrirModalLicencaDistribuidor('${c.id}')"><i class="fas fa-id-card"></i> Gerir Licença</button>
-                            <button type="button" class="btn btn-sm btn-outline" onclick="abrirModalAddonsDistribuidor('${c.id}')"><i class="fas fa-puzzle-piece"></i> Gerir Add-ons</button>
+                            <button type="button" class="btn btn-sm btn-outline" onclick="abrirModalLicencaDistribuidor(${escapeArgumentoEvento(c.id)})"><i class="fas fa-id-card"></i> Gerir Licença</button>
+                            <button type="button" class="btn btn-sm btn-outline" onclick="abrirModalAddonsDistribuidor(${escapeArgumentoEvento(c.id)})"><i class="fas fa-puzzle-piece"></i> Gerir Add-ons</button>
                         </div>
                         ${semPagarPrazo ? `<span class="help-text"><i class="fas fa-clock"></i> Confirma o pagamento à Total Gest até ${new Date(c.distribuidorPagamentoPrazo).toLocaleString('pt-PT', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</span>` : ''}
                         ${prazoEsgotado ? `<span class="help-text" style="color:#dc2626;"><i class="fas fa-triangle-exclamation"></i> O prazo de 48h esgotou sem confirmares o pagamento — a conta foi desativada.</span>` : ''}
@@ -24901,7 +24901,7 @@ async function salvarAdmin(e) {
             alterarPlanoAdminId = adminId;
             const opts = Object.keys(PLANOS).map(k => `<option value="${k}" ${admin.licenca?.plano === k ? 'selected' : ''}>${PLANOS[k].label}${PLANOS[k].preco > 0 ? ' — ' + PLANOS[k].preco.toFixed(2) + '€' : ' — Grátis'}</option>`).join('');
             document.getElementById('modalAlterarPlanoCampos').innerHTML = `
-                    <div class="help-text" style="margin-bottom:8px;">Administrador: <strong>${admin.nome}</strong></div>
+                    <div class="help-text" style="margin-bottom:8px;">Administrador: <strong>${escapeHtmlSimples(admin.nome)}</strong></div>
                     <div class="form-group"><label>Novo plano *</label><select id="ap_plano">${opts}</select></div>
                     <div class="form-group"><label>Palavra-passe de Super Admin *</label><input type="password" id="ap_senha" placeholder="Confirme para aplicar" /></div>
                 `;
@@ -24973,11 +24973,11 @@ async function salvarAdmin(e) {
             campos.innerHTML = `
                     <div class="form-group">
                         <label>Nome *</label>
-                        <input type="text" id="edit_admin_nome" value="${admin.nome}" required />
+                        <input type="text" id="edit_admin_nome" value="${escapeHtmlSimples(admin.nome)}" required />
                     </div>
                     <div class="form-group">
                         <label>Email *</label>
-                        <input type="email" id="edit_admin_email" value="${admin.email}" required />
+                        <input type="email" id="edit_admin_email" value="${escapeHtmlSimples(admin.email)}" required />
                     </div>
                     <div class="form-group">
                         <label>Nova Senha (deixe em branco para manter)</label>
@@ -24985,7 +24985,7 @@ async function salvarAdmin(e) {
                     </div>
                     <div class="form-group">
                         <label>Empresa</label>
-                        <input type="text" id="edit_admin_empresa" value="${admin.empresa || ''}" />
+                        <input type="text" id="edit_admin_empresa" value="${escapeHtmlSimples(admin.empresa || '')}" />
                     </div>
                     <div class="form-group" id="edit_admin_plano_bloco" style="display:${admin.ehDistribuidor ? 'none' : ''};">
                         <label>Plano de Licença</label>
@@ -25015,7 +25015,7 @@ async function salvarAdmin(e) {
                         <label><input type="checkbox" id="edit_admin_eh_distribuidor" ${admin.ehDistribuidor ? 'checked' : ''} onchange="_editAdminToggleDistribuidor(this.checked)" /> É Distribuidor</label>
                         <div id="edit_admin_desconto_bloco" style="display:${admin.ehDistribuidor ? 'block' : 'none'};margin-top:8px;">
                             <label>Desconto do distribuidor (%)</label>
-                            <input type="number" id="edit_admin_distribuidor_desconto" min="0" max="90" step="1" value="${admin.distribuidorDesconto ?? 30}" />
+                            <input type="number" id="edit_admin_distribuidor_desconto" min="0" max="90" step="1" value="${escapeHtmlSimples(admin.distribuidorDesconto ?? 30)}" />
                             <div class="help-text">Ele vai pagar-te este % a menos em cada licença/add-on de cliente que emitir. Fica com um painel próprio ("Distribuição") para criar e gerir os clientes dele — e não paga uma licença base para si próprio.</div>
                         </div>
                         ${admin.distribuidorId ? `<div class="help-text" style="margin-top:8px;"><i class="fas fa-diagram-project"></i> Este cliente foi criado por um distribuidor: <strong>${escapeHtmlSimples(dados.administradores?.find(a => a.id === admin.distribuidorId)?.nome || '—')}</strong></div>` : ''}
@@ -28130,7 +28130,7 @@ async function salvarAdmin(e) {
                     @media print{.no-print{display:none;}}
                 </style></head><body>
                 <div class="cab">
-                    ${admin?.logo ? `<img src="${admin.logo}" />` : ''}
+                    ${admin?.logo ? `<img src="${escapeHtmlSimples(admin.logo)}" />` : ''}
                     <div class="info"><b>${escapeHtmlSimples(admin?.empresa || admin?.nome || '')}</b><br>NIF: ${escapeHtmlSimples(admin?.nif || '—')}</div>
                 </div>
                 <h1>${titulo}</h1>
@@ -31082,6 +31082,8 @@ window._relPrefill = function(msg){
             if (window.JSZip) return Promise.resolve();
             return new Promise((resolve, reject) => {
                 const s = document.createElement('script');
+                s.integrity = 'sha384-+mbV2IY1Zk/X1p/nWllGySJSUN8uMs+gUAN10Or95UBH0fpj6GfKgPmgC5EXieXG';
+                s.crossOrigin = 'anonymous';
                 s.src = 'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js';
                 s.onload = resolve;
                 s.onerror = () => reject(new Error('Não foi possível carregar a biblioteca de compressão.'));
@@ -31314,7 +31316,7 @@ window._relPrefill = function(msg){
             overlay.innerHTML = `
                 <div class="modal" style="max-width:720px;width:94vw;max-height:88vh;display:flex;flex-direction:column;">
                     <div class="modal-header" style="display:flex;justify-content:space-between;align-items:center;padding:14px 18px;border-bottom:1px solid #e2e8f0;">
-                        <h3 style="margin:0;"><i class="fas fa-clock-rotate-left"></i> Histórico de Intervenções — ${cliente.nome}</h3>
+                        <h3 style="margin:0;"><i class="fas fa-clock-rotate-left"></i> Histórico de Intervenções — ${escapeHtmlSimples(cliente.nome)}</h3>
                         <button class="btn btn-sm btn-outline" onclick="document.getElementById('overlayHistoricoCliente').classList.remove('open')"><i class="fas fa-times"></i></button>
                     </div>
                     <div class="modal-body" style="overflow-y:auto;padding:16px 18px;flex:1;">
@@ -35018,7 +35020,7 @@ window._relPrefill = function(msg){
             const menuMudou = nav.dataset.template !== html;
             if (menuMudou) { nav.innerHTML = html; nav.dataset.template = html; }
             const fu = document.getElementById('tgSideUser');
-            if (fu) fu.innerHTML = `<i class="fas fa-user-circle"></i> ${usuarioLogado.nome || ''}<div style="font-size:.72rem;color:#94a3b8;margin-top:2px;">${_papelLabel(usuarioLogado.role)}</div>`;
+            if (fu) fu.innerHTML = `<i class="fas fa-user-circle"></i> ${escapeHtmlSimples(usuarioLogado.nome || '')}<div style="font-size:.72rem;color:#94a3b8;margin-top:2px;">${_papelLabel(usuarioLogado.role)}</div>`;
             const sb = document.getElementById('tgSideBrandNome');
             if (sb) sb.textContent = (usuarioLogado.role === 'superadmin') ? 'Total Gest' : (adminAtual()?.empresa || 'Total Gest');
             if (menuMudou) _marcarNavAtivo(_contextoAtual || '__inicio');
@@ -37137,7 +37139,8 @@ window._relPrefill = function(msg){
             document.getElementById('rc_outro_plano_bloco').style.display = escolha === 'outro_plano' ? 'block' : 'none';
             document.getElementById('rc_addons_bloco').style.display = escolha === 'cancelar' || _renovClienteDados.packAtual ? 'none' : 'block';
         }
-        function escapeHtmlSimples(s) { return String(s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+        function escapeHtmlSimples(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+        function escapeArgumentoEvento(valor) { return escapeHtmlSimples(JSON.stringify(String(valor))); }
         function _submeterRenovCliente() {
             const escolha = document.querySelector('input[name="rc_escolha"]:checked')?.value;
             const body = { acao: 'submeter', token: _renovClienteToken, escolha };

@@ -4,18 +4,18 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Total Gest — CRM Comercial</title>
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" integrity="sha384-t1nt8BQoYMLFN5p42tRAtuAAFQaCQODekUVeKKZrEnEyp4H2R0RHFz0KWpmj7i8g" crossorigin="anonymous">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/canvas-confetti/1.9.3/confetti.browser.min.js"></script>
-<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css">
-<link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css">
-<script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2" integrity="sha384-7i/4BYWz4Mn+lJfg2HWfEPfZQ7tmFKF3CTSKlXBpxWjNlLjcg+T6smpHG4gLmU1u" crossorigin="anonymous"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" integrity="sha384-JcnsjUPPylna1s1fvi1u12X5qjY5OL56iySh75FdtrwhO/SWXgMjoVqcKyIIWOLk" crossorigin="anonymous"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js" integrity="sha384-fCAW/rDWORTbQXSiB7mOg0QtQ5c+r0f544y6XoKjuVva0nMBlCpNUjiFeG5iMdS3" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js" integrity="sha384-sPwMflxqfAN+Q5mvlkLmHiX3PORGbZSXHiSGPTXT9VHCD/AB+b+r+vJWsqprv+7k" crossorigin="anonymous"></script>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha384-sHL9NAb7lN7rfvG5lfHpm643Xkcjzp4jFvuavGOndn6pjVqS6ny56CAt3nsEVT4H" crossorigin="anonymous">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha384-cxOPjt7s7Iz04uaHJceBmS+qpjv2JkIHNVcuOrM+YHwZOmJGBXI00mdUXEq65HTH" crossorigin="anonymous"></script>
+<link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" integrity="sha384-pmjIAcz2bAn0xukfxADbZIb3t8oRT9Sv0rvO+BR5Csr6Dhqq+nZs59P0pPKQJkEV" crossorigin="anonymous">
+<link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" integrity="sha384-wgw+aLYNQ7dlhK47ZPK7FRACiq7ROZwgFNg0m04avm4CaXS+Z9Y7nMu8yNjBKYC+" crossorigin="anonymous">
+<script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js" integrity="sha384-eXVCORTRlv4FUUgS/xmOyr66XBVraen8ATNLMESp92FKXLAMiKkerixTiBvXriZr" crossorigin="anonymous"></script>
 <style>
     :root {
         --navy:#0f2044; --navy-deep:#0a1730; --navy-light:#1e3a6e; --navy-mid:#1c3363;
@@ -826,9 +826,17 @@
                 dados[col] = (data || []).map(M[col].from);
             });
         }
-        function mostrarStatusCRM(msg) {
+        function mostrarStatusCRM(msg, acao) {
             const el = document.getElementById('statusToast');
-            el.innerHTML = msg;
+            el.textContent = msg;
+            if (acao) {
+                const botao = document.createElement('button');
+                botao.type = 'button';
+                botao.textContent = acao.rotulo;
+                botao.className = 'btn btn-sm btn-outline';
+                botao.addEventListener('click', acao.executar);
+                el.append(' ', botao);
+            }
             el.style.display = 'block';
             clearTimeout(window._statusToastTimer);
             window._statusToastTimer = setTimeout(() => { el.style.display = 'none'; }, 6000);
@@ -873,7 +881,10 @@
                 if (error) { console.error('upsert ' + meta.tabela + ':', error.message); houveErro = error; }
             }
             if (houveErro) {
-                mostrarStatusCRM('⚠️ Algumas alterações podem não ter sido guardadas no servidor: ' + houveErro.message + ' <a onclick="guardarDados(dados)">Tentar de novo</a>');
+                mostrarStatusCRM('⚠️ Algumas alterações podem não ter sido guardadas no servidor: ' + houveErro.message, {
+                    rotulo: 'Tentar de novo',
+                    executar: () => guardarDados(dados).catch(() => {})
+                });
                 throw houveErro;
             }
             window._tgModuleUnsynced = false;
@@ -891,7 +902,10 @@
             const { error } = await supa.from(meta.tabela).delete().eq('id', id);
             if (error) {
                 console.error('apagar ' + meta.tabela + ':', error.message);
-                mostrarStatusCRM('⚠️ Não foi possível apagar no servidor: ' + error.message + ' <a onclick="location.reload()">Recarregar</a>');
+                mostrarStatusCRM('⚠️ Não foi possível apagar no servidor: ' + error.message, {
+                    rotulo: 'Recarregar',
+                    executar: () => location.reload()
+                });
             }
             if (!error) _tgModuleSaved([col]);
         }
