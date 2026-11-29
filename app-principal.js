@@ -6594,11 +6594,13 @@ function _assistEstado(value) {
                     ${_podeGerirRegisto(os) ? `<button type="button" class="btn btn-sm btn-danger" onclick="excluirEntidade('servico','${os.id}').then(apagada => { if (apagada && this.isConnected) _fecharModalGenerico(); })"><i class="fas fa-trash"></i> Apagar OS</button>` : ''}
                 </div>
                 <div id="verOsConteudo"></div>
+                <div data-survey-os-slot="${escapeHtmlSimples(os.id)}"></div>
             `;
             if (form) form.onsubmit = e => { e.preventDefault(); _fecharModalGenerico(); };
             const _bgVerOs = document.querySelector('#modalGenericoOverlay .modal-actions .btn-success'); if (_bgVerOs) { _bgVerOs.style.display = ''; _bgVerOs.innerHTML = '<i class="fas fa-check"></i> Finalizar'; }
             overlay.classList.add('open', 'modal-veros');
             _verOsMostrar(osId, 'folhas');
+            window.TGOSSurveys?.mountOS?.();
         }
         function _saldosPlanoOS(os) {
             const idsFolhas = new Set((dados.folhasObra || []).filter(f => f.adminId === os.adminId && f.servicoId === os.id).map(f => f.id));
