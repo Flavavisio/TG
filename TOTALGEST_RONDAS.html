@@ -502,7 +502,8 @@
         };
 
         function gerarId() { return Date.now().toString(36) + Math.random().toString(36).substring(2, 6); }
-        function escapeHtmlSimples(s) { return String(s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+        function escapeHtmlSimples(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+        function escapeArgumentoEvento(valor) { return escapeHtmlSimples(JSON.stringify(String(valor))); }
         function getDataHoje() { return new Date().toISOString().slice(0, 10); }
         function _tenantId() { return usuarioLogado.role === 'admin' ? usuarioLogado.id : usuarioLogado.adminId; }
         function _clienteLabel(c) { return c.numeroCliente ? `${c.numeroCliente} - ${c.nome}` : c.nome; }
@@ -520,7 +521,7 @@
         }
         function mostrarStatusRondas(msg) {
             const el = document.getElementById('statusToast');
-            el.innerHTML = msg;
+            el.textContent = msg;
             el.style.display = 'block';
             clearTimeout(window._statusToastTimer);
             window._statusToastTimer = setTimeout(() => { el.style.display = 'none'; }, 6000);
@@ -812,7 +813,7 @@
                 if (btnEl) { btnEl.disabled = false; btnEl.innerHTML = '<i class="fas fa-satellite-dish"></i> Gravar outra tag'; }
             } catch (e) {
                 console.error('gravar NFC:', e);
-                if (statusEl) statusEl.innerHTML = '⚠️ Não foi possível gravar (' + (e.message || e) + '). Confirma que autorizaste o NFC e tenta de novo.';
+                if (statusEl) statusEl.textContent = '⚠️ Não foi possível gravar (' + (e.message || e) + '). Confirma que autorizaste o NFC e tenta de novo.';
                 if (btnEl) { btnEl.disabled = false; btnEl.innerHTML = '<i class="fas fa-satellite-dish"></i> Tentar novamente'; }
             }
         }
@@ -858,7 +859,7 @@
             document.getElementById('modalGenericoCampos').innerHTML = `
                 <div class="form-group"><label>Nome do posto/local *</label><input type="text" id="rp_nome" value="${escapeHtmlSimples(p?.nome || '')}" placeholder="Ex: Edifício A, Armazém Central..." required /></div>
                 <div class="form-group"><label>Cliente / Instalação</label>
-                    <select id="rp_cliente"><option value="">— Sem cliente associado —</option>${clientes.map(c => `<option value="${c.id}" ${p?.clienteId === c.id ? 'selected' : ''}>${escapeHtmlSimples(_clienteLabel(c))}</option>`).join('')}</select>
+                    <select id="rp_cliente"><option value="">— Sem cliente associado —</option>${clientes.map(c => `<option value="${escapeHtmlSimples(c.id)}" ${p?.clienteId === c.id ? 'selected' : ''}>${escapeHtmlSimples(_clienteLabel(c))}</option>`).join('')}</select>
                 </div>
                 <div class="form-group"><label>Morada (opcional)</label><input type="text" id="rp_morada" value="${escapeHtmlSimples(p?.morada || '')}" placeholder="Rua, número, cidade..." /></div>
                 <div class="form-group"><label>Localização no mapa</label>
@@ -878,12 +879,12 @@
                         ${pontos.length ? pontos.map(pt => `<div style="display:flex;align-items:center;gap:8px;padding:8px 10px;border:1px solid var(--border-soft);border-radius:8px;">
                             <i class="fas ${pt.metodo === 'nfc' ? 'fa-wifi' : 'fa-qrcode'}" style="color:#0f766e;"></i>
                             <span style="flex:1;">${escapeHtmlSimples(pt.nome)}</span>
-                            <button type="button" class="btn btn-sm btn-outline" onclick="abrirModalRondaPonto('${p.id}','${pt.id}')"><i class="fas fa-pen"></i></button>
+                            <button type="button" class="btn btn-sm btn-outline" onclick="abrirModalRondaPonto(${escapeArgumentoEvento(p.id)},${escapeArgumentoEvento(pt.id)})"><i class="fas fa-pen"></i></button>
                         </div>`).join('') : '<span class="help-text">Ainda sem pontos — adiciona o primeiro.</span>'}
                     </div>
-                    <button type="button" class="btn btn-sm btn-primary" onclick="abrirModalRondaPonto('${p.id}', null)"><i class="fas fa-plus"></i> Novo ponto</button>
+                    <button type="button" class="btn btn-sm btn-primary" onclick="abrirModalRondaPonto(${escapeArgumentoEvento(p.id)}, null)"><i class="fas fa-plus"></i> Novo ponto</button>
                 </div>
-                <div style="margin-top:14px;"><button type="button" class="btn btn-sm" style="background:#fee2e2;color:#991b1b;" onclick="excluirRondaPosto('${p.id}')"><i class="fas fa-trash"></i> Eliminar posto (e todos os seus pontos)</button></div>
+                <div style="margin-top:14px;"><button type="button" class="btn btn-sm" style="background:#fee2e2;color:#991b1b;" onclick="excluirRondaPosto(${escapeArgumentoEvento(p.id)})"><i class="fas fa-trash"></i> Eliminar posto (e todos os seus pontos)</button></div>
                 ` : `<div class="help-text" style="margin-top:6px;">Depois de criares o posto, podes adicionar os pontos/tags lá dentro.</div>`}
             `;
             document.getElementById('modalGenericoForm').onsubmit = (ev) => { ev.preventDefault(); salvarRondaPosto(id); };
@@ -944,7 +945,7 @@
                     <td>${cliente ? escapeHtmlSimples(_clienteLabel(cliente)) : '—'}</td>
                     <td>${nPontos} ponto(s)</td>
                     <td>${(p.latitude != null && p.longitude != null) ? '<span class="badge badge-ok">No mapa</span>' : '<span class="badge badge-off">Sem GPS</span>'}</td>
-                    <td><button class="btn btn-sm btn-outline" onclick="abrirModalRondaPosto('${p.id}')"><i class="fas fa-pen"></i></button></td>
+                    <td><button class="btn btn-sm btn-outline" onclick="abrirModalRondaPosto(${escapeArgumentoEvento(p.id)})"><i class="fas fa-pen"></i></button></td>
                 </tr>`;
             }).join('');
             document.getElementById('emptyRondasPostos').style.display = postos.length ? 'none' : 'block';
@@ -973,19 +974,19 @@
                     ${pt.metodo !== 'nfc' ? `<img src="${_rondaQrImgUrl(pt.codigo)}" style="display:block;margin:0 auto;border:1px solid #e2e8f0;border-radius:10px;padding:8px;background:#fff;" />` : `<div style="padding:20px;color:#64748b;">
                         <i class="fas fa-wifi" style="font-size:1.8rem;"></i>
                         <div style="margin:6px 0 12px;">Encosta uma tag NFC em branco ao telemóvel e clica em gravar.</div>
-                        <button type="button" class="btn btn-sm btn-primary" onclick="_gravarTagNFC('${pt.codigo}', this)"><i class="fas fa-satellite-dish"></i> Gravar tag agora</button>
+                        <button type="button" class="btn btn-sm btn-primary" onclick="_gravarTagNFC(${escapeArgumentoEvento(pt.codigo)}, this)"><i class="fas fa-satellite-dish"></i> Gravar tag agora</button>
                         <div id="nfc_gravar_status" class="help-text" style="margin-top:8px;"></div>
                     </div>`}
                     <div style="margin-top:10px;">
                         <label style="display:block;font-size:.78rem;color:#64748b;margin-bottom:4px;">Código (para escrever à mão, se falhar a leitura)</label>
                         <div style="display:flex;gap:8px;justify-content:center;align-items:center;">
-                            <span style="font-family:monospace;font-size:1.1rem;font-weight:700;background:#f1f5f9;padding:6px 14px;border-radius:8px;letter-spacing:.03em;">${pt.codigo}</span>
-                            <button type="button" class="btn btn-sm btn-outline" onclick="navigator.clipboard.writeText('${pt.codigo}');this.innerHTML='<i class=\\'fas fa-check\\'></i>';setTimeout(()=>this.innerHTML='<i class=\\'fas fa-copy\\'></i>',1500);" title="Copiar"><i class="fas fa-copy"></i></button>
+                            <span style="font-family:monospace;font-size:1.1rem;font-weight:700;background:#f1f5f9;padding:6px 14px;border-radius:8px;letter-spacing:.03em;">${escapeHtmlSimples(pt.codigo)}</span>
+                            <button type="button" class="btn btn-sm btn-outline" onclick="navigator.clipboard.writeText(${escapeArgumentoEvento(pt.codigo)});this.innerHTML='<i class=\\'fas fa-check\\'></i>';setTimeout(()=>this.innerHTML='<i class=\\'fas fa-copy\\'></i>',1500);" title="Copiar"><i class="fas fa-copy"></i></button>
                         </div>
                     </div>
-                    ${pt.metodo !== 'nfc' ? `<div style="margin-top:10px;"><button type="button" class="btn btn-sm btn-outline" onclick="imprimirQRRondaPonto('${pt.id}')"><i class="fas fa-print"></i> Imprimir etiqueta</button></div>` : ''}
+                    ${pt.metodo !== 'nfc' ? `<div style="margin-top:10px;"><button type="button" class="btn btn-sm btn-outline" onclick="imprimirQRRondaPonto(${escapeArgumentoEvento(pt.id)})"><i class="fas fa-print"></i> Imprimir etiqueta</button></div>` : ''}
                 </div>` : `<div class="help-text" style="margin-top:6px;">O código fica disponível assim que gravares.</div>`}
-                ${pt ? `<div style="margin-top:10px;"><button type="button" class="btn btn-sm" style="background:#fee2e2;color:#991b1b;" onclick="excluirRondaPonto('${postoId}','${pt.id}')"><i class="fas fa-trash"></i> Eliminar ponto</button></div>` : ''}
+                ${pt ? `<div style="margin-top:10px;"><button type="button" class="btn btn-sm" style="background:#fee2e2;color:#991b1b;" onclick="excluirRondaPonto(${escapeArgumentoEvento(postoId)},${escapeArgumentoEvento(pt.id)})"><i class="fas fa-trash"></i> Eliminar ponto</button></div>` : ''}
             `;
             document.getElementById('modalGenericoForm').onsubmit = (ev) => { ev.preventDefault(); salvarRondaPonto(postoId, pontoId); };
             document.getElementById('modalGenericoOverlay').classList.add('open');
@@ -1030,7 +1031,7 @@
                 <h2>${escapeHtmlSimples(pt.nome)}</h2>
                 <div style="color:#666;">${escapeHtmlSimples(posto?.nome || '')}</div>
                 <img src="${_rondaQrImgUrl(pt.codigo, 320)}" />
-                <div style="font-family:monospace;font-weight:700;margin-top:10px;">${pt.codigo}</div>
+                <div style="font-family:monospace;font-weight:700;margin-top:10px;">${escapeHtmlSimples(pt.codigo)}</div>
                 <div style="color:#999;font-size:.85rem;margin-top:6px;">${escapeHtmlSimples(admin?.empresa || admin?.nome || '')} · ponto de ronda — cola no local</div>
                 <script>window.onload=()=>setTimeout(()=>window.print(),400);<\/script>
             </body></html>`);
@@ -1050,17 +1051,17 @@
             if (wrapVig) wrapVig.style.display = usuarioLogado?.role === 'vigilante' ? 'none' : '';
             if (selPosto && !selPosto.dataset.montado) {
                 const postos = (dados.rondasPostos || []).filter(p => p.adminId === tid).sort((a, b) => a.nome.localeCompare(b.nome, 'pt'));
-                selPosto.innerHTML = '<option value="">Todos</option>' + postos.map(p => `<option value="${p.id}">${escapeHtmlSimples(p.nome)}</option>`).join('');
+                selPosto.innerHTML = '<option value="">Todos</option>' + postos.map(p => `<option value="${escapeHtmlSimples(p.id)}">${escapeHtmlSimples(p.nome)}</option>`).join('');
                 selPosto.dataset.montado = '1';
             }
             if (selCliente && !selCliente.dataset.montado) {
                 const clientes = (dados.clientes || []).filter(c => c.adminId === tid).sort((a, b) => a.nome.localeCompare(b.nome, 'pt'));
-                selCliente.innerHTML = '<option value="">Todos</option>' + clientes.map(c => `<option value="${c.id}">${escapeHtmlSimples(_clienteLabel(c))}</option>`).join('');
+                selCliente.innerHTML = '<option value="">Todos</option>' + clientes.map(c => `<option value="${escapeHtmlSimples(c.id)}">${escapeHtmlSimples(_clienteLabel(c))}</option>`).join('');
                 selCliente.dataset.montado = '1';
             }
             if (selVig && !selVig.dataset.montado) {
                 const vigilantes = _rondasVigilantesDoAdmin().sort((a, b) => a.nome.localeCompare(b.nome, 'pt'));
-                selVig.innerHTML = '<option value="">Todos</option>' + vigilantes.map(v => `<option value="${v.id}">${escapeHtmlSimples(v.nome)}</option>`).join('');
+                selVig.innerHTML = '<option value="">Todos</option>' + vigilantes.map(v => `<option value="${escapeHtmlSimples(v.id)}">${escapeHtmlSimples(v.nome)}</option>`).join('');
                 selVig.dataset.montado = '1';
             }
         }
@@ -1133,7 +1134,7 @@
             const selVig = document.getElementById('mapavig_filtro_vigilante');
             if (selVig && !selVig.dataset.montado) {
                 const vigilantes = _rondasVigilantesDoAdmin().sort((a, b) => a.nome.localeCompare(b.nome, 'pt'));
-                selVig.innerHTML = '<option value="">Todos</option>' + vigilantes.map(v => `<option value="${v.id}">${escapeHtmlSimples(v.nome)}</option>`).join('');
+                selVig.innerHTML = '<option value="">Todos</option>' + vigilantes.map(v => `<option value="${escapeHtmlSimples(v.id)}">${escapeHtmlSimples(v.nome)}</option>`).join('');
                 selVig.dataset.montado = '1';
             }
             if (!_mapaVigilantes) {
@@ -1172,7 +1173,7 @@
                 const rota = exec ? dados.rondasRotas?.find(r => r.id === exec.rotaId) : null;
                 const iconeVig = L.divIcon({ className: 'tg-map-vig', html: `<div style="width:36px;height:36px;border-radius:50%;background:#2563eb;border:3px solid #fff;box-shadow:0 1px 8px rgba(37,99,235,.6);display:flex;align-items:center;justify-content:center;"><i class="fas fa-person-walking" style="color:#fff;font-size:.95rem;"></i></div>`, iconSize: [36, 36], iconAnchor: [18, 18], popupAnchor: [0, -20] });
                 const m = L.marker([l.latitude, l.longitude], { icon: iconeVig });
-                m.bindPopup(`<strong>${escapeHtmlSimples(vig?.nome || '—')}</strong>${rota ? '<br><span style="color:#64748b;">' + escapeHtmlSimples(rota.nome) + '</span>' : ''}<br><span style="color:#64748b;">Atualizado há ${minsAtras <= 1 ? 'menos de 1 min' : minsAtras + ' min'}</span>${l.precisaoMetros ? `<br><span style="color:#94a3b8;font-size:.78rem;">Precisão ~${Math.round(l.precisaoMetros)}m</span>` : ''}<div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap;">${_botoesNavegar(l.latitude, l.longitude, 'sm')}${exec ? `<button class="btn btn-sm btn-primary" onclick="_fecharGenerico();abrirRondaAoVivo('${l.vigilanteId}')">Ver ronda ao vivo</button>` : ''}</div>`);
+                m.bindPopup(`<strong>${escapeHtmlSimples(vig?.nome || '—')}</strong>${rota ? '<br><span style="color:#64748b;">' + escapeHtmlSimples(rota.nome) + '</span>' : ''}<br><span style="color:#64748b;">Atualizado há ${minsAtras <= 1 ? 'menos de 1 min' : minsAtras + ' min'}</span>${l.precisaoMetros ? `<br><span style="color:#94a3b8;font-size:.78rem;">Precisão ~${Math.round(l.precisaoMetros)}m</span>` : ''}<div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap;">${_botoesNavegar(l.latitude, l.longitude, 'sm')}${exec ? `<button class="btn btn-sm btn-primary" onclick="_fecharGenerico();abrirRondaAoVivo(${escapeArgumentoEvento(l.vigilanteId)})">Ver ronda ao vivo</button>` : ''}</div>`);
                 m.addTo(_mapaVigilantesMarkers);
                 pts.push([l.latitude, l.longitude]);
                 visiveis++;
@@ -1281,7 +1282,7 @@
             document.getElementById('modalGenericoCampos').innerHTML = `
                 <div class="form-group"><label>Nome da rota *</label><input type="text" id="rr_nome" value="${escapeHtmlSimples(r?.nome || '')}" placeholder="Ex: Ronda noturna Armazém X" required /></div>
                 <div class="form-group"><label>Cliente / Instalação</label>
-                    <select id="rr_cliente"><option value="">— Sem cliente associado —</option>${clientes.map(c => `<option value="${c.id}" ${r?.clienteId === c.id ? 'selected' : ''}>${escapeHtmlSimples(_clienteLabel(c))}</option>`).join('')}</select>
+                    <select id="rr_cliente"><option value="">— Sem cliente associado —</option>${clientes.map(c => `<option value="${escapeHtmlSimples(c.id)}" ${r?.clienteId === c.id ? 'selected' : ''}>${escapeHtmlSimples(_clienteLabel(c))}</option>`).join('')}</select>
                 </div>
                 <div class="form-group"><label>Pontos a passar (por ordem) *</label>
                     <div id="rr_postos_lista" style="border:1px solid #e2e8f0;border-radius:8px;padding:8px;max-height:280px;overflow-y:auto;">
@@ -1297,7 +1298,7 @@
                                 </div>
                                 <div style="display:none;padding:4px 9px 6px;">
                                     ${pontosDoPosto.map(pt => `<label style="display:flex;align-items:center;gap:8px;padding:4px 0 4px 16px;cursor:pointer;">
-                                        <input type="checkbox" class="rr-posto-check" value="${pt.id}" ${(r?.postosIds || []).includes(pt.id) ? 'checked' : ''} onchange="_rrAtualizarContagemPosto(this)" style="width:auto;" /> ${escapeHtmlSimples(pt.nome)}
+                                        <input type="checkbox" class="rr-posto-check" value="${escapeHtmlSimples(pt.id)}" ${(r?.postosIds || []).includes(pt.id) ? 'checked' : ''} onchange="_rrAtualizarContagemPosto(this)" style="width:auto;" /> ${escapeHtmlSimples(pt.nome)}
                                     </label>`).join('')}
                                 </div>
                             </div>`;
@@ -1320,7 +1321,7 @@
                     <div class="help-text">Se desligado (rotas pequenas, a pé, dentro do mesmo edifício), o botão de navegação da rota completa não aparece ao vigilante.</div>
                 </div>
                 <div class="form-group"><label style="display:flex;align-items:center;gap:8px;"><input type="checkbox" id="rr_ativa" ${(!r || r.ativa) ? 'checked' : ''} style="width:auto;" /> Rota ativa</label></div>
-                ${r ? `<div style="margin-top:10px;"><button type="button" class="btn btn-sm" style="background:#fee2e2;color:#991b1b;" onclick="excluirRondaRota('${r.id}')"><i class="fas fa-trash"></i> Eliminar rota</button></div>` : ''}
+                ${r ? `<div style="margin-top:10px;"><button type="button" class="btn btn-sm" style="background:#fee2e2;color:#991b1b;" onclick="excluirRondaRota(${escapeArgumentoEvento(r.id)})"><i class="fas fa-trash"></i> Eliminar rota</button></div>` : ''}
             `;
             document.getElementById('modalGenericoForm').onsubmit = (ev) => { ev.preventDefault(); salvarRondaRota(id); };
             document.getElementById('modalGenericoOverlay').classList.add('open');
@@ -1401,7 +1402,7 @@
                     <td>${escapeHtmlSimples(postosNomes)}</td>
                     <td>${r.slaMinimoPct}%</td>
                     <td>${r.ativa ? '<span class="badge badge-ok">Ativa</span>' : '<span class="badge badge-off">Inativa</span>'}</td>
-                    <td><button class="btn btn-sm btn-outline" onclick="abrirModalRondaRota('${r.id}')"><i class="fas fa-pen"></i></button> <button class="btn btn-sm btn-outline" style="color:#dc2626;border-color:#fecaca;" onclick="excluirRondaRota('${r.id}')" title="Eliminar rota"><i class="fas fa-trash"></i></button></td>
+                    <td><button class="btn btn-sm btn-outline" onclick="abrirModalRondaRota(${escapeArgumentoEvento(r.id)})"><i class="fas fa-pen"></i></button> <button class="btn btn-sm btn-outline" style="color:#dc2626;border-color:#fecaca;" onclick="excluirRondaRota(${escapeArgumentoEvento(r.id)})" title="Eliminar rota"><i class="fas fa-trash"></i></button></td>
                 </tr>`;
             }).join('');
             document.getElementById('emptyRondasRotas').style.display = rotas.length ? 'none' : 'block';
@@ -1527,7 +1528,7 @@
                 cont.innerHTML = rotas.length
                     ? `<p class="text-muted" style="margin-bottom:14px;">Escolhe a ronda para começar:</p>
                        <div style="display:flex;flex-direction:column;gap:10px;max-width:480px;">
-                           ${rotas.map(r => `<button class="btn btn-primary" style="justify-content:flex-start;padding:14px;" onclick="iniciarRondaExecucao('${r.id}')"><i class="fas fa-play"></i> ${escapeHtmlSimples(r.nome)} — ${(r.postosIds || []).length} pontos</button>`).join('')}
+                           ${rotas.map(r => `<button class="btn btn-primary" style="justify-content:flex-start;padding:14px;" onclick="iniciarRondaExecucao(${escapeArgumentoEvento(r.id)})"><i class="fas fa-play"></i> ${escapeHtmlSimples(r.nome)} — ${(r.postosIds || []).length} pontos</button>`).join('')}
                        </div>`
                     : `<p class="text-muted text-center" style="padding:40px;">Sem rondas atribuídas a ti para hoje.</p>`;
                 return;
@@ -1564,14 +1565,14 @@
                     <div style="font-size:.8rem;color:#0f766e;font-weight:700;text-transform:uppercase;letter-spacing:.04em;">Próximo ponto${proximoPostoLocal ? ' — ' + escapeHtmlSimples(proximoPostoLocal.nome) : ''}</div>
                     <div style="font-size:1.3rem;font-weight:800;color:var(--navy);margin:6px 0 14px;">${escapeHtmlSimples(proximoPonto.nome)}</div>
                     <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;">
-                        <button class="btn btn-primary" style="padding:14px 24px;font-size:1.05rem;" onclick="abrirScannerRonda('${proximoPonto.metodo}')"><i class="fas ${proximoPonto.metodo === 'nfc' ? 'fa-satellite-dish' : 'fa-camera'}"></i> ${proximoPonto.metodo === 'nfc' ? 'Ler tag NFC' : 'Ler QR Code'}</button>
+                        <button class="btn btn-primary" style="padding:14px 24px;font-size:1.05rem;" onclick="abrirScannerRonda(${escapeArgumentoEvento(proximoPonto.metodo)})"><i class="fas ${proximoPonto.metodo === 'nfc' ? 'fa-satellite-dish' : 'fa-camera'}"></i> ${proximoPonto.metodo === 'nfc' ? 'Ler tag NFC' : 'Ler QR Code'}</button>
                         ${proximoPostoLocal && proximoPostoLocal.latitude != null ? _botoesNavegar(proximoPostoLocal.latitude, proximoPostoLocal.longitude) : ''}
                     </div>
                 </div>` : `
                 <div style="background:var(--green-bg);border:1px solid #86efac;border-radius:14px;padding:22px;text-align:center;margin-bottom:16px;">
                     <i class="fas fa-circle-check" style="font-size:1.8rem;color:var(--green);"></i>
                     <div style="font-weight:700;color:#166534;margin-top:8px;">Todos os pontos confirmados!</div>
-                    <button class="btn" style="background:var(--green);color:#fff;margin-top:10px;" onclick="terminarRondaExecucao('${exec.id}')"><i class="fas fa-flag-checkered"></i> Terminar ronda</button>
+                    <button class="btn" style="background:var(--green);color:#fff;margin-top:10px;" onclick="terminarRondaExecucao(${escapeArgumentoEvento(exec.id)})"><i class="fas fa-flag-checkered"></i> Terminar ronda</button>
                 </div>`}
                 <div style="font-weight:600;font-size:.85rem;color:var(--navy);margin-bottom:8px;">Percurso</div>
                 <div style="display:flex;flex-direction:column;gap:6px;">
@@ -1585,12 +1586,12 @@
                                 <div>${escapeHtmlSimples(ponto?.nome || '—')}${postoLocal ? ` <span class="text-muted" style="font-size:.78rem;">(${escapeHtmlSimples(postoLocal.nome)})</span>` : ''}</div>
                                 ${item ? `<div style="font-size:.78rem;color:#64748b;">${new Date(item.horaScan).toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' })}${!item.dentroJanela ? ' · <span style="color:#dc2626;">fora da janela</span>' : ''}${item.foraDeAlcance ? ' · <span style="color:#7c3aed;">📍 longe do posto</span>' : ''}${item.observacao ? ' · ' + escapeHtmlSimples(item.observacao) : ''}</div>` : ''}
                             </div>
-                            ${!item ? `<button class="btn btn-sm btn-outline" onclick="_rondaAbrirOcorrencia('${exec.id}','${pid}')" title="Reportar ocorrência sem confirmar passagem"><i class="fas fa-flag"></i></button>` : ''}
+                            ${!item ? `<button class="btn btn-sm btn-outline" onclick="_rondaAbrirOcorrencia(${escapeArgumentoEvento(exec.id)},${escapeArgumentoEvento(pid)})" title="Reportar ocorrência sem confirmar passagem"><i class="fas fa-flag"></i></button>` : ''}
                         </div>`;
                     }).join('')}
                 </div>
                 <div style="margin-top:16px;text-align:center;">
-                    <button class="btn btn-sm" style="background:#fee2e2;color:#991b1b;" onclick="_rondaAbandonar('${exec.id}')"><i class="fas fa-xmark"></i> Abandonar ronda</button>
+                    <button class="btn btn-sm" style="background:#fee2e2;color:#991b1b;" onclick="_rondaAbandonar(${escapeArgumentoEvento(exec.id)})"><i class="fas fa-xmark"></i> Abandonar ronda</button>
                 </div>
                 </div>
             `;
@@ -1857,7 +1858,7 @@
                 const emCursoIds = new Set((dados.rondasExecucoes || []).filter(e => e.estado === 'em_curso').map(e => e.vigilanteId));
                 const comRonda = vigilantes.filter(v => emCursoIds.has(v.id));
                 selVivo.innerHTML = '<option value="">— Escolher —</option>' + (comRonda.length
-                    ? comRonda.map(v => `<option value="${v.id}">${escapeHtmlSimples(v.nome)} (em ronda agora)</option>`).join('')
+                    ? comRonda.map(v => `<option value="${escapeHtmlSimples(v.id)}">${escapeHtmlSimples(v.nome)} (em ronda agora)</option>`).join('')
                     : '<option value="" disabled>Ninguém em ronda neste momento</option>');
             }
             const rotasAtivas = (dados.rondasRotas || []).filter(r => r.adminId === tid && r.ativa).length;
@@ -1889,19 +1890,19 @@
                             <span class="rd-ic" style="background:#dc262622;color:#dc2626;"><i class="fas fa-triangle-exclamation"></i></span>
                             <div style="flex:1;">
                                 <div style="font-weight:800;font-size:.92rem;color:#991b1b;">🆘 PEDIDO DE AJUDA — ${escapeHtmlSimples(vig?.nome || '—')}</div>
-                                <div style="font-size:.8rem;color:#7f1d1d;">${new Date(a.criadoEm).toLocaleString('pt-PT', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}${vig?.telefone ? ' · <a href="tel:' + vig.telefone + '" style="color:#7f1d1d;font-weight:700;"><i class="fas fa-phone"></i> ' + escapeHtmlSimples(vig.telefone) + '</a>' : ' · sem telefone na ficha'}</div>
+                                <div style="font-size:.8rem;color:#7f1d1d;">${new Date(a.criadoEm).toLocaleString('pt-PT', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}${vig?.telefone ? ' · <a href="tel:' + escapeHtmlSimples(vig.telefone) + '" style="color:#7f1d1d;font-weight:700;"><i class="fas fa-phone"></i> ' + escapeHtmlSimples(vig.telefone) + '</a>' : ' · sem telefone na ficha'}</div>
                                 ${(a.latitude != null && a.longitude != null) ? `<div style="margin-top:6px;display:flex;gap:8px;flex-wrap:wrap;">${_botoesNavegar(a.latitude, a.longitude, 'sm')}</div>` : '<div class="text-muted" style="font-size:.78rem;margin-top:4px;">Sem localização (GPS indisponível no momento).</div>'}
                             </div>
-                            <button class="btn btn-sm" style="background:#dc2626;color:#fff;" onclick="resolverAlertaRonda('${a.id}')"><i class="fas fa-check"></i> Resolvido</button>
+                            <button class="btn btn-sm" style="background:#dc2626;color:#fff;" onclick="resolverAlertaRonda(${escapeArgumentoEvento(a.id)})"><i class="fas fa-check"></i> Resolvido</button>
                         </div>`;
                     }
                     return `<div class="rd-linha">
                         <span class="rd-ic" style="background:${tipoCor[a.tipo] || '#94a3b8'}22;color:${tipoCor[a.tipo] || '#94a3b8'};"><i class="fas fa-triangle-exclamation"></i></span>
                         <div style="flex:1;">
-                            <div style="font-weight:600;font-size:.88rem;">${tipoLabel[a.tipo] || a.tipo}${posto ? ' — ' + escapeHtmlSimples(posto.nome) : ''}</div>
+                            <div style="font-weight:600;font-size:.88rem;">${escapeHtmlSimples(tipoLabel[a.tipo] || a.tipo)}${posto ? ' — ' + escapeHtmlSimples(posto.nome) : ''}</div>
                             <div class="text-muted" style="font-size:.78rem;">${escapeHtmlSimples(vig?.nome || '—')} · ${new Date(a.criadoEm).toLocaleString('pt-PT', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}${a.descricao ? ' · ' + escapeHtmlSimples(a.descricao) : ''}</div>
                         </div>
-                        <button class="btn btn-sm btn-outline" onclick="resolverAlertaRonda('${a.id}')"><i class="fas fa-check"></i> Resolver</button>
+                        <button class="btn btn-sm btn-outline" onclick="resolverAlertaRonda(${escapeArgumentoEvento(a.id)})"><i class="fas fa-check"></i> Resolver</button>
                     </div>`;
                 }).join('');
             }
@@ -1939,7 +1940,7 @@
                         <td>${colUltimoPonto}</td>
                         <td>${temSOS ? '<span class="badge" style="background:#dc2626;color:#fff;"><i class="fas fa-triangle-exclamation"></i> SOS ATIVO</span>' : emCurso ? '<span class="badge" style="background:#dbeafe;color:#1e40af;">Em ronda</span>' : '<span class="badge badge-off">Fora de serviço</span>'}</td>
                         <td>${sla != null ? sla + '%' : '—'}</td>
-                        <td>${emCurso ? `<button class="btn btn-sm btn-primary" onclick="abrirRondaAoVivo('${v.id}')"><i class="fas fa-satellite-dish"></i> Ver ao vivo</button>` : ''}</td>
+                        <td>${emCurso ? `<button class="btn btn-sm btn-primary" onclick="abrirRondaAoVivo(${escapeArgumentoEvento(v.id)})"><i class="fas fa-satellite-dish"></i> Ver ao vivo</button>` : ''}</td>
                     </tr>`;
                 }).join('');
             }
@@ -1966,12 +1967,12 @@
             if (wrapVig) wrapVig.style.display = isVigilante ? 'none' : '';
             if (selRota && !selRota.dataset.montado) {
                 const rotas = (dados.rondasRotas || []).filter(r => r.adminId === tid);
-                selRota.innerHTML = '<option value="">Todas</option>' + rotas.map(r => `<option value="${r.id}">${escapeHtmlSimples(r.nome)}</option>`).join('');
+                selRota.innerHTML = '<option value="">Todas</option>' + rotas.map(r => `<option value="${escapeHtmlSimples(r.id)}">${escapeHtmlSimples(r.nome)}</option>`).join('');
                 selRota.dataset.montado = '1';
             }
             if (selVig && !selVig.dataset.montado && !isVigilante) {
                 const vigilantes = _rondasVigilantesDoAdmin();
-                selVig.innerHTML = '<option value="">Todos</option>' + vigilantes.map(v => `<option value="${v.id}">${escapeHtmlSimples(v.nome)}</option>`).join('');
+                selVig.innerHTML = '<option value="">Todos</option>' + vigilantes.map(v => `<option value="${escapeHtmlSimples(v.id)}">${escapeHtmlSimples(v.nome)}</option>`).join('');
                 selVig.dataset.montado = '1';
             }
             let execs = _relatoriosVisiveis();
@@ -1993,7 +1994,7 @@
                     <td>${duracaoMin != null ? duracaoMin + ' min' : '—'}</td>
                     <td>${e.itens.length}/${totalPontos}</td>
                     <td>${estadoLabel[e.estado] || e.estado}</td>
-                    <td><button class="btn btn-sm btn-outline" onclick="abrirRelatorioRonda('${e.id}')"><i class="fas fa-eye"></i> Ver</button></td>
+                    <td><button class="btn btn-sm btn-outline" onclick="abrirRelatorioRonda(${escapeArgumentoEvento(e.id)})"><i class="fas fa-eye"></i> Ver</button></td>
                 </tr>`;
             }).join('');
             document.getElementById('emptyRelatoriosRondas').style.display = execs.length ? 'none' : 'block';
@@ -2008,7 +2009,7 @@
                 <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
                     <div class="form-group"><label>Mês</label><input type="month" id="relmes_mes" value="${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(2, '0')}" /></div>
                     <div class="form-group"><label>Posto (opcional)</label>
-                        <select id="relmes_posto"><option value="">— Todos os postos —</option>${postos.map(p => `<option value="${p.id}">${escapeHtmlSimples(p.nome)}</option>`).join('')}</select>
+                        <select id="relmes_posto"><option value="">— Todos os postos —</option>${postos.map(p => `<option value="${escapeHtmlSimples(p.id)}">${escapeHtmlSimples(p.nome)}</option>`).join('')}</select>
                     </div>
                 </div>
                 <div class="help-text" style="margin:-6px 0 10px;">O relatório junta todas as rondas do mês escolhido — SLA médio, alertas por tipo, e detalhe por vigilante. Ideal para mostrar ao cliente a cobertura do posto dele.</div>
@@ -2109,7 +2110,7 @@
             const alertasDaExec = (dados.rondasAlertas || []).filter(a => a.execucaoId === execId);
             const linhasAlertas = alertasDaExec.length ? alertasDaExec.map(a => {
                 const tipoLabel = { posto_saltado: 'Ponto saltado', atraso: 'Atraso', ronda_incompleta: 'Ronda incompleta', ocorrencia: 'Ocorrência', sos: 'Pedido de ajuda (SOS)', fora_de_alcance: 'Confirmação longe do posto' };
-                return `<div style="padding:6px 0;border-bottom:1px solid var(--border-soft);"><strong>${tipoLabel[a.tipo] || a.tipo}</strong> — ${escapeHtmlSimples(a.descricao || '')} <span class="text-muted">(${new Date(a.criadoEm).toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' })})</span></div>`;
+                return `<div style="padding:6px 0;border-bottom:1px solid var(--border-soft);"><strong>${escapeHtmlSimples(tipoLabel[a.tipo] || a.tipo)}</strong> — ${escapeHtmlSimples(a.descricao || '')} <span class="text-muted">(${new Date(a.criadoEm).toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' })})</span></div>`;
             }).join('') : '<span class="text-muted">Sem alertas nesta ronda.</span>';
             const w = window.open('', '_blank');
             w.document.write(`<!DOCTYPE html><html><head><title>Relatório de Ronda — ${escapeHtmlSimples(rota?.nome || '')}</title>
@@ -2207,7 +2208,7 @@
             const selPosto = document.getElementById('escalas_filtro_posto');
             if (selPosto && !selPosto.dataset.montado) {
                 const postos = (dados.rondasPostos || []).filter(p => p.adminId === _tenantId());
-                selPosto.innerHTML = postos.length ? postos.map(p => `<option value="${p.id}">${escapeHtmlSimples(p.nome)}</option>`).join('') : '<option value="">— Sem postos criados —</option>';
+                selPosto.innerHTML = postos.length ? postos.map(p => `<option value="${escapeHtmlSimples(p.id)}">${escapeHtmlSimples(p.nome)}</option>`).join('') : '<option value="">— Sem postos criados —</option>';
                 selPosto.dataset.montado = '1';
             }
             renderizarTiposTurno();
@@ -2215,17 +2216,20 @@
         }
 
         // ===================== Tipos de Turno (modelos fixos de horário) =====================
+        function _corTipoTurno(cor) {
+            return /^#[0-9a-f]{6}$/i.test(cor) ? cor : '#0f766e';
+        }
         function renderizarTiposTurno() {
             const cont = document.getElementById('listaTiposTurno');
             if (!cont) return;
             const tid = _tenantId();
             const tipos = (dados.rondasTurnosTipo || []).filter(t => t.adminId === tid);
             cont.innerHTML = tipos.length ? tipos.map(t => `
-                <div onclick="abrirModalTipoTurno('${t.id}')" style="cursor:pointer;display:flex;align-items:center;gap:8px;padding:8px 12px;border-radius:9px;border:1.5px solid ${t.cor};background:${t.cor}15;">
-                    <span style="width:10px;height:10px;border-radius:50%;background:${t.cor};flex-shrink:0;"></span>
+                <div onclick="abrirModalTipoTurno(${escapeArgumentoEvento(t.id)})" style="cursor:pointer;display:flex;align-items:center;gap:8px;padding:8px 12px;border-radius:9px;border:1.5px solid ${_corTipoTurno(t.cor)};background:${_corTipoTurno(t.cor)}15;">
+                    <span style="width:10px;height:10px;border-radius:50%;background:${_corTipoTurno(t.cor)};flex-shrink:0;"></span>
                     <div>
                         <div style="font-weight:700;font-size:.85rem;color:var(--navy);">${escapeHtmlSimples(t.nome)}</div>
-                        <div class="text-muted" style="font-size:.75rem;">${t.horaInicio} – ${t.horaFim}${t.horaFim < t.horaInicio ? ' (dia seguinte)' : ''}</div>
+                        <div class="text-muted" style="font-size:.75rem;">${escapeHtmlSimples(t.horaInicio)} – ${escapeHtmlSimples(t.horaFim)}${t.horaFim < t.horaInicio ? ' (dia seguinte)' : ''}</div>
                     </div>
                 </div>`).join('') : '<span class="text-muted" style="font-size:.85rem;">Ainda não criaste nenhum tipo de turno.</span>';
         }
@@ -2235,11 +2239,11 @@
             document.getElementById('modalGenericoCampos').innerHTML = `
                 <div class="form-group"><label>Nome *</label><input type="text" id="tt_nome" value="${escapeHtmlSimples(t?.nome || '')}" placeholder="Ex: Noite, Dia, Fim de semana..." required /></div>
                 <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
-                    <div class="form-group"><label>Hora início *</label><input type="time" id="tt_hora_inicio" value="${t?.horaInicio || '22:00'}" required /></div>
-                    <div class="form-group"><label>Hora fim *</label><input type="time" id="tt_hora_fim" value="${t?.horaFim || '07:00'}" required /></div>
+                    <div class="form-group"><label>Hora início *</label><input type="time" id="tt_hora_inicio" value="${escapeHtmlSimples(t?.horaInicio || '22:00')}" required /></div>
+                    <div class="form-group"><label>Hora fim *</label><input type="time" id="tt_hora_fim" value="${escapeHtmlSimples(t?.horaFim || '07:00')}" required /></div>
                 </div>
-                <div class="form-group"><label>Cor</label><input type="color" id="tt_cor" value="${t?.cor || '#0f766e'}" style="width:70px;height:36px;padding:2px;" /></div>
-                ${t ? `<div style="margin-top:10px;"><button type="button" class="btn btn-sm" style="background:#fee2e2;color:#991b1b;" onclick="excluirTipoTurno('${t.id}')"><i class="fas fa-trash"></i> Eliminar tipo de turno</button></div>` : ''}
+                <div class="form-group"><label>Cor</label><input type="color" id="tt_cor" value="${_corTipoTurno(t?.cor)}" style="width:70px;height:36px;padding:2px;" /></div>
+                ${t ? `<div style="margin-top:10px;"><button type="button" class="btn btn-sm" style="background:#fee2e2;color:#991b1b;" onclick="excluirTipoTurno(${escapeArgumentoEvento(t.id)})"><i class="fas fa-trash"></i> Eliminar tipo de turno</button></div>` : ''}
             `;
             document.getElementById('modalGenericoForm').onsubmit = (ev) => { ev.preventDefault(); salvarTipoTurno(id); };
             document.getElementById('modalGenericoOverlay').classList.add('open');
@@ -2350,7 +2354,7 @@
                 const ymd = _ymd(d);
                 const doDia = escalas.filter(e => e.data === ymd).sort((a, b) => a.horaInicio.localeCompare(b.horaInicio));
                 const hoje = ymd === _getDataHojeYMD();
-                return `<div ondragover="event.preventDefault();this.style.background='#e0f2fe';" ondragleave="this.style.background='${hoje ? '#f0fdfa' : ''}';" ondrop="_escDrop(event,'${ymd}')" style="border:1px solid var(--border-soft);border-radius:10px;padding:8px;min-height:140px;transition:background .12s;${hoje ? 'background:#f0fdfa;border-color:#5eead4;' : ''}">
+                return `<div ondragover="event.preventDefault();this.style.background='#e0f2fe';" ondragleave="this.style.background='${hoje ? '#f0fdfa' : ''}';" ondrop="_escDrop(event,${escapeArgumentoEvento(ymd)})" style="border:1px solid var(--border-soft);border-radius:10px;padding:8px;min-height:140px;transition:background .12s;${hoje ? 'background:#f0fdfa;border-color:#5eead4;' : ''}">
                     <div style="font-size:.72rem;font-weight:700;color:${hoje ? '#0f766e' : 'var(--text-muted)'};text-transform:uppercase;margin-bottom:6px;">${diasLabel[d.getDay()]} ${d.getDate()}/${d.getMonth() + 1}</div>
                     <div style="display:flex;flex-direction:column;gap:5px;">
                         ${doDia.map(e => {
@@ -2360,12 +2364,12 @@
                             const est = _estadoVigilanteNoDia(e.vigilanteId, e.data);
                             const ehFolga = e.tipo === 'folga';
                             if (ehFolga) {
-                                return `<div draggable="true" ondragstart="_escDragStart(event,'${e.id}')" onclick="abrirModalEscala('${e.id}')" title="Arrasta para outro dia" style="cursor:grab;background:#f1f5f9;border:1px dashed #94a3b8;border-radius:7px;padding:5px 7px;font-size:.74rem;">
+                                return `<div draggable="true" ondragstart="_escDragStart(event,${escapeArgumentoEvento(e.id)})" onclick="abrirModalEscala(${escapeArgumentoEvento(e.id)})" title="Arrasta para outro dia" style="cursor:grab;background:#f1f5f9;border:1px dashed #94a3b8;border-radius:7px;padding:5px 7px;font-size:.74rem;">
                                     <div style="font-weight:700;color:#475569;"><i class="fas fa-bed"></i> Folga</div>
                                     <div>${escapeHtmlSimples(vig?.nome || '—')}</div>
                                 </div>`;
                             }
-                            return `<div draggable="true" ondragstart="_escDragStart(event,'${e.id}')" onclick="abrirModalEscala('${e.id}')" title="Arrasta para outro dia" style="cursor:grab;background:${est.bloqueia ? '#fef2f2' : '#eef2ff'};border:1px solid ${est.bloqueia ? '#fecaca' : '#c7d2fe'};border-radius:7px;padding:5px 7px;font-size:.74rem;">
+                            return `<div draggable="true" ondragstart="_escDragStart(event,${escapeArgumentoEvento(e.id)})" onclick="abrirModalEscala(${escapeArgumentoEvento(e.id)})" title="Arrasta para outro dia" style="cursor:grab;background:${est.bloqueia ? '#fef2f2' : '#eef2ff'};border:1px solid ${est.bloqueia ? '#fecaca' : '#c7d2fe'};border-radius:7px;padding:5px 7px;font-size:.74rem;">
                                 <div style="font-weight:700;color:var(--navy);">${e.horaInicio}–${e.horaFim}${atravessa ? ' <i class="fas fa-moon" title="Termina no dia seguinte"></i>' : ''}</div>
                                 <div>${escapeHtmlSimples(vig?.nome || '—')}</div>
                                 ${!postoId && posto ? `<div class="text-muted">${escapeHtmlSimples(posto.nome)}</div>` : ''}
@@ -2374,7 +2378,7 @@
                             </div>`;
                         }).join('')}
                     </div>
-                    <button type="button" class="btn btn-sm btn-outline" style="width:100%;margin-top:6px;padding:4px;" onclick="abrirModalEscala(null,'${ymd}','${postoId || ''}')"><i class="fas fa-plus"></i></button>
+                    <button type="button" class="btn btn-sm btn-outline" style="width:100%;margin-top:6px;padding:4px;" onclick="abrirModalEscala(null,${escapeArgumentoEvento(ymd)},'${postoId || ''}')"><i class="fas fa-plus"></i></button>
                 </div>`;
             }).join('');
         }
@@ -2429,7 +2433,7 @@
                     <div class="help-text">"Posto" é para quando ele fica fixo num local (vê qualquer rota ativa desse posto). "Rota" é para quando ele percorre vários postos numa só ronda (ex: patrulha de carro) — não precisa de um posto "principal".</div>
                 </div>
                 <div id="esc_campo_posto" class="form-group" style="display:${tipoAtual === 'folga' ? 'none' : 'block'};"><label>Posto *</label>
-                    <select id="esc_posto" onchange="_escAtualizarOpcoesRota()">${postos.map(p => `<option value="${p.id}" ${(e?.postoId || postoPreset) === p.id ? 'selected' : ''}>${escapeHtmlSimples(p.nome)}</option>`).join('')}</select>
+                    <select id="esc_posto" onchange="_escAtualizarOpcoesRota()">${postos.map(p => `<option value="${escapeHtmlSimples(p.id)}" ${(e?.postoId || postoPreset) === p.id ? 'selected' : ''}>${escapeHtmlSimples(p.nome)}</option>`).join('')}</select>
                 </div>
                 <div id="esc_campo_rota" class="form-group" style="display:${tipoAtual === 'folga' ? 'none' : 'block'};"><label id="esc_rota_label">Rota (opcional)</label>
                     <select id="esc_rota"></select>
@@ -2439,14 +2443,14 @@
                 <div class="form-group"><label>Vigilante *</label>
                     <select id="esc_vigilante" required onchange="_escAvisoDisponibilidade()">
                         <option value="">— Escolher —</option>
-                        ${vigilantes.map(v => `<option value="${v.id}" ${e?.vigilanteId === v.id ? 'selected' : ''}>${escapeHtmlSimples(v.nome)}</option>`).join('')}
+                        ${vigilantes.map(v => `<option value="${escapeHtmlSimples(v.id)}" ${e?.vigilanteId === v.id ? 'selected' : ''}>${escapeHtmlSimples(v.nome)}</option>`).join('')}
                     </select>
                 </div>
                 <div id="esc_campo_horas" style="display:${tipoAtual === 'folga' ? 'none' : 'block'};">
                     <div class="form-group"><label>Tipo de turno *</label>
                         <select id="esc_turno_tipo" onchange="_escAplicarTipoTurno()">
                             <option value="">— Horário manual —</option>
-                            ${(dados.rondasTurnosTipo || []).filter(t => t.adminId === tid).map(t => `<option value="${t.id}" data-inicio="${t.horaInicio}" data-fim="${t.horaFim}" ${e?.turnoTipoId === t.id ? 'selected' : ''}>${escapeHtmlSimples(t.nome)} (${t.horaInicio}–${t.horaFim})</option>`).join('')}
+                            ${(dados.rondasTurnosTipo || []).filter(t => t.adminId === tid).map(t => `<option value="${escapeHtmlSimples(t.id)}" data-inicio="${escapeHtmlSimples(t.horaInicio)}" data-fim="${escapeHtmlSimples(t.horaFim)}" ${e?.turnoTipoId === t.id ? 'selected' : ''}>${escapeHtmlSimples(t.nome)} (${escapeHtmlSimples(t.horaInicio)}–${escapeHtmlSimples(t.horaFim)})</option>`).join('')}
                         </select>
                         <div class="help-text">Escolhe um tipo já criado (mais rápido) ou deixa em "Horário manual" para escreveres as horas só desta vez.</div>
                     </div>
@@ -2458,8 +2462,8 @@
                 </div>
                 <div class="form-group"><label>Notas (opcional)</label><input type="text" id="esc_notas" value="${escapeHtmlSimples(e?.notas || '')}" /></div>
                 <div id="esc_aviso_disponibilidade"></div>
-                ${e && e.tipo === 'turno' ? `<div style="margin-top:10px;"><button type="button" class="btn btn-sm btn-outline" onclick="abrirModalTrocarTurno('${e.id}')"><i class="fas fa-right-left"></i> Trocar com colega</button></div>` : ''}
-                ${e ? `<div style="margin-top:10px;"><button type="button" class="btn btn-sm" style="background:#fee2e2;color:#991b1b;" onclick="excluirEscala('${e.id}')"><i class="fas fa-trash"></i> Eliminar</button></div>` : ''}
+                ${e && e.tipo === 'turno' ? `<div style="margin-top:10px;"><button type="button" class="btn btn-sm btn-outline" onclick="abrirModalTrocarTurno(${escapeArgumentoEvento(e.id)})"><i class="fas fa-right-left"></i> Trocar com colega</button></div>` : ''}
+                ${e ? `<div style="margin-top:10px;"><button type="button" class="btn btn-sm" style="background:#fee2e2;color:#991b1b;" onclick="excluirEscala(${escapeArgumentoEvento(e.id)})"><i class="fas fa-trash"></i> Eliminar</button></div>` : ''}
             `;
             document.getElementById('modalGenericoForm').onsubmit = (ev) => { ev.preventDefault(); salvarEscala(id); };
             document.getElementById('modalGenericoForm').dataset.escalaId = id || '';
@@ -2495,12 +2499,12 @@
                 const todasRotas = (dados.rondasRotas || []).filter(r => r.adminId === tid && r.ativa).sort((a, b) => a.nome.localeCompare(b.nome, 'pt'));
                 sel.innerHTML = '<option value="">— Escolher —</option>' + todasRotas.map(r => {
                     const nomesPostos = _postosDaRota(r).map(pid => dados.rondasPostos?.find(p => p.id === pid)?.nome).filter(Boolean).join(', ');
-                    return `<option value="${r.id}" ${valorAtual === r.id ? 'selected' : ''}>${escapeHtmlSimples(r.nome)}${nomesPostos ? ' — ' + escapeHtmlSimples(nomesPostos) : ''}</option>`;
+                    return `<option value="${escapeHtmlSimples(r.id)}" ${valorAtual === r.id ? 'selected' : ''}>${escapeHtmlSimples(r.nome)}${nomesPostos ? ' — ' + escapeHtmlSimples(nomesPostos) : ''}</option>`;
                 }).join('');
             } else {
                 const postoId = document.getElementById('esc_posto')?.value;
                 const rotasDoPosto = (dados.rondasRotas || []).filter(r => r.adminId === tid && r.ativa && _postosDaRota(r).includes(postoId));
-                sel.innerHTML = '<option value="">— Todas as rotas deste posto —</option>' + rotasDoPosto.map(r => `<option value="${r.id}" ${valorAtual === r.id ? 'selected' : ''}>${escapeHtmlSimples(r.nome)}</option>`).join('');
+                sel.innerHTML = '<option value="">— Todas as rotas deste posto —</option>' + rotasDoPosto.map(r => `<option value="${escapeHtmlSimples(r.id)}" ${valorAtual === r.id ? 'selected' : ''}>${escapeHtmlSimples(r.nome)}</option>`).join('');
             }
             sel.dataset.valorInicial = ''; // só usa o valor inicial da 1ª vez que preenche
         }
@@ -2621,7 +2625,7 @@
             const _linha = x => {
                 const vig = dados.funcionarios?.find(f => f.id === x.vigilanteId);
                 const posto = dados.rondasPostos?.find(p => p.id === x.postoId);
-                return `<option value="${x.id}">${x.data} · ${x.horaInicio}–${x.horaFim} · ${vig?.nome || '—'} · ${posto?.nome || '—'}</option>`;
+                return `<option value="${escapeHtmlSimples(x.id)}">${x.data} · ${x.horaInicio}–${x.horaFim} · ${vig?.nome || '—'} · ${posto?.nome || '—'}</option>`;
             };
             const vigE = dados.funcionarios?.find(f => f.id === e.vigilanteId);
             const postoE = dados.rondasPostos?.find(p => p.id === e.postoId);

@@ -76,3 +76,69 @@ test('external library tags use versioned URLs and verify subresource integrity'
         }
     }
 });
+
+test('Assist customer search preserves the text and selects the corresponding record', () => {
+    const dom = new JSDOM('<input id="cliente_busca"><input id="cliente">', { runScripts: 'outside-only' });
+    try {
+        const { window } = dom;
+        const { document } = window;
+        const assist = read('TOTALGEST_ASSIST.html');
+        window._clienteBuscaMapa = { [company]: 'cliente-1' };
+        window.eval(section(assist, 'function clienteBuscaInput(', 'function clienteBuscaFoco('));
+        window.clienteBuscaInput('cliente_busca', 'cliente');
+        const option = document.querySelector('.cliente-busca-item');
+        assert.equal(option.textContent, company);
+        assert.equal(option.childElementCount, 0);
+        option.dispatchEvent(new window.MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+        assert.equal(document.getElementById('cliente_busca').value, company);
+        assert.equal(document.getElementById('cliente').value, 'cliente-1');
+    } finally {
+        dom.window.close();
+    }
+});
+
+test('article selectors pass stored names without losing apostrophes and backslashes', () => {
+    const dom = new JSDOM('<input id="qsa_busca_artigo"><div id="qsa_resultados_artigos"></div>', { runScripts: 'outside-only' });
+    try {
+        const { window } = dom;
+        const { document } = window;
+        const name = "Chave d'água \\ 10 mm";
+        window._qsaArtigosCache = [{ id: 'artigo-1', nome: name }];
+        window.eval(section(app, 'function escapeHtmlSimples(', 'function escapeArgumentoEvento('));
+        window.eval(app.match(/function escapeArgumentoEvento\([^\n]+/)[0]);
+        window.eval(section(app, 'function _quiosqueAgendaFiltrarArtigos(', 'function _quiosqueAgendaEscolherArtigo('));
+        const selected = [];
+        window._quiosqueAgendaEscolherArtigo = (...args) => selected.push(args);
+        window._quiosqueAgendaFiltrarArtigos();
+        const option = document.querySelector('#qsa_resultados_artigos > div');
+        assert.equal(option.textContent, name);
+        window.eval(option.getAttribute('onmousedown'));
+        assert.deepEqual(selected, [['artigo-1', name]]);
+    } finally {
+        dom.window.close();
+    }
+});
+
+test('Rondas preserves a normal shift colour and falls back for invalid stored colours', () => {
+    const dom = new JSDOM('<div id="listaTiposTurno"></div>', { runScripts: 'outside-only' });
+    try {
+        const { window } = dom;
+        const rounds = read('TOTALGEST_RONDAS.html');
+        for (const helper of ['escapeHtmlSimples', 'escapeArgumentoEvento']) {
+            window.eval(rounds.match(new RegExp('function ' + helper + '\\([^\\n]+'))[0]);
+        }
+        window.eval(section(rounds, 'function _corTipoTurno(', 'function abrirModalTipoTurno('));
+        window._tenantId = () => 'empresa-1';
+        window.dados = { rondasTurnosTipo: [
+            { id: 'turno-1', adminId: 'empresa-1', nome: company, cor: '#123456', horaInicio: '22:00', horaFim: '07:00' },
+            { id: 'turno-2', adminId: 'empresa-1', nome: 'Diurno', cor: 'indefinida', horaInicio: '09:00', horaFim: '18:00' }
+        ] };
+        window.renderizarTiposTurno();
+        const [good, fallback] = window.document.querySelectorAll('#listaTiposTurno > div');
+        assert.match(good.getAttribute('style'), /#123456/);
+        assert.match(fallback.getAttribute('style'), /#0f766e/);
+        assert.ok(good.textContent.includes(company));
+    } finally {
+        dom.window.close();
+    }
+});

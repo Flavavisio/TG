@@ -3637,7 +3637,7 @@ function _assistEstado(value) {
             const termo = input.value.trim().toLowerCase();
             const artigos = window._qsaArtigosCache || [];
             const filtrados = (termo ? artigos.filter(a => _artigoCorrespondePesquisa(a, termo)) : artigos).slice(0, 8);
-            lista.innerHTML = filtrados.length ? filtrados.map(a => `<div style="padding:8px 12px;cursor:pointer;border-bottom:1px solid #f1f5f9;" onmousedown="_quiosqueAgendaEscolherArtigo('${a.id}','${escapeHtmlSimples(a.nome).replace(/'/g, "\\'")}')">${a.referencia ? `<strong>${escapeHtmlSimples(a.referencia)}</strong> — ` : ''}${escapeHtmlSimples(a.nome || '')}</div>`).join('') : '<div style="padding:8px 12px;color:#94a3b8;font-size:.85rem;">Nenhum encontrado.</div>';
+            lista.innerHTML = filtrados.length ? filtrados.map(a => `<div style="padding:8px 12px;cursor:pointer;border-bottom:1px solid #f1f5f9;" onmousedown="_quiosqueAgendaEscolherArtigo(${escapeArgumentoEvento(a.id)},${escapeArgumentoEvento(a.nome)})">${a.referencia ? `<strong>${escapeHtmlSimples(a.referencia)}</strong> — ` : ''}${escapeHtmlSimples(a.nome || '')}</div>`).join('') : '<div style="padding:8px 12px;color:#94a3b8;font-size:.85rem;">Nenhum encontrado.</div>';
             lista.style.display = 'block';
         }
         function _quiosqueAgendaEscolherArtigo(id, nome) {
@@ -7060,7 +7060,7 @@ function _assistEstado(value) {
                 lista.style.display = 'block';
                 return;
             }
-            lista.innerHTML = filtrados.map(a => `<div style="padding:9px 12px;cursor:pointer;border-bottom:1px solid #f1f5f9;" onmousedown="_verOsEscolherArtigoBusca('${a.id}','${escapeHtmlSimples(a.nome).replace(/'/g, "\\'")}')">${a.referencia ? `<strong>${escapeHtmlSimples(a.referencia)}</strong> — ` : ''}${escapeHtmlSimples(a.nome || '')} <span style="color:#94a3b8;font-size:.76rem;">(${a.unidade || 'un'})</span></div>`).join('');
+            lista.innerHTML = filtrados.map(a => `<div style="padding:9px 12px;cursor:pointer;border-bottom:1px solid #f1f5f9;" onmousedown="_verOsEscolherArtigoBusca(${escapeArgumentoEvento(a.id)},${escapeArgumentoEvento(a.nome)})">${a.referencia ? `<strong>${escapeHtmlSimples(a.referencia)}</strong> — ` : ''}${escapeHtmlSimples(a.nome || '')} <span style="color:#94a3b8;font-size:.76rem;">(${escapeHtmlSimples(a.unidade || 'un')})</span></div>`).join('');
             lista.style.display = 'block';
         }
         function _verOsEscolherArtigoBusca(id, nome) {
@@ -11575,7 +11575,7 @@ function _assistEstado(value) {
             const adminId = usuarioLogado?.adminId || usuarioLogado?.id;
             const clientes = (dados.clientes || []).filter(c => c.adminId === adminId);
             if (!clientes.length) { alert('Não há clientes registados.'); return; }
-            const cliOpts = clientes.map(c => `<option value="${c.id}">${c.numeroCliente ? (c.numeroCliente + ' - ' + c.nome) : c.nome}</option>`).join('');
+            const cliOpts = clientes.map(c => `<option value="${escapeHtmlSimples(c.id)}">${escapeHtmlSimples(c.numeroCliente ? (c.numeroCliente + ' - ' + c.nome) : c.nome)}</option>`).join('');
             const anoAtual = new Date().getFullYear();
             document.getElementById('modalRelatorioCampos').innerHTML = `
                     <div class="form-group"><label>Cliente *</label><select id="rel_cliente">${cliOpts}</select></div>
@@ -12340,7 +12340,7 @@ function _assistEstado(value) {
             if (!v) return;
             const adminId = usuarioLogado?.adminId || usuarioLogado?.id;
             const condutores = [...(dados.encarregados || []).filter(e => e.adminId === adminId && !e.suspenso), ...(dados.funcionarios || []).filter(f => f.adminId === adminId && f.role === 'funcionario' && !f.suspenso)];
-            const condOpts = condutores.map(p => `<option value="${p.id}">${p.nome}</option>`).join('');
+            const condOpts = condutores.map(p => `<option value="${escapeHtmlSimples(p.id)}">${escapeHtmlSimples(p.nome)}</option>`).join('');
             const sins = (dados.veiculoSinistros || []).filter(s => s.veiculoId === sinistroVeiculoId).sort((a, b) => (a.data < b.data ? 1 : -1));
             let html = `<div class="help-text" style="margin-bottom:8px;">Veículo: <strong>${v.matricula}</strong></div>
                     <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:flex-end; background:#f8fafc; padding:10px; border-radius:8px;">
@@ -12870,7 +12870,7 @@ function _assistEstado(value) {
             const rotaSel = document.getElementById('rotaPessoaSel');
             if (rotaSel) {
                 const atual = rotaSel.value;
-                rotaSel.innerHTML = '<option value="">Ver histórico de rota — escolhe a pessoa</option>' + pessoas.map(p => `<option value="${p.id}">${p.nome} (${p.tipo})</option>`).join('');
+                rotaSel.innerHTML = '<option value="">Ver histórico de rota — escolhe a pessoa</option>' + pessoas.map(p => `<option value="${escapeHtmlSimples(p.id)}">${escapeHtmlSimples(p.nome)} (${escapeHtmlSimples(p.tipo)})</option>`).join('');
                 rotaSel.value = atual;
             }
             const rotaData = document.getElementById('rotaDataSel');
@@ -13021,7 +13021,7 @@ function _assistEstado(value) {
             const fr = document.getElementById('ag_filtro_resp');
             if (fr) {
                 const cur = fr.value;
-                fr.innerHTML = '<option value="__todos">Todos</option>' + _pessoasTenantAg().map(p => `<option value="${p.id}">${p.nome}</option>`).join('');
+                fr.innerHTML = '<option value="__todos">Todos</option>' + _pessoasTenantAg().map(p => `<option value="${escapeHtmlSimples(p.id)}">${escapeHtmlSimples(p.nome)}</option>`).join('');
                 if (cur) fr.value = cur;
             }
             _atualizarSeletorVistaAgenda();
@@ -13704,7 +13704,7 @@ function _assistEstado(value) {
             if (!sel) return;
             const pessoas = _pessoasAssiduidade();
             sel.innerHTML = '<option value="__todos">Todos</option>' +
-                pessoas.map(p => `<option value="${p.id}">${p.nome} (${p.tipo})</option>`).join('');
+                pessoas.map(p => `<option value="${escapeHtmlSimples(p.id)}">${escapeHtmlSimples(p.nome)} (${escapeHtmlSimples(p.tipo)})</option>`).join('');
             const hoje = new Date();
             const ini = new Date(hoje.getFullYear(), hoje.getMonth(), 1);
             const fim = new Date(hoje.getFullYear(), hoje.getMonth() + 1, 0);
@@ -14028,14 +14028,14 @@ function _assistEstado(value) {
             const funcSel = document.getElementById('ros_func');
             if (!cliSel || !funcSel) return;
             const clientes = (dados.clientes || []).filter(c => c.adminId === adminId).sort((a, b) => (a.nome || '').localeCompare(b.nome || ''));
-            cliSel.innerHTML = '<option value="__todos">Todos</option>' + clientes.map(c => `<option value="${c.id}">${c.numeroCliente ? (c.numeroCliente + ' - ' + c.nome) : c.nome}</option>`).join('');
+            cliSel.innerHTML = '<option value="__todos">Todos</option>' + clientes.map(c => `<option value="${escapeHtmlSimples(c.id)}">${escapeHtmlSimples(c.numeroCliente ? (c.numeroCliente + ' - ' + c.nome) : c.nome)}</option>`).join('');
             const adminRecRos = dados.administradores?.find(a => a.id === adminId);
             const pessoas = [
                 ...(adminRecRos ? [{ id: adminRecRos.id, nome: adminRecRos.nome, tipo: 'Admin' }] : []),
                 ...(dados.funcionarios || []).filter(f => f.adminId === adminId && f.role !== 'admin').map(f => ({ id: f.id, nome: f.nome, tipo: f.role === 'subadmin' ? 'Sub-Admin' : 'Funcionário' })),
                 ...(dados.encarregados || []).filter(e => e.adminId === adminId).map(e => ({ id: e.id, nome: e.nome, tipo: 'Encarregado' }))
             ].sort((a, b) => (a.nome || '').localeCompare(b.nome || ''));
-            funcSel.innerHTML = '<option value="__todos">Todos</option>' + pessoas.map(p => `<option value="${p.id}">${p.nome} (${p.tipo})</option>`).join('');
+            funcSel.innerHTML = '<option value="__todos">Todos</option>' + pessoas.map(p => `<option value="${escapeHtmlSimples(p.id)}">${escapeHtmlSimples(p.nome)} (${escapeHtmlSimples(p.tipo)})</option>`).join('');
             document.getElementById('ros_inicio').value = '';
             document.getElementById('ros_fim').value = '';
             document.getElementById('ros_estado').value = '__todos';
@@ -19354,7 +19354,7 @@ function _assistEstado(value) {
                 lista.style.display = 'block';
                 return;
             }
-            lista.innerHTML = filtrados.map(a => `<div style="padding:9px 12px;cursor:pointer;border-bottom:1px solid #f1f5f9;" onmousedown="_foEscolherArtigoBusca('${a.id}','${escapeHtmlSimples(a.nome).replace(/'/g, "\\'")}')">${a.referencia ? `<strong>${escapeHtmlSimples(a.referencia)}</strong> — ` : ''}${escapeHtmlSimples(a.nome || '')} <span style="color:#94a3b8;font-size:.76rem;">(${a.unidade || 'un'})</span></div>`).join('');
+            lista.innerHTML = filtrados.map(a => `<div style="padding:9px 12px;cursor:pointer;border-bottom:1px solid #f1f5f9;" onmousedown="_foEscolherArtigoBusca(${escapeArgumentoEvento(a.id)},${escapeArgumentoEvento(a.nome)})">${a.referencia ? `<strong>${escapeHtmlSimples(a.referencia)}</strong> — ` : ''}${escapeHtmlSimples(a.nome || '')} <span style="color:#94a3b8;font-size:.76rem;">(${escapeHtmlSimples(a.unidade || 'un')})</span></div>`).join('');
             lista.style.display = 'block';
         }
         function _foEscolherArtigoBusca(id, nome) {
@@ -33526,7 +33526,7 @@ window._relPrefill = function(msg){
                 lista.style.display = 'block';
                 return;
             }
-            lista.innerHTML = filtrados.map(a => `<div style="padding:9px 12px;cursor:pointer;border-bottom:1px solid #f1f5f9;" onmousedown="_folhaObrigEscolherArtigoBusca('${a.id}','${escapeHtmlSimples(a.nome).replace(/'/g, "\\'")}')">${a.referencia ? `<strong>${escapeHtmlSimples(a.referencia)}</strong> — ` : ''}${escapeHtmlSimples(a.nome || '')} <span style="color:#94a3b8;font-size:.76rem;">(${a.unidade || 'un'})</span></div>`).join('');
+            lista.innerHTML = filtrados.map(a => `<div style="padding:9px 12px;cursor:pointer;border-bottom:1px solid #f1f5f9;" onmousedown="_folhaObrigEscolherArtigoBusca(${escapeArgumentoEvento(a.id)},${escapeArgumentoEvento(a.nome)})">${a.referencia ? `<strong>${escapeHtmlSimples(a.referencia)}</strong> — ` : ''}${escapeHtmlSimples(a.nome || '')} <span style="color:#94a3b8;font-size:.76rem;">(${escapeHtmlSimples(a.unidade || 'un')})</span></div>`).join('');
             lista.style.display = 'block';
         }
         function _folhaObrigEscolherArtigoBusca(id, nome) {
