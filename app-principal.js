@@ -24375,7 +24375,12 @@ async function salvarAdmin(e) {
                 _anRenderizarConteudo();
             } catch (e) {
                 console.warn('Analytics falhou:', e);
-                if (resumo) resumo.innerHTML = `<div style="text-align:center;padding:20px;color:#dc2626;grid-column:1/-1;">Não foi possível carregar (${e.message || e}). Confirma que a migração e a Edge Function "registar-visita" já foram publicadas.</div>`;
+                if (resumo) {
+                    const aviso = document.createElement('div');
+                    aviso.style.cssText = 'text-align:center;padding:20px;color:#dc2626;grid-column:1/-1;';
+                    aviso.textContent = `Não foi possível carregar (${e?.message || e}). Confirma que a migração e a Edge Function "registar-visita" já foram publicadas.`;
+                    resumo.replaceChildren(aviso);
+                }
             }
         }
         function _anRenderizarConteudo() {

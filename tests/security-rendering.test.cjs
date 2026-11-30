@@ -142,3 +142,21 @@ test('Rondas preserves a normal shift colour and falls back for invalid stored c
         dom.window.close();
     }
 });
+
+test('analytics prints error text without treating it as markup', async () => {
+    const dom = new JSDOM('<div id="an_resumo"></div>', { runScripts: 'outside-only' });
+    try {
+        const { window } = dom;
+        window._anInicioPeriodo = () => new Date();
+        window._anPeriodoAtual = 'dia';
+        window.console = { warn() {} };
+        window.supa = { from() { throw new Error(company); } };
+        window.eval(section(app, 'async function renderizarAnalyticsSite(', 'function _anRenderizarConteudo('));
+        await window.renderizarAnalyticsSite();
+        const message = window.document.querySelector('#an_resumo > div');
+        assert.ok(message.textContent.includes(company));
+        assert.equal(message.childElementCount, 0);
+    } finally {
+        dom.window.close();
+    }
+});
