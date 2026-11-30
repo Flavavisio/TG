@@ -11,6 +11,61 @@ function setup(){
  w.abrirSecao=name=>{if(!w.TGModules.prepare(name))return;w.document.querySelectorAll('.section-container').forEach(e=>e.classList.toggle('active',e.id==='secao-'+name))};
  w.eval(source.slice(0,source.indexOf('\n}')+2));w.eval(native);w.eval(host);return {dom,w};
 }
+function printSetup(w,response={data:{notas:[{texto:'Histórico atualizado',autor:'Ana',data:1}],fotos:[]},error:null}){
+ const query=[],signed=[],reports=[];
+ w.open=()=>{
+  const dom=new JSDOM('<body></body>',{url:'https://tg.test/print',runScripts:'dangerously'});
+  const report=dom.window;let closed=false;
+  Object.defineProperty(report,'closed',{get:()=>closed});
+  const close=report.close.bind(report);report.close=()=>{closed=true;close()};
+  report.focus=()=>{};report.print=()=>w.calls.push(['print']);reports.push(report);return report;
+ };
+ w.supa={from(table){query.push(['from',table]);return{select(col){query.push(['select',col]);return this},eq(key,value){query.push(['eq',key,value]);return this},async maybeSingle(){return typeof response==='function'?response():response}}},storage:{from(bucket){return{async createSignedUrl(path){signed.push([bucket,path]);return{data:{signedUrl:'https://tg.test/photo.jpg'},error:null}}}}}};
+ return {query,signed,reports,close(){reports.forEach(r=>{if(!r.closed)r.close()})}};
+}
+test('print includes fresh history, customer, installation, contract and linked OS, escapes text and works for subadmin',async()=>{const {dom,w}=setup();let fixture;try{
+ w.usuarioLogado={id:'sub',adminId:'admin',role:'subadmin',nome:'Subadmin'};
+ const a=w.dados.assistencias[0];a.origem='portal';a.osGeradaId='os';a.testeContratoId='ct';a.testeVisitaAno=2026;a.assunto='<img src=x onerror=alert(1)>';a.descricao='Problema\nSegunda linha';
+ Object.assign(w.dados.clientes[0],{telefone:'210000000',email:'cliente@example.test',nif:'123456789',morada:'Rua do Cliente'});
+ Object.assign(w.dados.locais[0],{morada:'Rua da Loja',cidade:'Lisboa'});
+ w.dados.contratos=[{id:'ct',adminId:'admin',clienteId:'c',numero:'CT-10'}];
+ w.dados.servicos=[{id:'os',adminId:'admin',clienteId:'c',numeroRegisto:'OS-22',funcionariosIds:['f'],descricao:'Intervenção',observacoes:'Reparação',status:'concluido'}];
+ fixture=printSetup(w);w.TGModules.open('assistencias');
+ assert.equal(w.document.querySelectorAll('[data-assist-action="print"]').length,2);
+ await w.TGAssistNative.imprimirAssistencia('a');const d=fixture.reports[0].document;
+ for(const text of ['Empresa','AST-001','Cliente <Teste>','123456789','210000000','Rua da Loja','Lisboa','Técnico','Portal do Cliente','CT-10','2026','OS-22','Reparação','Histórico atualizado','Problema\nSegunda linha'])assert(d.body.textContent.includes(text),text);
+ assert.equal(d.querySelectorAll('img,script,[onerror]').length,0);assert(!d.body.textContent.includes('Nota anterior'));assert.equal(w.calls.filter(c=>c[0]==='print').length,1);
+ assert.deepEqual(fixture.query,[['from','assistencias'],['select','notas,fotos'],['eq','id','a'],['eq','admin_id','admin']]);
+ assert.equal(w.calls.filter(c=>c[0]==='save').length,0);assert.equal(d.getElementById('printAssist').disabled,false);
+}finally{fixture?.close();dom.window.close()}});
+test('print waits for protected photographs and refuses foreign or unsafe paths',async()=>{const {dom,w}=setup();let fixture;try{
+ fixture=printSetup(w,{data:{notas:[],fotos:[
+ {bucket:'relatorios-especialidade',storagePath:'admin/assistencias/a/photo.jpg',nome:'Imagem <teste>'},
+ {bucket:'relatorios-especialidade',storagePath:'other/assistencias/a/photo.jpg',nome:'Estranha'},
+ {bucket:'relatorios-especialidade',storagePath:'admin/assistencias/a/../private.jpg',nome:'Insegura'}]},error:null});
+ const pending=w.TGAssistNative.imprimirAssistencia('a');await new Promise(resolve=>setImmediate(resolve));
+ const d=fixture.reports[0].document,img=d.querySelector('img');assert(img);assert(d.getElementById('printAssist').disabled);assert.equal(w.calls.filter(c=>c[0]==='print').length,0);
+ Object.defineProperty(img,'naturalWidth',{value:800});img.dispatchEvent(new fixture.reports[0].Event('load'));await pending;
+ assert.deepEqual(fixture.signed,[['relatorios-especialidade','admin/assistencias/a/photo.jpg']]);assert.match(d.querySelector('figcaption').textContent,/Imagem <teste>/);
+ assert.equal(w.calls.filter(c=>c[0]==='print').length,0);assert.match(d.getElementById('printStatus').textContent,/2 fotografia/);assert.equal(d.getElementById('printAssist').disabled,false);
+ d.getElementById('printAssist').click();assert.equal(w.calls.filter(c=>c[0]==='print').length,1);
+}finally{fixture?.close();dom.window.close()}});
+test('a broken photo remains visible as unavailable and never triggers automatic printing',async()=>{const {dom,w}=setup();let fixture;try{
+ fixture=printSetup(w,{data:{notas:[],fotos:[{bucket:'relatorios-especialidade',storagePath:'admin/assistencias/a/photo.jpg'}]},error:null});
+ const pending=w.TGAssistNative.imprimirAssistencia('a');await new Promise(resolve=>setImmediate(resolve));
+ const d=fixture.reports[0].document;d.querySelector('img').dispatchEvent(new fixture.reports[0].Event('error'));await pending;
+ assert.match(d.body.textContent,/Fotografia indisponível/);assert.match(d.getElementById('printStatus').textContent,/1 fotografia/);assert.equal(w.calls.filter(c=>c[0]==='print').length,0);
+}finally{fixture?.close();dom.window.close()}});
+test('print rejects foreign records and closes on session switches, revoked access or failed history loading',async()=>{const {dom,w}=setup();let fixture;try{
+ let finish;fixture=printSetup(w,()=>new Promise(resolve=>finish=resolve));
+ await w.TGAssistNative.imprimirAssistencia('other');assert.equal(fixture.reports.length,0);
+ const pending=w.TGAssistNative.imprimirAssistencia('a');w.usuarioLogado={id:'new',role:'admin'};finish({data:{notas:[],fotos:[]},error:null});await pending;assert(fixture.reports[0].closed);assert.equal(w.calls.filter(c=>c[0]==='print').length,0);
+ w.usuarioLogado={id:'admin',role:'admin'};fixture.close();fixture=printSetup(w);await w.TGAssistNative.imprimirAssistencia('a');const r=fixture.reports[0];w.license=false;r.document.getElementById('printAssist').click();assert(r.closed);
+ w.license=true;fixture.close();fixture=printSetup(w,{data:null,error:{message:'offline'}});await w.TGAssistNative.imprimirAssistencia('a');assert(fixture.reports[0].closed);assert(w.calls.some(c=>c[0]==='alert'&&/histórico e as fotografias/.test(c[1])));
+}finally{fixture?.close();dom.window.close()}});
+test('a blocked print popup reports the problem without a server request',async()=>{const {dom,w}=setup();let fixture;try{
+ fixture=printSetup(w);w.open=()=>null;await w.TGAssistNative.imprimirAssistencia('a');assert.equal(fixture.query.length,0);assert(w.calls.some(c=>c[0]==='alert'&&/nova janela/.test(c[1])));
+}finally{fixture?.close();dom.window.close()}});
 test('native entry uses the existing TG section, records, indicators and filters without iframe',()=>{const {dom,w}=setup();try{
  w.TGModules.open('assistencias');assert.equal(w.document.querySelectorAll('#secao-assistencias iframe').length,0);assert(w.document.getElementById('shell').isConnected);assert(w.document.getElementById('tgAssistResults').textContent.includes('Instalação Centro'));assert(!w.document.getElementById('tgAssistResults').textContent.includes('Segredo'));
  const input=w.document.getElementById('tgAssistSearch');input.value='Não existe';input.dispatchEvent(new w.Event('input'));assert.match(w.document.getElementById('tgAssistResults').textContent,/Sem assistências/);input.value='';input.dispatchEvent(new w.Event('input'));
