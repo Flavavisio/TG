@@ -2,7 +2,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
 const {JSDOM}=require(process.env.JSDOM_PATH||'jsdom');
 const main=fs.readFileSync('app-principal.js','utf8'),doc=new JSDOM(fs.readFileSync('login.html','utf8')).window.document;
 const fn=name=>{const m=main.match(new RegExp('        (?:async )?function '+name+'\\([^]*?\\n        \\}'));assert(m,name);return m[0];};
-const fixture=`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="tg-navigation.css"><link rel="stylesheet" href="tg-technician.css"><link rel="stylesheet" href="responsive-device.css"><link rel="stylesheet" href="tg-form-focus.css"><script src="tg-form-focus.js"></script></head><body>
+const fixture=`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="tg-navigation.css"><link rel="stylesheet" href="tg-technician.css"><link rel="stylesheet" href="responsive-device.css"><link rel="stylesheet" href="tg-form-focus.css"><link rel="stylesheet" href="tg-materiais-partilhados.css"><script src="tg-form-focus.js"></script></head><body>
 ${doc.querySelector('header.header').outerHTML}<aside id="tgSidebar"><nav id="tgSidebarNav"></nav></aside>
 ${doc.querySelector('#cardsGrid').outerHTML}<div id="tgHome"><div id="homeAgendaWrap"></div></div><nav id="menuInferiorMobile"></nav>
 ${['servicos','ponto','folhas','agenda-obras'].map(id=>`<section class="section-container" id="secao-${id}"><div class="section-header"><h2>${id}</h2></div></section>`).join('')}
@@ -15,6 +15,7 @@ ${doc.querySelector('#secao-pedidos').outerHTML}${doc.querySelector('#modalPedid
  const page=await context.newPage(),errors=[];page.on('pageerror',error=>errors.push(error.message));await page.goto('https://technician.test/');
  await page.addScriptTag({content:`
  var usuarioLogado={id:'e',role:'funcionario',adminId:'a',nome:'João Silva'},layout='cards',licensed=true,isExpress=false,moduleFlags={},calls=[],saved=[],serial=1;
+ const _rascunhosMateriaisFolha = new WeakMap();
  var EXPRESS_CARDS_PERMITIDOS=['servicos','folhas','clientes','ponto'],pendingLunch=null;
  function _pausaAlmocoPendente(){return pendingLunch}
  var dados={administradores:[{id:'a'}],funcionarios:[{id:'e',adminId:'a',nome:'João Silva'},{id:'team',adminId:'a',nome:'Ana'},{id:'outside',adminId:'a',nome:'Outra equipa'}],encarregados:[{id:'enc',adminId:'a',nome:'Responsável',funcionariosIds:['team']}],clientes:[{id:'c',adminId:'a',nome:'Edifício do Parque',morada:'Rua das Flores, 18',localidade:'Lisboa'},{id:'foreign-client',adminId:'b',nome:'Cliente de outra empresa'}],pedidosRenovacao:[],folhasObra:[],relatoriosEspecialidade:[],obraMateriais:[{id:'mat',adminId:'a',obraId:'w',artigoId:'filter',qtdPrevista:2,qtdConsumida:0}],artigos:[{id:'filter',adminId:'a',nome:'Filtro G4',unidade:'un'}],
@@ -32,7 +33,7 @@ ${doc.querySelector('#secao-pedidos').outerHTML}${doc.querySelector('#modalPedid
  function _osMapaInfo(){return {url:'https://maps.google.com/?q=Lisboa'}}function _registarKmViagemOS(id){calls.push('travel:'+id)}function _quemEsteveNaOSHTML(){return ''}function _quemEsteveNaObraHTML(){return ''}function _especialidadesEfetuadasTexto(){return ''}function _horasPicadasOS(){return 1.5}function _horasPicadasObra(){return 2}function _horasBloqueadasHTML(prefix,value){return '<input id="'+prefix+'_horas" type="number" value="'+value+'" readonly>'}function _consumoFolhaArtigo(){return 0}
  function salvarFormulario(event){event.preventDefault();saved.push({job:document.getElementById('fo_servico_id').value,work:document.getElementById('fo_obra').value,description:document.getElementById('fo_descricao').value,materials:document.getElementById('fo_materiais').value,hours:document.getElementById('fo_horas').value});}
  function fecharModal(){document.getElementById('modalOverlay').classList.remove('open')}function _wsTentarVoltar(){}
- ${['ajustarVisibilidadeCards','_dispositivoEhMobile','_ehPerfilMobile','_montarMenuInferiorMobile','_fecharSecaoAbertaMobile','_abrirGrupoMobile','_voltarMeuDia','criarFolhaDaOS','criarFolhaDaObra','_foEscolherMateriais','renderPlanoConsumoFolha','inicializarAssinatura','_assinaturaAjustarTamanho','ativarAssinatura','_estadoPresencaPessoa','_obraLongaPontoAberto','_obraLongaPontoAbertoQualquer','renderizarPedidosFunc','_pedidoPodeEditar','statusBadge','abrirModalPedido','fecharModalPedido','_pedAlternarDiaInteiro'].map(fn).join('\n')}
+ ${['ajustarVisibilidadeCards','_dispositivoEhMobile','_ehPerfilMobile','_montarMenuInferiorMobile','_fecharSecaoAbertaMobile','_abrirGrupoMobile','_voltarMeuDia','criarFolhaDaOS','criarFolhaDaObra','_foEscolherMateriais','_contextoMateriaisFolha','_materiaisNaFolha','_textoMateriaisSelecionados','_abrirSelecaoMateriais','_quiosqueAgendaPlanoMateriais','_quiosqueAgendaValidarMateriais','renderPlanoConsumoFolha','inicializarAssinatura','_assinaturaAjustarTamanho','ativarAssinatura','_estadoPresencaPessoa','_obraLongaPontoAberto','_obraLongaPontoAbertoQualquer','renderizarPedidosFunc','_pedidoPodeEditar','statusBadge','abrirModalPedido','fecharModalPedido','_pedAlternarDiaInteiro'].map(fn).join('\n')}
  function resetUser(role){usuarioLogado={id:role==='funcionario'?'e':role==='encarregado'?'enc':role==='admin'?'a':role,adminId:role==='admin'?undefined:'a',role,nome:'João Silva'};document.getElementById('btnLogin').style.display='none';document.getElementById('userDisplay').textContent='João';ajustarVisibilidadeCards();_montarMenuInferiorMobile();window.TGNavigation?.refresh();window.TGTechnician?.refresh();}
  `});
  await page.addScriptTag({url:'https://technician.test/tg-navigation.js'});
@@ -46,12 +47,16 @@ ${doc.querySelector('#secao-pedidos').outerHTML}${doc.querySelector('#modalPedid
   await page.locator('#fo_descricao').fill('Intervenção concluída');
   await page.locator('[data-tgt-action="wizard-next"]').click();
   await page.locator('#fo_mat_sim').click();
+  const dialog=page.getByRole('dialog',{name:'Materiais usados'});
+  await dialog.getByRole('checkbox',{name:/Filtro G4/}).check();
+  await dialog.getByRole('spinbutton',{name:'Quantidade usada de Filtro G4'}).fill('2');
+  await dialog.getByRole('button',{name:'Confirmar materiais'}).click();
+  assert.match(await page.locator('[data-tg-material-summary]').innerText(),/Filtro G4 × 2 un/);
   await page.locator('#fo_materiais').fill('Material usado');
-  await page.locator('.fo-consumo').fill('2');
   await page.locator('[data-tgt-action="wizard-next"]').click();
   // Simulate a small new field added to review; delegated sizing covers late controls.
   await page.evaluate(()=>{const field=document.createElement('input');field.id='review-field';field.placeholder='Observações';field.style.fontSize='12px';document.querySelector('[data-tgt-page="2"]').append(field);});
-  for(const [step,ids] of [[0,['fo_descricao']],[1,['fo_materiais','.fo-consumo']],[2,['review-field']]]){
+  for(const [step,ids] of [[0,['fo_descricao']],[1,['fo_materiais']],[2,['review-field']]]){
    await page.locator('[data-tgt-step="'+step+'"]').click();
    for(const id of ids){const field=page.locator(id.startsWith('.')?id:'#'+id);await field.dispatchEvent('pointerdown');const size=await field.evaluate(el=>parseFloat(getComputedStyle(el).fontSize));assert(size*zoom>=16,id+' at zoom '+zoom+' too small: '+size);}
   }

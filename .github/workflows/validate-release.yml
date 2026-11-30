@@ -41,9 +41,19 @@ jobs:
             tests/materiais-ui-integration.test.cjs tests/worksite-admin-assignment.test.cjs \
             tests/worksite-cost-consistency.test.cjs tests/kiosk-work-hours.test.cjs tests/report-draft-signatures.test.cjs \
             tests/kiosk-planned-materials.test.cjs tests/kiosk-planned-materials-ui.test.cjs
+      - name: Validar picagens, contratos e reagendamento
+        run: >-
+          node --test tests/ponto-day-boundary.test.cjs tests/contract-calendar.test.cjs
+          tests/contract-installations.test.cjs tests/unsuccessful-visits-ui.test.cjs
       - name: Instalar Chromium
         run: npx --no-install playwright install --with-deps chromium
       - name: Validar o Portal e o formulário de obra no navegador
         run: |
           node tests/portal-client-browser.cjs
           node tests/obra-form-material-alert-browser.cjs
+      - name: Validar conversão de assistência, contratos, materiais e saída após a meia-noite no navegador
+        run: |
+          node tests/assist-native-browser.cjs
+          node tests/contract-maintenance-browser.cjs
+          node tests/os-exit-wizard-browser.cjs
+          node tests/ponto-midnight-browser.cjs

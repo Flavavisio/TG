@@ -36,3 +36,22 @@ body.dark-mode .tg-assist-native{--assist-count-red-bg:#3e2028;--assist-count-re
 #tgAssistMetrics .tg-assist-metric[aria-pressed="true"]{box-shadow:inset 0 0 0 2px currentColor}
 #tgAssistMetrics .tg-assist-metric:focus-visible{outline:3px solid currentColor;outline-offset:3px}
 .tg-assist-card-locality{font-size:13px;color:var(--assist-muted);margin:10px 0;overflow-wrap:anywhere}.tg-assist-card-locality strong{font-size:inherit}
+
+/* Keep the form actions in view while long assistance forms scroll. */
+#modalGenericoOverlay[data-tg-assist-native]:has(#assistOsData) > .modal {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+#modalGenericoOverlay[data-tg-assist-native]:has(#assistOsData) #modalGenericoForm {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+}
+#modalGenericoOverlay[data-tg-assist-native]:has(#assistOsData) #modalGenericoCampos {
+    min-height: 0;
+    overflow-y: auto;
+}
+#modalGenericoOverlay[data-tg-assist-native]:has(#assistOsData) #modalGenericoAcoes {
+    flex-shrink: 0;
+}
