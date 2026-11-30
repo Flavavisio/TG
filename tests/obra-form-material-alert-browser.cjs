@@ -34,7 +34,7 @@ const pick = (name) => {
         const functions = [
             'abrirModal', '_clienteLabel', '_preencherDatalistClientes', 'clienteBuscaInput', 'clienteBuscaFoco', 'clienteBuscaEsconder',
             'onClienteObraChange', 'onLocalObraChange', 'escapeHtmlSimples', '_tenantId', 'omNovoItem',
-            '_verOsAdicionarMaterial', '_avisarAdminArtigoNovo', '_notificarAdminESubadmin', '_notificarFuncionario',
+            '_verOsAdicionarMaterial', '_somarConsumoObra', '_avisarAdminArtigoNovo', '_notificarAdminESubadmin', '_notificarFuncionario',
             'renderizarNotifPessoalBanner', '_marcarNotifPessoalLida', '_esc', '_itensPendenciasAlerta', '_abrirRegistoPendenciaAlerta',
         ];
         await page.addScriptTag({ content: `
@@ -55,7 +55,7 @@ const pick = (name) => {
             var adminAtual = () => dados.administradores[0], obrasAvancadoAtivo = () => false, moduloCrmAtivo = () => false;
             var _obraAtribuidosHtml = () => '', _obAtualizarResponsavelFolha = () => {};
             var gerarId = () => 'generated-' + ++id, guardarDados = () => saved.push(structuredClone(dados));
-            var renderOmItens = () => {}, renderizarArtigos = () => {}, _verOsMostrar = () => {};
+            var renderOmItens = () => {}, renderizarArtigos = () => {}, _verOsMostrar = () => {}, renderizarAlertas = () => {};
             var moduloNotificacoesAtivo = () => true, _tempoRelativo = () => 'agora';
             var getDataHoje = () => '2026-11-10', _armazemPrincipalId = () => 'warehouse';
             var mostrarErro = (message) => {throw Error(message)};

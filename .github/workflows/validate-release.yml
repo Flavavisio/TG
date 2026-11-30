@@ -1,0 +1,42 @@
+name: Validação pré-publicação
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  critical-flows:
+    name: Fluxos críticos do Total Gest
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Instalar dependências de teste
+        run: npm install --no-save --no-package-lock jsdom@26.1.0 xlsx@0.18.5 playwright@1.61.1
+      - name: Verificar os scripts da aplicação
+        run: |
+          node --check app-principal.js
+          node --check sw.js
+      - name: Validar login, sessões e segurança
+        run: |
+          node --test tests/app-entry-assets.test.cjs tests/login.test.cjs tests/logout-session.test.cjs \
+            tests/security-rendering.test.cjs tests/edge-tenant-authorization.test.cjs \
+            tests/portal-account-id.test.cjs tests/private-attachments.test.cjs tests/work-sheets-permissions.test.cjs
+      - name: Validar OS, obras, materiais e PDF assinado
+        run: |
+          node --test tests/os-production-stress.test.cjs tests/os-materiais-integration.test.cjs \
+            tests/materiais-ui-integration.test.cjs tests/worksite-admin-assignment.test.cjs \
+            tests/worksite-cost-consistency.test.cjs tests/kiosk-work-hours.test.cjs tests/report-draft-signatures.test.cjs
+      - name: Instalar Chromium
+        run: npx --no-install playwright install --with-deps chromium
+      - name: Validar o Portal e o formulário de obra no navegador
+        run: |
+          node tests/portal-client-browser.cjs
+          node tests/obra-form-material-alert-browser.cjs

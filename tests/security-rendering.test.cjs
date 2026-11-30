@@ -119,6 +119,64 @@ test('article selectors pass stored names without losing apostrophes and backsla
     }
 });
 
+test('OS details display the stored number and client name as text', () => {
+    const dom = new JSDOM(`
+        <div id="modalGenericoOverlay">
+            <h2 id="modalGenericoTitulo"></h2><div id="modalGenericoCampos"></div>
+        </div>
+    `, { runScripts: 'outside-only' });
+    try {
+        const { window } = dom;
+        Object.assign(window, {
+            dados: { servicos: [{ id: 'os-1', numeroRegisto: 'OS <100>', clienteId: 'cliente-1' }] },
+            obterNomeCliente: () => company,
+            _osMapaInfo: () => null,
+            adminDoUtilizador: () => null,
+            expressAtivo: () => true,
+            _podeGerirRegisto: () => false,
+            _verOsMostrar: () => {},
+        });
+        window.eval(section(app, 'function escapeHtmlSimples(', 'function escapeArgumentoEvento('));
+        window.eval(section(app, 'function abrirVerOS(', 'function _saldosPlanoOS('));
+        window.abrirVerOS('os-1');
+        const title = window.document.getElementById('modalGenericoTitulo');
+        assert.equal(title.textContent.trim(), 'OS OS <100> — ' + company);
+        assert.equal(title.childElementCount, 1);
+        assert.ok(window.document.getElementById('modalGenericoOverlay').classList.contains('open'));
+    } finally {
+        dom.window.close();
+    }
+});
+
+test('contract installation choices preserve addresses, names and option values', () => {
+    const dom = new JSDOM('<select id="ct_cliente"><option value="cliente-1"></option></select><select id="ct_local"></select>', {
+        runScripts: 'outside-only',
+    });
+    try {
+        const { window } = dom;
+        Object.assign(window, {
+            usuarioLogado: { id: 'empresa-1', role: 'admin' },
+            dados: {
+                clientes: [{ id: 'cliente-1', morada: 'Rua <Central> & Filhos' }],
+                locais: [
+                    { id: 'local-"1"', adminId: 'empresa-1', clienteId: 'cliente-1', nome: company },
+                    { id: 'local-2', adminId: 'empresa-2', clienteId: 'cliente-1', nome: 'Outra empresa' },
+                ],
+            },
+            _ctRenderCobertura: () => {},
+            onLocalContratoChange: () => {},
+        });
+        window.eval(section(app, 'function escapeHtmlSimples(', 'function escapeArgumentoEvento('));
+        window.eval(section(app, 'function onClienteContratoChange(', 'let _ctEquipamentosAtuais'));
+        window.onClienteContratoChange();
+        const options = Array.from(window.document.getElementById('ct_local').options);
+        assert.deepEqual(options.map(option => option.value), ['', 'local-"1"', '__novo__']);
+        assert.deepEqual(options.slice(0, 2).map(option => option.textContent), ['Sede — Rua <Central> & Filhos', company]);
+    } finally {
+        dom.window.close();
+    }
+});
+
 test('Rondas preserves a normal shift colour and falls back for invalid stored colours', () => {
     const dom = new JSDOM('<div id="listaTiposTurno"></div>', { runScripts: 'outside-only' });
     try {
