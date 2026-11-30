@@ -49,6 +49,7 @@ body.dark-mode #secao-folhas .table-wrapper table td:first-child { background:#1
     #secao-folhas #folhasFiltros { grid-template-columns:repeat(2,minmax(0,1fr)) !important; }
     #secao-folhas #folhasFiltros select { min-width:0; width:100%; }
 }
+#secao-folhas .table-wrapper table { min-width:1150px; }
 /* Employee workspace: the same card rhythm as holidays and absences. */
 #secao-folhas.folhas-funcionario .folhas-indicadores-nota{display:none}
 #secao-folhas.folhas-funcionario .table-wrapper{overflow:visible;background:transparent;border:0;box-shadow:none}

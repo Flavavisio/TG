@@ -3992,7 +3992,7 @@ function _assistEstado(value) {
                 // Ponto Geral só fecha quando picar explicitamente "Saída ao Serviço" em Ponto Geral.
                 guardarDados(dados);
                 const painelS = document.getElementById('tgqPainel');
-                painelS.innerHTML = `<div style="font-size:2.4rem;color:#16a34a;"><i class="fas fa-circle-check"></i></div><div style="font-weight:700;margin-top:8px;">Saída registada!</div><div style="color:#64748b;font-size:.85rem;margin-top:4px;">${obraNome}</div>`;
+                painelS.innerHTML = `<div style="font-size:2.4rem;color:#16a34a;"><i class="fas fa-circle-check"></i></div><div style="font-weight:700;margin-top:8px;">Saída registada!</div><div style="color:#64748b;font-size:.85rem;margin-top:4px;">${escapeHtmlSimples(obraNome)}</div>`;
                 setTimeout(_quiosqueMostrarGrid, 1800);
             } else {
                 // Obrigatório picar primeiro o Ponto Geral — sem isso, não entra na obra.
@@ -4012,7 +4012,7 @@ function _assistEstado(value) {
                     });
                     guardarDados(dados);
                     const painelE = document.getElementById('tgqPainel');
-                    painelE.innerHTML = `<div style="font-size:2.4rem;color:#16a34a;"><i class="fas fa-circle-check"></i></div><div style="font-weight:700;margin-top:8px;">Entrada registada!</div><div style="color:#64748b;font-size:.85rem;margin-top:4px;">${obraNome}</div>`;
+                    painelE.innerHTML = `<div style="font-size:2.4rem;color:#16a34a;"><i class="fas fa-circle-check"></i></div><div style="font-weight:700;margin-top:8px;">Entrada registada!</div><div style="color:#64748b;font-size:.85rem;margin-top:4px;">${escapeHtmlSimples(obraNome)}</div>`;
                     setTimeout(_quiosqueMostrarGrid, 1800);
                 }, { tipo: 'obra', id: obraId });
             }
@@ -6575,7 +6575,7 @@ function _assistEstado(value) {
             const campos = document.getElementById('modalGenericoCampos');
             const form = document.getElementById('modalGenericoForm');
             if (!overlay || !campos) return;
-            titulo.innerHTML = `<i class="fas fa-eye"></i> OS ${os.numeroRegisto || ''} — ${obterNomeCliente(os.clienteId)}`;
+            titulo.innerHTML = `<i class="fas fa-eye"></i> OS ${escapeHtmlSimples(os.numeroRegisto || '')} — ${escapeHtmlSimples(obterNomeCliente(os.clienteId))}`;
             const _modalElVerOs = document.querySelector('#modalGenericoOverlay .modal');
             if (_modalElVerOs) _modalElVerOs.style.maxWidth = '860px'; // mesma largura do "Ver Obra" — evita saltos ao alternar entre os dois
             const _mapaInfoVerOs = _osMapaInfo(os.clienteId, os.morada, os.localId);
@@ -10342,15 +10342,15 @@ function _assistEstado(value) {
             const encarregados = (dados.encarregados || []).filter(e => e.adminId === adminId && !e.suspenso);
             const funcionarios = (dados.funcionarios || []).filter(f => f.adminId === adminId && f.role === 'funcionario' && !f.suspenso);
             if (!encarregados.length && !funcionarios.length) { alert('Não há encarregados nem funcionários. Crie um primeiro.'); return; }
-            const encOpts = encarregados.length ? `<optgroup label="Encarregados">${encarregados.map(e => `<option value="${e.id}">${e.nome}</option>`).join('')}</optgroup>` : '';
-            const funcOpts = funcionarios.length ? `<optgroup label="Funcionários">${funcionarios.map(f => `<option value="${f.id}">${f.nome}</option>`).join('')}</optgroup>` : '';
+            const encOpts = encarregados.length ? `<optgroup label="Encarregados">${encarregados.map(e => `<option value="${escapeHtmlSimples(e.id)}">${escapeHtmlSimples(e.nome)}</option>`).join('')}</optgroup>` : '';
+            const funcOpts = funcionarios.length ? `<optgroup label="Funcionários">${funcionarios.map(f => `<option value="${escapeHtmlSimples(f.id)}">${escapeHtmlSimples(f.nome)}</option>`).join('')}</optgroup>` : '';
             document.getElementById('massa_tecnico').innerHTML = encOpts + funcOpts;
             const hoje = getDataHoje();
             document.getElementById('massa_data_inicio').value = hoje;
             document.getElementById('massa_data_fim').value = hoje;
             document.getElementById('massa_hora').value = '09:00';
             const nomes = _contratosSelecionados.map(id => dados.contratos?.find(c => c.id === id)).filter(Boolean).map(c => c.numero || c.id);
-            document.getElementById('massaResumoContratos').innerHTML = `<strong>${_contratosSelecionados.length} contrato(s)</strong> selecionado(s) — uma OS por instalação abrangida: ${nomes.slice(0, 6).join(', ')}${nomes.length > 6 ? '…' : ''}`;
+            document.getElementById('massaResumoContratos').innerHTML = `<strong>${_contratosSelecionados.length} contrato(s)</strong> selecionado(s) — uma OS por instalação abrangida: ${nomes.slice(0, 6).map(escapeHtmlSimples).join(', ')}${nomes.length > 6 ? '…' : ''}`;
             document.getElementById('modalGerarOSMassaOverlay').classList.add('open');
         }
         async function gerarOSEmMassaConfirmar() {
@@ -10859,7 +10859,7 @@ function _assistEstado(value) {
             const adminId = usuarioLogado?.adminId || usuarioLogado?.id;
             const locais = (dados.locais || []).filter(l => l.adminId === adminId && l.clienteId === cliId);
             localSel.innerHTML = '<option value="">— Morada principal do cliente (Sede) —</option>'
-                + locais.map(l => `<option value="${l.id}">${l.nome}</option>`).join('')
+                + locais.map(l => `<option value="${escapeHtmlSimples(l.id)}">${escapeHtmlSimples(l.nome)}</option>`).join('')
                 + '<option value="__novo__">➕ Criar nova instalação</option>';
             onLocalObraChange();
         }
@@ -10889,8 +10889,8 @@ function _assistEstado(value) {
             const cli = dados.clientes?.find(c => c.id === cliId);
             const locais = (dados.locais || []).filter(l => l.adminId === adminId && l.clienteId === cliId);
             const moradaSede = cli ? [cli.morada, cli.codigoPostal, cli.cidade].filter(Boolean).join(', ') : '';
-            localSel.innerHTML = `<option value="">Sede${moradaSede ? ' — ' + moradaSede : ''}</option>`
-                + locais.map(l => `<option value="${l.id}">${l.nome}</option>`).join('')
+            localSel.innerHTML = `<option value="">Sede${moradaSede ? ' — ' + escapeHtmlSimples(moradaSede) : ''}</option>`
+                + locais.map(l => `<option value="${escapeHtmlSimples(l.id)}">${escapeHtmlSimples(l.nome)}</option>`).join('')
                 + '<option value="__novo__">➕ Criar nova instalação</option>';
             _ctRenderCobertura();
             onLocalContratoChange();
@@ -24375,7 +24375,7 @@ async function salvarAdmin(e) {
                 _anRenderizarConteudo();
             } catch (e) {
                 console.warn('Analytics falhou:', e);
-                if (resumo) resumo.innerHTML = `<div style="text-align:center;padding:20px;color:#dc2626;grid-column:1/-1;">Não foi possível carregar (${e.message || e}). Confirma que a migração e a Edge Function "registar-visita" já foram publicadas.</div>`;
+                if (resumo) resumo.innerHTML = `<div style="text-align:center;padding:20px;color:#dc2626;grid-column:1/-1;">Não foi possível carregar (${escapeHtmlSimples(e.message || e)}). Confirma que a migração e a Edge Function "registar-visita" já foram publicadas.</div>`;
             }
         }
         function _anRenderizarConteudo() {
