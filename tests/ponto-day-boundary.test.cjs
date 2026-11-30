@@ -16,7 +16,7 @@ async function run({ ponto = [], obras = [], pausa = null } = {}) {
   const before = JSON.stringify(dados);
   const ctx = vm.createContext({
     dados, usuarioLogado: { id: 'vanda', role: 'funcionario' },
-    getDataHoje: () => today, abrirModalEntradaPonto: () => calls.push('entrada'),
+    getDataHoje: () => today, pontoAssiduidadeAtivo: () => true, abrirModalEntradaPonto: () => calls.push('entrada'),
     alert: text => calls.push(text), _pausaAlmocoPendente: () => pausa,
     perguntarSaidaOuAlmoco: async () => { calls.push('saida'); return null; }
   });

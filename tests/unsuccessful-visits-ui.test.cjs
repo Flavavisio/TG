@@ -30,6 +30,11 @@ test('both visit forms reuse the normal TG dialog, field groups, close control a
 
 function rescheduleSetup(){
  const w=setup();
+ const RealDate=w.Date;
+ w.Date=class extends RealDate {
+  constructor(...args){super(...(args.length?args:[2026,10,5,12]));}
+  static now(){return new this().getTime();}
+ };
  w.dados.funcionarios.push({id:'e2',adminId:'a',nome:'Segundo técnico'},{id:'foreign',adminId:'b',nome:'Outra empresa'});
  w.dados.clientes=[{id:'client',adminId:'a',nome:'Cliente de teste'}];w.dados.servicos[0].clienteId='client';
  w.TGUnsuccessfulVisits.applyVisit(w.dados.servicos[0],w.dados.ponto[0],w.usuarioLogado,{motivo:'ausente'},w.dados.ponto,new Date());

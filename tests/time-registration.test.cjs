@@ -7,7 +7,7 @@ function setup(active=true,lunch=false){
  const admin={id:'a',testePontoAssiduidadeAtivo:active};
  const c=vm.createContext({admin,usuarioLogado:{id:'f',adminId:'a',role:'funcionario'},dados:{administradores:[admin],ponto:[],obraPontoLonga:[],servicos:[{id:'os',adminId:'a',funcionariosIds:['f'],descricao:'OS teste'}],obras:[{id:'w',adminId:'a',nome:'Obra teste'}]},_picandoEntradaObraLonga:false,
  Date,Promise,console,_snap:{ponto:new Map(),servicos:new Map()},mostrarToast(){},expressAtivo:()=>false,adminDoUtilizador:()=>admin,adminAtual:()=>admin,getDataHoje:()=> '2026-10-26',_tenantId:()=> 'a',_tenantIdAtual:()=> 'a',_gpsPontoAtivo:()=>false,_obraLongaPontoAbertoQualquer:()=>null,_pausaAlmocoPendente:()=>null,gerarId:()=>Math.random().toString(),guardarDados:async()=>{},renderizarTudo:()=>{},_refrescarModalObraLongaSeAberto:()=>{},_mostrarCarregando:()=>{},_esconderCarregando:()=>{},_checklistEntradaVerificar:(id,cb)=>cb(),_nomeClienteOS:()=> 'Cliente',alert:()=>{},avisarPicarPontoPrimeiro:()=>{c.blocked=true;},abrirSliderConfirmacao:(a,b,cb)=>{c.confirm=cb;}});
- vm.runInContext(['_osConcluidaParaFuncionario','pontoAssiduidadeAtivo','pontoAbertoHoje','obraLongaPicarEntrada','_entradaOSPendenteSincronizacao','picarPontoOS','_quiosqueGarantirEntradaGeral','guardarRegistosTempoTeste'].map(fn).join('\n'),c);
+ vm.runInContext(['escapeHtmlSimples','_osConcluidaParaFuncionario','pontoAssiduidadeAtivo','pontoAbertoHoje','obraLongaPicarEntrada','_entradaOSPendenteSincronizacao','picarPontoOS','_quiosqueGarantirEntradaGeral','guardarRegistosTempoTeste'].map(fn).join('\n'),c);
  return c;
 }
 for(const type of ['os','obra']){

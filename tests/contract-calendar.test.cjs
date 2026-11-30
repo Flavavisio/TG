@@ -2,7 +2,7 @@ const {test}=require('node:test');const assert=require('node:assert/strict');con
 const source=fs.readFileSync('tg-contract-maintenance.js','utf8');
 const a=source.indexOf('    // Read-only annual calendar:');const b=source.indexOf('    function historyHTML(c,incomplete)',a);assert(a>0&&b>a);
 function setup(records,dates){
- const context={dados:{registosManutencao:records},schedule:()=>dates,planLabel:p=>p.name||'CCTV',getDataHoje:()=> '2026-10-14',esc:x=>String(x)};
+ const context={dados:{registosManutencao:records},schedule:()=>dates.map((row,i)=>({...row,plan:{id:String(i),periodicidade:'anual',...row.plan}})),avancarPeriodicidade:(date,period)=>{assert.equal(period,'anual');return (Number(date.slice(0,4))+1)+date.slice(4);},planLabel:p=>p.name||'CCTV',getDataHoje:()=> '2026-10-14',esc:x=>String(x)};
  vm.createContext(context);vm.runInContext(source.slice(a,b)+';globalThis.cal=annualCalendar;globalThis.warn=contractWarning;',context);return context;
 }
 const contract={id:'ct',adminId:'a'};
