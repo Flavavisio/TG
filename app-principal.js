@@ -5454,6 +5454,7 @@ function _assistEstado(value) {
         //  próximas fases, sem quebrar nada do que já existe nesses menus.
         // =====================================================================
         const WS_CLIENTE_ABAS = ['resumo', 'historico', 'locais', 'os', 'obras', 'assistencias', 'contratos', 'financeiro'];
+        let wsClientePedido = 0;
         const WS_CLIENTE_ABAS_LABEL = { resumo: 'Resumo', historico: 'Histórico', locais: 'Instalações', os: 'Ordens de Serviço', obras: 'Obras', assistencias: 'Assistências', contratos: 'Contratos', relatorios: 'Relatórios', equipamentos: 'Equipamentos', financeiro: 'Financeiro' };
         function abrirWorkspaceCliente(clienteId) {
             const cliente = dados.clientes?.find(c => c.id === clienteId);
@@ -5474,7 +5475,11 @@ function _assistEstado(value) {
         // aba. Assim editar algo não te atira de volta para a lista de Clientes.
         function _wsSairPara(clienteId) {
             document.getElementById('wsClienteOverlay')?.classList.remove('open');
-            window._wsVoltarCliente = { id: clienteId, aba: window._wsAbaAtual || 'resumo' };
+            window._wsVoltarCliente = {
+                id: clienteId,
+                aba: window._wsAbaAtual || 'resumo',
+                scrollTop: document.getElementById('wsClienteConteudo')?.scrollTop || 0
+            };
         }
         function _wsTentarVoltar() {
             if (!window._wsVoltarCliente) return;
@@ -5489,10 +5494,10 @@ function _assistEstado(value) {
                 const overlay = document.getElementById('wsClienteOverlay');
                 if (!overlay || !dados.clientes?.some(c => c.id === alvo.id)) return;
                 overlay.classList.add('open');
-                _wsClienteAba(alvo.id, alvo.aba);
+                _wsClienteAba(alvo.id, alvo.aba, alvo.scrollTop);
             }, 350);
         }
-        async function _wsClienteAba(clienteId, aba) {
+        async function _wsClienteAba(clienteId, aba, scrollTop) {
             if (aba === 'passaporte') aba = 'locais'; // compatibilidade com ligações anteriores
             const admin = adminAtual();
             // Cada separador só aparece se o módulo correspondente estiver mesmo ativo nesta
@@ -5511,6 +5516,7 @@ function _assistEstado(value) {
             const cliente = dados.clientes?.find(c => c.id === clienteId);
             const overlay = document.getElementById('wsClienteOverlay');
             if (!cliente || !overlay) return;
+            const pedido = ++wsClientePedido;
             // A "casca" do modal (cabeçalho, ações rápidas, barra de separadores) só se constrói
             // de novo se for mesmo um cliente diferente do que já lá estava — trocar de separador
             // no MESMO cliente só troca o conteúdo lá dentro. Antes reconstruía tudo sempre,
@@ -5546,20 +5552,24 @@ function _assistEstado(value) {
             const barraAbas = document.getElementById('wsClienteAbas');
             if (barraAbas) barraAbas.innerHTML = abasVisiveis.map(a => `<button class="ws-cliente-aba-btn ${a === aba ? 'active' : ''}" onclick="_wsClienteAba('${clienteId}','${a}')">${WS_CLIENTE_ABAS_LABEL[a]}</button>`).join('');
             const conteudo = document.getElementById('wsClienteConteudo');
-            if (aba === 'resumo') conteudo.innerHTML = await _wsResumoHtml(clienteId);
+            if (aba === 'resumo' || aba === 'os' || aba === 'financeiro') {
+                const carregar = { resumo: _wsResumoHtml, os: _wsOsHtml, financeiro: _wsFinanceiroHtml }[aba];
+                const html = await carregar(clienteId);
+                if (pedido !== wsClientePedido || overlay.dataset.clienteAtual !== clienteId || !overlay.classList.contains('open')) return;
+                conteudo.innerHTML = html;
+            }
             else if (aba === 'historico') await window.TGClientHistory.show(clienteId);
             else if (aba === 'locais') {
                 if (moduloPassaporteAtivo(admin) && window.TGPassport) await window.TGPassport.show(clienteId);
                 else conteudo.innerHTML = _wsLocaisHtml(clienteId);
             }
-            else if (aba === 'os') conteudo.innerHTML = await _wsOsHtml(clienteId);
             else if (aba === 'obras') conteudo.innerHTML = _wsObrasHtml(clienteId);
             else if (aba === 'contratos') conteudo.innerHTML = _wsContratosHtml(clienteId);
             else if (aba === 'relatorios') conteudo.innerHTML = _wsRelatoriosHtml(clienteId);
             else if (aba === 'assistencias') conteudo.innerHTML = _wsAssistenciasHtml(clienteId);
             else if (aba === 'equipamentos') conteudo.innerHTML = _wsEquipamentosHtml(clienteId);
-            else if (aba === 'financeiro') conteudo.innerHTML = await _wsFinanceiroHtml(clienteId);
             else conteudo.innerHTML = `<p class="help-text">Este separador ainda não está pronto nesta primeira fase do workspace — por agora, usa "${WS_CLIENTE_ABAS_LABEL[aba]}" no menu principal, já filtrando por este cliente se precisares.</p>`;
+            if (scrollTop != null && pedido === wsClientePedido && overlay.classList.contains('open')) conteudo.scrollTop = scrollTop;
         }
         // Financeiro por cliente — usa o valor e o estado de pagamento já registados em cada OS
         // (o mesmo "€ Pago / Não pago" que já usas na ficha da OS). Não inventa nenhum dado novo,
@@ -5568,9 +5578,9 @@ function _assistEstado(value) {
         // gera o recibo Moloni se aplicável); só depois refresca esta aba, sem fechar o workspace.
         async function _wsTogglarPago(clienteId, osId) {
             await _pagoTogglarOS(osId);
-            const conteudo = document.getElementById('wsClienteConteudo');
-            if (conteudo && document.getElementById('wsClienteOverlay')?.classList.contains('open')) {
-                conteudo.innerHTML = await _wsFinanceiroHtml(clienteId);
+            const overlay = document.getElementById('wsClienteOverlay');
+            if (overlay?.classList.contains('open') && overlay.dataset.clienteAtual === clienteId && window._wsAbaAtual === 'financeiro') {
+                await _wsClienteAba(clienteId, 'financeiro');
             }
         }
         async function _wsFinanceiroHtml(clienteId) {
@@ -15258,14 +15268,15 @@ function _assistEstado(value) {
                 total: completo ? dinheiro(subtotalPessoal + subtotalMateriais + totalOutrosGastos) : null, completo, avisos };
         }
         function _obraLongaPontoAberto(obraId) {
-            if (!usuarioLogado) return null;
-            const hoje = getDataHoje();
-            return (dados.obraPontoLonga || []).find(p => p.funcionarioId === usuarioLogado.id && p.obraId === obraId && p.data === hoje && p.entrada && !p.saida) || null;
+            return _obraLongaPontoAbertoQualquer(obraId);
         }
-        function _obraLongaPontoAbertoQualquer() {
+        function _obraLongaPontoAbertoQualquer(obraId) {
             if (!usuarioLogado) return null;
+            const adminId = _tenantId();
             const hoje = getDataHoje();
-            return (dados.obraPontoLonga || []).find(p => p.funcionarioId === usuarioLogado.id && p.data === hoje && p.entrada && !p.saida) || null;
+            const abertos = (dados.obraPontoLonga || []).filter(p => p.adminId === adminId && p.funcionarioId === usuarioLogado.id &&
+                (!obraId || p.obraId === obraId) && p.data && p.data <= hoje && p.entrada && !p.saida);
+            return abertos.find(p => p.data === hoje) || abertos[0] || null;
         }
         function _podeFinalizarObra(obra) {
             if (!obra || obra.estado === 'concluida' || obra.adminId !== _tenantId()) return false;
@@ -15609,9 +15620,9 @@ function _assistEstado(value) {
         async function obraLongaPicarSaida(obraId) {
             const aberto = _obraLongaPontoAberto(obraId);
             if (!aberto) { alert('Não tens entrada em aberto nesta obra.'); return; }
+            if (aberto.data < getDataHoje()) return _obraLongaRegistarSaida(obraId);
             const obra = (dados.obras || []).find(o => o.id === obraId); if (!obra) return;
             const hora = new Date().toTimeString().slice(0, 8);
-            const horasDestaSessao = aberto.entrada ? calcularHoras(aberto.entrada, hora) : 0;
             if (obra.estado === 'concluida') {
                 // A obra já foi finalizada por outra pessoa entretanto — só fecha esta entrada,
                 // sem perguntar nada nem voltar a mexer no estado da obra.
@@ -15620,6 +15631,7 @@ function _assistEstado(value) {
             }
             const resposta = await perguntarSaidaObra('Saída da obra "' + obra.nome + '" às ' + hora + '.\n\nO que aconteceu?');
             if (resposta == null) return; // cancelou
+            if (aberto.data < getDataHoje()) return _obraLongaRegistarSaida(obraId);
             const _saidaConfirmada = await _obraLongaRegistarSaida(obraId); // fecha sempre a própria entrada, seja qual for a resposta
             if (!_saidaConfirmada) return; // já foi avisado do problema — não avança com o resto do fluxo
 
@@ -15706,21 +15718,115 @@ function _assistEstado(value) {
             if (btnCancelar) btnCancelar.style.display = '';
             if (_modalSaidaOuAlmocoResolve) { _modalSaidaOuAlmocoResolve(valor); _modalSaidaOuAlmocoResolve = null; }
         }
+        function _intervalosSaidaObra(registo, data, hora) {
+            const milissegundosDia = 86400000;
+            const diaCivil = valor => {
+                if (!/^\d{4}-\d{2}-\d{2}$/.test(valor || '')) throw new Error('Indica uma data válida.');
+                const ms = Date.parse(valor + 'T00:00:00Z');
+                if (!Number.isFinite(ms) || new Date(ms).toISOString().slice(0, 10) !== valor) throw new Error('Indica uma data válida.');
+                return ms;
+            };
+            const horaValida = valor => /^(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/.test(valor || '');
+            if (!horaValida(hora) || !horaValida(registo.entrada)) throw new Error('Indica uma hora válida.');
+            const inicio = diaCivil(registo.data);
+            const fim = diaCivil(data);
+            const horaEntrada = registo.entrada.padEnd(8, ':00');
+            const horaSaida = hora.padEnd(8, ':00');
+            const hoje = getDataHoje();
+            if (fim < inicio || (fim === inicio && horaSaida < horaEntrada)) throw new Error('A saída não pode ser anterior à entrada.');
+            if (data > hoje || (data === hoje && horaSaida > new Date().toTimeString().slice(0, 8))) throw new Error('A saída não pode estar no futuro.');
+            const intervalos = [];
+            for (let dia = inicio; dia < fim; dia += milissegundosDia) {
+                intervalos.push({ data: new Date(dia).toISOString().slice(0, 10), entrada: dia === inicio ? registo.entrada : '00:00', saida: '24:00' });
+            }
+            if (inicio === fim || horaSaida !== '00:00:00') {
+                intervalos.push({ data, entrada: inicio === fim ? registo.entrada : '00:00', saida: hora });
+            }
+            return intervalos;
+        }
+
+        function _pedirSaidaObraAnterior(registo) {
+            const hoje = getDataHoje();
+            const agora = new Date().toTimeString().slice(0, 5);
+            const dialogo = document.createElement('dialog');
+            dialogo.className = 'tg-material-dialog';
+            dialogo.style.width = 'min(520px, calc(100% - 24px))';
+            dialogo.style.height = 'auto';
+            dialogo.style.maxHeight = '90dvh';
+            dialogo.setAttribute('aria-labelledby', 'saidaAnteriorTitulo');
+            dialogo.innerHTML = `
+                <header class="tg-material-header"><h3 id="saidaAnteriorTitulo">Regularizar saída da obra</h3></header>
+                <form class="tg-material-frame">
+                    <div class="tg-material-scroll">
+                        <p>A entrada ficou aberta desde ${escapeHtmlSimples(registo.data)} às ${escapeHtmlSimples(registo.entrada)}. Indica quando saíste da obra.</p>
+                        <label for="saidaAnteriorMomento">Data e hora da saída</label>
+                        <input id="saidaAnteriorMomento" type="datetime-local" required>
+                        <p role="alert"></p>
+                    </div>
+                    <div class="tg-material-footer">
+                        <button type="button" class="btn btn-outline">Cancelar</button>
+                        <button type="submit" class="btn btn-success">Confirmar saída</button>
+                    </div>
+                </form>`;
+            const campo = dialogo.querySelector('input');
+            campo.min = registo.data + 'T' + registo.entrada.slice(0, 5);
+            campo.max = hoje + 'T' + agora;
+            return new Promise(resolve => {
+                let resultado = null;
+                dialogo.querySelector('button').onclick = () => dialogo.close();
+                dialogo.querySelector('form').onsubmit = evento => {
+                    evento.preventDefault();
+                    const [data, hora] = campo.value.split('T');
+                    try { _intervalosSaidaObra(registo, data, hora); }
+                    catch (erro) { dialogo.querySelector('[role="alert"]').textContent = erro.message; return; }
+                    resultado = { data, hora };
+                    dialogo.close();
+                };
+                dialogo.addEventListener('close', () => { dialogo.remove(); resolve(resultado); }, { once: true });
+                document.body.appendChild(dialogo);
+                dialogo.showModal();
+            });
+        }
+
         async function _obraLongaRegistarSaida(obraId) {
             const aberto = _obraLongaPontoAberto(obraId);
             if (!aberto) return true;
-            aberto.saida = new Date().toTimeString().slice(0, 8);
-            let erro = null;
-            _mostrarCarregando('A confirmar saída...');
-            try { await guardarDados(dados); } catch (e) { erro = e; } finally { _esconderCarregando(); }
-            renderizarTudo();
-            if (erro) {
-                alert('⚠️ A saída ficou registada no ecrã, mas ainda NÃO foi confirmada pelo servidor (' + (erro.message || 'falha de ligação') + '). A app vai continuar a tentar sozinha — verifica a tua ligação à internet e confirma mais tarde em "Registo de Ponto" se já ficou certo. Se o aviso persistir, avisa o administrador.');
-                return false;
-            }
-            alert('Saída da obra registada e confirmada ✓ às ' + aberto.saida);
-            _refrescarModalObraLongaSeAberto(obraId);
-            return true;
+            const pendentes = _obraLongaRegistarSaida.pendentes ||= new WeakSet();
+            if (pendentes.has(aberto)) return false;
+            pendentes.add(aberto);
+            try {
+                let hora = new Date().toTimeString().slice(0, 8);
+                if (aberto.data < getDataHoje()) {
+                    const momento = await _pedirSaidaObraAnterior(aberto);
+                    if (!momento || _obraLongaPontoAberto(obraId) !== aberto) return false;
+                    let intervalos;
+                    try { intervalos = _intervalosSaidaObra(aberto, momento.data, momento.hora); }
+                    catch (erro) { alert(erro.message); return false; }
+                    const [primeiro, ...restantes] = intervalos;
+                    const { adminId, funcionarioId } = aberto;
+                    Object.assign(aberto, primeiro);
+                    for (const intervalo of restantes) {
+                        const id = aberto.id + '-dia-' + intervalo.data;
+                        const existente = dados.obraPontoLonga.find(p => p.id === id && p.adminId === adminId && p.funcionarioId === funcionarioId && p.obraId === obraId);
+                        if (existente) Object.assign(existente, intervalo);
+                        else dados.obraPontoLonga.push({ id, adminId, funcionarioId, obraId, ...intervalo });
+                    }
+                    hora = momento.hora;
+                } else {
+                    aberto.saida = hora;
+                }
+                let erro = null;
+                _mostrarCarregando('A confirmar saída...');
+                try { await guardarDados(dados); } catch (e) { erro = e; } finally { _esconderCarregando(); }
+                renderizarTudo();
+                if (erro) {
+                    alert('⚠️ A saída ficou registada no ecrã, mas ainda NÃO foi confirmada pelo servidor (' + (erro.message || 'falha de ligação') + '). A app vai continuar a tentar sozinha — verifica a tua ligação à internet e confirma mais tarde em "Registo de Ponto" se já ficou certo. Se o aviso persistir, avisa o administrador.');
+                    return false;
+                }
+                alert('Saída da obra registada e confirmada ✓ às ' + hora);
+                _refrescarModalObraLongaSeAberto(obraId);
+                return true;
+            } finally { pendentes.delete(aberto); }
         }
         // Se o ecrã de detalhe desta obra já estiver aberto (modal genérico), atualiza-o no
         // sítio — em vez de o fechar/reabrir, o que causava dois popups a colidirem quando se
@@ -16611,15 +16717,15 @@ function _assistEstado(value) {
 
         function _botaoPontoObraHTML(obra) {
             if (usuarioLogado?.role !== 'funcionario' && usuarioLogado?.role !== 'encarregado' && usuarioLogado?.role !== 'vendedor' && usuarioLogado?.role !== 'admin' && usuarioLogado?.role !== 'subadmin') return '';
+            const aberto = _obraLongaPontoAberto(obra.id);
+            if (aberto) {
+                return `<button type="button" class="btn btn-sm" style="background:#dc2626;color:#fff;" onclick="event.stopPropagation();obraLongaPicarSaida('${obra.id}')"><i class="fas fa-stop-circle"></i> Saída</button>`;
+            }
             // Admin e sub-admin têm acesso a todas as obras da empresa, mesmo não estando
             // alocados — só funcionário/encarregado/vendedor ficam limitados à obra onde constam.
             if (!['admin', 'subadmin'].includes(usuarioLogado.role)) {
                 const idsAtrib = (obra.responsaveisIds && obra.responsaveisIds.length) ? obra.responsaveisIds : [obra.responsavelId].filter(Boolean);
                 if (idsAtrib.length && !idsAtrib.includes(usuarioLogado.id)) return '';
-            }
-            const aberto = _obraLongaPontoAberto(obra.id);
-            if (aberto) {
-                return `<button type="button" class="btn btn-sm" style="background:#dc2626;color:#fff;" onclick="event.stopPropagation();obraLongaPicarSaida('${obra.id}')"><i class="fas fa-stop-circle"></i> Saída</button>`;
             }
             if (obra.estado === 'concluida') return '';
             return `<button type="button" class="btn btn-sm" style="background:#16a34a;color:#fff;" onclick="event.stopPropagation();obraLongaPicarEntrada('${obra.id}')"><i class="fas fa-fingerprint"></i> Entrada</button>`;
@@ -33212,7 +33318,12 @@ window._relPrefill = function(msg){
                 alert('Tens uma entrada aberta na OS' + (osLigada?.numeroRegisto ? ' #' + osLigada.numeroRegisto : '') + (osLigada ? (' — "' + (osLigada.descricao || _nomeClienteOS(osLigada.clienteId)) + '"') : '') + '.\n\nTens de dar saída por lá primeiro (Agenda de Obras), antes de poderes fechar aqui o Registo de Ponto geral.');
                 return;
             }
-            const obraLongaAberta = (dados.obraPontoLonga || []).find(p => p.funcionarioId === usuarioLogado.id && p.entrada && !p.saida);
+            const aberto = todosAbertos.find(p => !p.servicoId) || pontoAbertoHoje();
+            if (!aberto) {
+                abrirModalEntradaPonto();
+                return;
+            }
+            const obraLongaAberta = (dados.obraPontoLonga || []).find(p => p.funcionarioId === usuarioLogado.id && p.data === hojePP && p.entrada && !p.saida);
             if (obraLongaAberta) {
                 const obraLigada = dados.obras?.find(o => o.id === obraLongaAberta.obraId);
                 alert('Tens uma entrada aberta na obra' + (obraLigada ? (' "' + obraLigada.nome + '"') : '') + '.\n\nTens de dar saída por lá primeiro (Obras de Longa Duração), antes de poderes fechar aqui o Registo de Ponto geral.');
@@ -33226,68 +33337,42 @@ window._relPrefill = function(msg){
                 alert('A última coisa que registaste foi uma pausa para almoço ' + (pausaPendente.tipo === 'os' ? 'numa OS' : 'numa obra') + ' ("' + pausaPendente.nome + '"). Tens de voltar lá e dar saída a sério (Não / Terminado por hoje / Sim) antes de poderes fechar aqui o Registo de Ponto geral.');
                 return;
             }
-            const aberto = todosAbertos.find(p => !p.servicoId) || pontoAbertoHoje();
-            if (aberto) {
-                const resposta = await perguntarSaidaOuAlmoco('Vais dar saída às ' + new Date().toTimeString().slice(0, 5) + '.');
-                if (resposta == null) return;
-                if (resposta === 'almoco') {
-                    _picandoEntrada = true;
-                    const agora = new Date().toTimeString().slice(0, 5);
-                    const loc = _gpsPontoAtivo() ? await obterLocalizacao() : null;
-                    aberto.saida = agora;
-                    aberto.pausaAlmoco = true;
-                    if (loc) { aberto.latSaida = loc.lat; aberto.lngSaida = loc.lng; }
-                    guardarDados(dados);
-                    renderizarTudo();
-                    _picandoEntrada = false;
-                    alert('🍽️ Saída para pausa de almoço registada às ' + agora + '. Pica a entrada normalmente quando voltares.');
-                    return;
-                }
-                const obraAberta = (dados.ponto || []).find(p => p.funcionarioId === usuarioLogado.id && p.servicoId && p.entrada && !p.saida);
-                const _finalizarSaidaGeral = async (kmFim) => {
-                    _picandoEntrada = true;
-                    const agora = new Date().toTimeString().slice(0, 5);
-                    const loc = _gpsPontoAtivo() ? await obterLocalizacao() : null;
-                    aberto.saida = agora;
-                    if (loc) { aberto.latSaida = loc.lat; aberto.lngSaida = loc.lng; }
-                    if (kmFim != null) aberto.kmFim = kmFim;
-
-                    if (obraAberta && obraAberta.servicoId) {
-                        const os = dados.servicos?.find(s => s.id === obraAberta.servicoId);
-                        if (os) {
-                            const horasSessao = calcularHoras(obraAberta.entrada, obraAberta.saida);
-                            dados.folhasObra = dados.folhasObra || [];
-                            dados.folhasObra.push({
-                                id: gerarId(), obraId: os.obraId || null, obraDescricao: (os.descricao || _nomeClienteOS(os.clienteId)) + _especialidadesEfetuadasTexto(os.id),
-                                descricao: 'Picagem via Registo de Ponto (' + obraAberta.entrada + ' – ' + obraAberta.saida + ')',
-                                horasTrabalhadas: +horasSessao.toFixed(2), data: getDataHoje(), funcionarioId: usuarioLogado.id,
-                                adminId: _tenantId() || null, servicoId: os.id, dataAtualizacao: Date.now(), origem: 'ponto_saida_os_legado'
-                            });
-                            if (os.status !== 'concluído') os.status = 'em andamento';
-                            guardarDados(dados);
-                            renderizarTudo();
-                            _picandoEntrada = false;
-                            alert('✅ Saída registada às ' + agora + '. Folha de obra criada automaticamente (' + horasSessao.toFixed(2) + 'h) para "' + (os.descricao || _nomeClienteOS(os.clienteId)) + '".');
-                            return;
-                        }
-                    }
-
-                    guardarDados(dados);
-                    renderizarTudo();
-                    _picandoEntrada = false;
-                    alert('Saída registada ✓ às ' + agora + (loc ? ' (localização guardada)' : ''));
-                };
-                // Só a "Saída Geral" (não ligada a uma OS específica) é que pede km — mesma regra
-                // da Entrada Geral, e mesma opção da Frota a controlar isto.
-                const adminSaida = dados.administradores?.find(a => a.id === _tenantId());
-                if (!aberto.servicoId && adminSaida?.kmPontoGeralAtivo) {
-                    _kmPedirRegisto(usuarioLogado.id, 'Saída ao serviço', (km) => { _finalizarSaidaGeral(km); });
-                    return;
-                }
-                _finalizarSaidaGeral(null);
-            } else {
-                abrirModalEntradaPonto();
+            const resposta = await perguntarSaidaOuAlmoco('Vais dar saída às ' + new Date().toTimeString().slice(0, 5) + '.');
+            if (resposta == null) return;
+            if (resposta === 'almoco') {
+                _picandoEntrada = true;
+                const agora = new Date().toTimeString().slice(0, 5);
+                const loc = _gpsPontoAtivo() ? await obterLocalizacao() : null;
+                aberto.saida = agora;
+                aberto.pausaAlmoco = true;
+                if (loc) { aberto.latSaida = loc.lat; aberto.lngSaida = loc.lng; }
+                guardarDados(dados);
+                renderizarTudo();
+                _picandoEntrada = false;
+                alert('🍽️ Saída para pausa de almoço registada às ' + agora + '. Pica a entrada normalmente quando voltares.');
+                return;
             }
+            const _finalizarSaidaGeral = async (kmFim) => {
+                _picandoEntrada = true;
+                const agora = new Date().toTimeString().slice(0, 5);
+                const loc = _gpsPontoAtivo() ? await obterLocalizacao() : null;
+                aberto.saida = agora;
+                if (loc) { aberto.latSaida = loc.lat; aberto.lngSaida = loc.lng; }
+                if (kmFim != null) aberto.kmFim = kmFim;
+
+                guardarDados(dados);
+                renderizarTudo();
+                _picandoEntrada = false;
+                alert('Saída registada ✓ às ' + agora + (loc ? ' (localização guardada)' : ''));
+            };
+            // Só a "Saída Geral" (não ligada a uma OS específica) é que pede km — mesma regra
+            // da Entrada Geral, e mesma opção da Frota a controlar isto.
+            const adminSaida = dados.administradores?.find(a => a.id === _tenantId());
+            if (!aberto.servicoId && adminSaida?.kmPontoGeralAtivo) {
+                _kmPedirRegisto(usuarioLogado.id, 'Saída ao serviço', (km) => { _finalizarSaidaGeral(km); });
+                return;
+            }
+            _finalizarSaidaGeral(null);
         }
 
         function _fecharModalGenerico() {
