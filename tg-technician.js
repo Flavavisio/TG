@@ -39,7 +39,9 @@
             rows(key).forEach(row => {
                 // An existing personal clock remains reachable after midnight or completion
                 // by a colleague. Team members never acquire each other's personal actions.
-                const open = rows(pointKey).find(p => p[pointId] === row.id && p.funcionarioId === u().id && p.entrada && !p.saida);
+                const open = kind==='obra' && typeof _obraLongaPontoAberto==='function'
+                    ? _obraLongaPontoAberto(row.id)
+                    : rows(pointKey).find(p => p[pointId] === row.id && p.funcionarioId === u().id && p.entrada && !p.saida);
                 if (!assigned(row,people,fallback)) return;
                 const state=kind==='os'?row.status:row.estado;
                 if(!open && /cancelad/.test(normal(state)))return;
@@ -52,6 +54,14 @@
                     title:kind==='os'?(row.descricao||'Ordem de serviço'):(row.nome||'Obra'),
                     address:row.morada || (client?[client.morada,client.codigoPostal,client.localidade].filter(Boolean).join(', '):'')});
             });
+        }
+        if (permitted('obras-longa')) {
+            const visible = new Set(list.filter(job=>job.kind==='obra').map(job=>job.id));
+            for (const open of rows('obraPontoLonga')) {
+                if (!open.obraId || visible.has(open.obraId) || open.funcionarioId!==u().id || !open.entrada || open.saida || !open.data || open.data>=today()) continue;
+                list.push({id:open.obraId,kind:'obra',row:{},open,recoveryOnly:true,title:'Obra com saída por regularizar',client:''});
+                visible.add(open.obraId);
+            }
         }
         return list.sort((a,b) => Number(!!b.open)-Number(!!a.open) || (a.date||'9999').localeCompare(b.date||'9999') || (a.hour||'99:99').localeCompare(b.hour||'99:99') || a.title.localeCompare(b.title,'pt'));
     }
@@ -117,6 +127,7 @@
         return job.open?['live','Em curso']:completed(job)?['done','Concluído']:state.includes('almoco')?['paused','Almoço']:['stand by','suspensa'].includes(state)?['paused','Em pausa']:['pending','Por iniciar'];
     }
     function rowHTML(job,action) {
+        if (job.recoveryOnly) return button('Regularizar saída da obra','exit',job);
         const [state,text]=jobState(job);
         return `<button type="button" class="tgt-job tgt-job--${state}" data-tgt-action="${action|| (completed(job)?'details':'choose')}" data-tgt-kind="${job.kind}" data-tgt-id="${esc(job.id)}"><span class="tgt-job-time">${esc(job.hour|| (job.kind==='obra'?'Obra':'Sem hora'))}</span><span><strong>${esc(job.title)}</strong><small>${esc(job.client)} · ${esc(label(job))}</small></span><span class="tgt-job-state">${esc(text)}</span></button>`;
     }
@@ -125,6 +136,7 @@
     }
     function focusHTML(job) {
         if (!job) return `<section class="tgt-empty">${icon('circle-check')}<h3>Sem OS por iniciar</h3><p>Consulta as OS de hoje abaixo ou a agenda da semana em Trabalhos.</p>${button('Ver a agenda da semana','jobs')}</section>`;
+        if (job.recoveryOnly) return `<section class="tgt-focus"><h3>${esc(job.title)}</h3><p>${esc(job.open.data)} · ${esc(job.open.entrada)}</p>${button('Regularizar saída da obra','exit',job,true)}</section>`;
         if (job.kind==='os' && !job.open && window.TGUnsuccessfulVisits?.blocked(job.row,u()?.id)) return `<section class="tgt-empty"><h3>Visita sem sucesso registada</h3><p>A administração vai analisar a tentativa e decidir a próxima visita.</p>${button('Ver ordem de serviço','details',job)}</section>`;
         if (completed(job) && !job.open) return `<section class="tgt-empty"><h3>Participação concluída</h3><p>A tua participação nesta OS terminou. O responsável trata da documentação.</p>${button('Ver ordem de serviço','details',job)}</section>`;
         const open=!!job.open, clock=!!personalClock();
@@ -657,8 +669,6 @@
     });
     wrap('_ehPerfilMobile',function(original,args){return enabled()||original.apply(this,args);});
     wrap('_layoutUsaSidebarShell',function(original,args){return enabled()?false:original.apply(this,args);});
-    wrap('_obraLongaPontoAberto',function(original,args){return enabled()?rows('obraPontoLonga').find(p=>p.funcionarioId===u().id&&p.obraId===args[0]&&p.entrada&&!p.saida)||null:original.apply(this,args);});
-    wrap('_obraLongaPontoAbertoQualquer',function(original,args){return enabled()?rows('obraPontoLonga').find(p=>p.funcionarioId===u().id&&p.entrada&&!p.saida)||null:original.apply(this,args);});
     // The same guards cover entry actions reached from old cards or a stale modal.
     function entryAllowed(id,kind) {return jobs().some(job=>job.kind===kind&&job.id===id&&!completed(job)&&(kind!=='os'||job.date===today()));}
     function denyOtherDay() {const text='Só podes iniciar os trabalhos atribuídos para hoje que ainda não concluíste.';if(typeof mostrarErro==='function')mostrarErro(text);else alert(text);}
@@ -710,6 +720,7 @@
             case'wizard-next':if(wizard&&validate(wizard,wizard.step))setStep(wizard,Math.min(2,wizard.step+1));return;
         }
         const job=findJob(control);if(!job)return;
+        if(job.recoveryOnly&&control.dataset.tgtAction!=='exit')return;
         switch(control.dataset.tgtAction){
             case'choose':if(jobs().some(other=>other.open&&(other.id!==job.id||other.kind!==job.kind)))return details(job);selected=job.kind+':'+job.id;if(job.kind==='obra')return navigate(worksList);view='home';_fecharSecaoAbertaMobile();if($('painelGrupoMobile'))$('painelGrupoMobile').style.display='none';prepareHome();renderHome();window.scrollTo({top:0,behavior:'auto'});return;
             case'details':return details(job);
@@ -726,6 +737,7 @@
                 }
                 if(attendance()&&!personalClock()&&!resumingLunch(job))return picarPonto();return job.kind==='os'?picarPontoOS(job.id,'entrada'):obraLongaPicarEntrada(job.id);
             case'exit':if(!job.open||$('modalSimNaoOverlay')?.classList.contains('open'))return;
+                if(job.kind==='obra'&&job.open.data<today())return obraLongaPicarSaida(job.id);
                 pendingExitJob=job;
                 const result=job.kind==='os'?picarPontoOS(job.id,'saida'):obraLongaPicarSaida(job.id);
                 updateExitMenu();
