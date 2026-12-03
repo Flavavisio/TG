@@ -1011,6 +1011,8 @@ body.dark-mode .ren-pack-warning-note *{color:inherit!important}
         .agenda-mes-cel.fora { background:#fff; opacity:.45; }
         .agenda-mes-cel.hoje { border-color:#152a52; box-shadow:0 0 0 2px rgba(21,42,82,.12); }
         .agenda-mes-cel .dia-num { font-weight:700; color:#152a52; }
+        .agenda-ferias { margin:3px 0; padding:3px 6px; border-radius:4px; background:#dcfce7; color:#166534; border-left:3px solid #16a34a; font-size:.75rem; font-weight:600; overflow-wrap:anywhere; }
+        body.dark-mode .agenda-ferias { background:#143524; color:#bbf7d0; }
         .agenda-mes-os { margin-top:3px; padding:2px 4px; border-radius:4px; background:#fff; border-left:3px solid #94a3b8; }
         .agenda-mes-os.concluido { border-left-color:#16a34a; }
         .agenda-mes-os.pendente { border-left-color:#dc2626; }
