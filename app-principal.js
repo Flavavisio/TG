@@ -7851,7 +7851,7 @@ function _assistEstado(value) {
             const empty = document.getElementById('emptyCalendarioEquipa');
             if (!pessoas.length) { tabela.innerHTML = ''; if (empty) empty.style.display = 'block'; return; }
             if (empty) empty.style.display = 'none';
-            const pedidosMes = (dados.pedidos || []).filter(p => p.adminId === adminId && p.status === 'aprovado_ped' && p.dataInicio && p.dataFim);
+            const pedidosMes = (dados.pedidos || []).filter(p => p.adminId === adminId && ['aprovado', 'aprovado_ped'].includes(p.status) && p.dataInicio && p.dataFim);
             const _diaMarcado = (funcionarioId, ymd) => {
                 const p = pedidosMes.find(x => x.funcionarioId === funcionarioId && x.dataInicio <= ymd && x.dataFim >= ymd);
                 if (!p) return null;
@@ -7922,7 +7922,7 @@ function _assistEstado(value) {
                 ...(dados.funcionarios || []).filter(f => f.adminId === adminId && f.role !== 'admin' && f.role !== 'superadmin').map(f => ({ id: f.id, nome: f.nome })),
                 ...(dados.encarregados || []).filter(e => e.adminId === adminId).map(e => ({ id: e.id, nome: e.nome }))
             ];
-            const pedidosMes = (dados.pedidos || []).filter(p => p.adminId === adminId && p.status === 'aprovado_ped' && p.dataInicio && p.dataFim);
+            const pedidosMes = (dados.pedidos || []).filter(p => p.adminId === adminId && ['aprovado', 'aprovado_ped'].includes(p.status) && p.dataInicio && p.dataFim);
             const marcaLabel = { ferias: 'Férias', falta: 'Falta', baixa: 'Baixa', licenca: 'Licença' };
             const _diaMarcado = (funcionarioId, ymd) => {
                 const p = pedidosMes.find(x => x.funcionarioId === funcionarioId && x.dataInicio <= ymd && x.dataFim >= ymd);
