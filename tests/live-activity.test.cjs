@@ -40,14 +40,19 @@ test('agenda refresh shows a confirmed lunch return when the OS status has not s
  const os={id:'os',adminId:'a',funcionarioId:'f',status:'pausa para almoço',data:date};
  const pausa={adminId:'a',servicoId:'os',funcionarioId:'f',data:date,entrada:'11:16:22',saida:'13:32:30',pausaAlmoco:true};
  const volta={...pausa,entrada:'13:57:06',saida:null,pausaAlmoco:false};
- c.dados={ponto:[pausa],servicos:[os]};
+ c.dados={ponto:[pausa],servicos:[os],funcionarios:[{id:'f',adminId:'a',nome:'Técnico'}],
+  pedidos:[{adminId:'a',funcionarioId:'f',tipo:'ferias',status:'aprovado',dataInicio:date,dataFim:date}]};
  c.getDataHoje=()=>date;c._tenantId=()=> 'a';c._agendaVistaObras='dia';
+ c.escapeHtmlSimples=value=>value;
  c._calcularConflitos=()=>new Set();c._aplicarFiltrosAgenda=rows=>rows;
  const getElement=c.document.getElementById;
  c.document.getElementById=id=>id==='agendaObrasConteudo'?{}:getElement(id);
  let shown;
- c.renderAgendaDia=(element,rows)=>{shown=rows[0].status;};
- vm.runInContext(['_estadoOSAgenda','renderizarAgendaObras'].map(fn).join('\n'),c);
+ c.renderAgendaDia=(element,rows,hoje,conflitos,readOnly,feriasDoDia)=>{
+  shown=rows[0].status;
+  assert.match(feriasDoDia(date),/Férias — Técnico/);
+ };
+ vm.runInContext(['_pessoasTenantAg','_prepararFeriasAgenda','_estadoOSAgenda','renderizarAgendaObras'].map(fn).join('\n'),c);
  c.renderizarTudo=()=>c.renderizarAgendaObras();
  c.renderizarTudo();
  assert.equal(shown,'pausa para almoço');
