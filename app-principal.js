@@ -13350,7 +13350,7 @@ function _assistEstado(value) {
         // Vista "Dia" — um único dia, OS em grelha de cartões completos (a mesma lista de sempre,
         // só que sem as outras colunas da semana à volta a ocupar espaço). Útil quando só queres
         // mesmo focar no que está agendado para hoje/um dia específico.
-        function renderAgendaDia(cont, oss, hojeStr, conflitos, readOnly) {
+        function renderAgendaDia(cont, oss, hojeStr, conflitos, readOnly, feriasDoDia) {
             const d = new Date(_semanaAgenda || Date.now());
             const ds = _fmtDataAg(d);
             const nomesSemana = ['Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado', 'Domingo'];
@@ -13365,6 +13365,7 @@ function _assistEstado(value) {
                     <div style="font-weight:700;font-size:1.05rem;">${doDia.length} OS${ds === hojeStr ? ' — Hoje' : ''}</div>
                     ${addBtn}
                 </div>`;
+            html += feriasDoDia(ds);
             if (!doDia.length) {
                 html += `<div class="agenda-vazio" style="padding:34px;text-align:center;">Sem OS agendadas para este dia.</div>`;
             } else {
@@ -13391,6 +13392,22 @@ function _assistEstado(value) {
                 && p.entrada >= ultimasPausas.get(p.funcionarioId));
             return retomou ? 'em andamento' : os.status;
         }
+        function _prepararFeriasAgenda(adminId, pessoas) {
+            const role = usuarioLogado?.role;
+            const responsavel = document.getElementById('ag_filtro_resp')?.value || '__todos';
+            const pessoasVisiveis = role === 'encarregado'
+                ? (window.TGSupervisorHome?.people(adminId, true) || [])
+                : role === 'funcionario' ? pessoas.filter(p => p.id === usuarioLogado.id) : pessoas;
+            const nomes = new Map(pessoasVisiveis.filter(p => responsavel === '__todos' || p.id === responsavel)
+                .map(p => [p.id, escapeHtmlSimples(p.nome)]));
+            const ferias = adminId ? (dados.pedidos || []).filter(p => p.adminId === adminId && p.tipo === 'ferias'
+                && ['aprovado', 'aprovado_ped'].includes(p.status) && p.dataInicio && p.dataFim && nomes.has(p.funcionarioId)) : [];
+            return (data, pessoaId) => ferias.filter(p => (!pessoaId || p.funcionarioId === pessoaId)
+                && p.dataInicio <= data && p.dataFim >= data).map(p => {
+                const nome = nomes.get(p.funcionarioId);
+                return `<div class="agenda-ferias" title="Férias — ${nome}"><i class="fas fa-umbrella-beach" aria-hidden="true"></i> Férias${pessoaId ? '' : ' — ' + nome}</div>`;
+            }).join('');
+        }
         function renderizarAgendaObras() {
             const cont = document.getElementById('agendaObrasConteudo');
             if (!cont) return;
@@ -13405,10 +13422,11 @@ function _assistEstado(value) {
             });
             const conflitos = _calcularConflitos(oss);
             oss = _aplicarFiltrosAgenda(oss);
-            if (_agendaVistaObras === 'mes') { renderAgendaMes(cont, oss, hojeStr, conflitos, readOnly); return; }
-            if (_agendaVistaObras === 'gantt') { renderAgendaGantt(cont, oss, hojeStr, conflitos, readOnly); return; }
-            if (_agendaVistaObras === 'dia') { renderAgendaDia(cont, oss, hojeStr, conflitos, readOnly); return; }
             const pessoas = _pessoasTenantAg();
+            const feriasDoDia = _prepararFeriasAgenda(adminId, pessoas);
+            if (_agendaVistaObras === 'mes') { renderAgendaMes(cont, oss, hojeStr, conflitos, readOnly, feriasDoDia); return; }
+            if (_agendaVistaObras === 'gantt') { renderAgendaGantt(cont, oss, hojeStr, conflitos, readOnly, feriasDoDia); return; }
+            if (_agendaVistaObras === 'dia') { renderAgendaDia(cont, oss, hojeStr, conflitos, readOnly, feriasDoDia); return; }
             const optPessoas = sel => '<option value="">— responsável —</option>' + pessoas.map(p => `<option value="${p.id}" ${sel === p.id ? 'selected' : ''}>${p.nome}</option>`).join('');
             const seg = new Date(_semanaAgenda || _segundaDaSemana(new Date()).getTime());
             const nomesSemana = ['Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado', 'Domingo'];
@@ -13423,7 +13441,9 @@ function _assistEstado(value) {
                     const addBtn = readOnly ? '' : `<span class="ag-add" title="Criar OS neste dia" onclick="novaOSNoDia('${ds}')">+</span>`;
                     h += `<div class="agenda-col${ds === hojeStr ? ' agenda-hoje' : ''}" ${dropAttrs}>
                         <div class="agenda-col-h">${nomesSemana[idx]} <span class="dnum">${d.getDate()}/${d.getMonth() + 1}</span> ${addBtn}</div>`;
-                    if (!doDia.length) {
+                    const ferias = feriasDoDia(ds);
+                    h += ferias;
+                    if (!doDia.length && !ferias) {
                         h += `<div class="agenda-vazio">—</div>`;
                     } else {
                         // A partir da 4ª OS do mesmo dia, em vez de continuar a empilhar cartões
@@ -13460,7 +13480,7 @@ function _assistEstado(value) {
             cont.innerHTML = html;
             _agendaCarregarClimas(oss);
         }
-        function renderAgendaMes(cont, oss, hojeStr, conflitos, readOnly) {
+        function renderAgendaMes(cont, oss, hojeStr, conflitos, readOnly, feriasDoDia) {
             const ref = new Date(_semanaAgenda || Date.now());
             const ano = ref.getFullYear(), mes = ref.getMonth();
             const meses = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
@@ -13479,6 +13499,7 @@ function _assistEstado(value) {
                 const addBtnM = readOnly ? '' : `<span class="ag-add" title="Criar OS" onclick="novaOSNoDia('${ds}')">+</span>`;
                 html += `<div class="agenda-mes-cel${fora ? ' fora' : ''}${ds === hojeStr ? ' hoje' : ''}" ${dropAttrsM}>
                     <div class="dia-num">${d.getDate()} ${addBtnM}</div>`;
+                html += feriasDoDia(ds);
                 doDia.slice(0, 4).forEach(s => {
                     const cls = _estadoClasseAg(s.status || 'pendente');
                     const conf = conflitos && conflitos.has(s.id);
@@ -13497,7 +13518,7 @@ function _assistEstado(value) {
         // está sobrecarregado e quem tem a semana livre, mais fácil de rebalancear do que ir
         // dia a dia na vista normal. Reaproveita os mesmos dados e o mesmo mecanismo de
         // arrastar já usados nas vistas Semana/Mês — só muda a disposição visual.
-        function renderAgendaGantt(cont, oss, hojeStr, conflitos, readOnly) {
+        function renderAgendaGantt(cont, oss, hojeStr, conflitos, readOnly, feriasDoDia) {
             const seg = new Date(_semanaAgenda || _segundaDaSemana(new Date()).getTime());
             const dias = [];
             for (let i = 0; i < 7; i++) { const d = new Date(seg); d.setDate(seg.getDate() + i); dias.push(d); }
@@ -13538,7 +13559,7 @@ function _assistEstado(value) {
                     const ds = _fmtDataAg(d);
                     const doDia = (pessoaId ? oss.filter(s => s.data === ds && atribuidosDe(s).includes(pessoaId)) : semResponsavel.filter(s => s.data === ds)).sort(_ordenarPorHora);
                     const dropAttrs = readOnly ? '' : `data-tg-agenda-drop ondragover="agendaDragOver(event)" ondragleave="agendaDragLeave(event)" ondrop="agendaDropGantt(event,'${ds}',${pessoaId ? `'${pessoaId}'` : 'null'})"`;
-                    html += `<div class="agg-cel${ds === hojeStr ? ' agenda-hoje' : ''}" ${dropAttrs}>${doDia.map(chip).join('') || ''}</div>`;
+                    html += `<div class="agg-cel${ds === hojeStr ? ' agenda-hoje' : ''}" ${dropAttrs}>${pessoaId ? feriasDoDia(ds, pessoaId) : ''}${doDia.map(chip).join('')}</div>`;
                 });
             };
 
@@ -33063,7 +33084,7 @@ window._relPrefill = function(msg){
                 guardarDados(dados).then(() => {
                     fecharModalPedido();
                     renderizarTudo();
-                    alert('Pedido enviado com sucesso! Aguarde aprovação.');
+                    alert(ehGestor ? 'Registo guardado e aprovado.' : 'Pedido enviado com sucesso! Aguarde aprovação.');
                 }).catch(err => {
                     console.error('Falha ao gravar pedido de férias/falta:', err);
                     const idx = dados.pedidos.indexOf(pedido);
