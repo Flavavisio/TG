@@ -1944,3 +1944,26 @@ body.dark-mode .obras-estado-contador[aria-pressed="true"]{background:#183b4d;bo
     accent-color: #152a52;
     cursor: pointer;
 }
+
+/* Every specialty/custom report uses the full desktop window while editing. */
+@media screen and (min-width:901px) {
+    #overlayRelEspec {
+        inset:0 auto auto 0;
+        width:100%;
+        height:100%;
+        padding:0; gap:0; align-items:stretch; justify-content:stretch;
+    }
+    #overlayRelEspec > .modal {
+        width:100% !important; max-width:none !important;
+        height:100% !important; max-height:none !important;
+        margin:0; padding:0; border-radius:0;
+        overflow:hidden; animation:none;
+    }
+    #overlayRelEspec .modal-header { flex:0 0 auto; min-width:0; }
+    #overlayRelEspec .modal-header h3 { min-width:0; overflow-wrap:anywhere; }
+    #overlayRelEspec .modal-header button { flex-shrink:0; min-width:44px; min-height:44px; }
+    #overlayRelEspec #re_iframe_wrap { min-width:0; overflow:hidden; }
+}
+@media screen and (min-width:901px) and (max-width:1100px) {
+    #overlayRelEspec .modal-header span { display:none; }
+}
