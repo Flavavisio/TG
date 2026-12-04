@@ -1949,8 +1949,8 @@ body.dark-mode .obras-estado-contador[aria-pressed="true"]{background:#183b4d;bo
 @media screen and (min-width:901px) {
     #overlayRelEspec {
         inset:0 auto auto 0;
-        width:var(--tg-zoom-compensa,100%);
-        height:var(--tg-zoom-compensa,100%);
+        width:100%;
+        height:100%;
         padding:0; gap:0; align-items:stretch; justify-content:stretch;
     }
     #overlayRelEspec > .modal {
