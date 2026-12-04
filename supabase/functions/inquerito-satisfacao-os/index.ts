@@ -40,7 +40,7 @@ Deno.serve(async(req:Request)=>{
  let token='',body:Record<string,unknown>={};
  try{
   if(req.method==='GET')token=new URL(req.url).searchParams.get('token')||'';
-  else{const raw=await req.text();if(raw.length>15000)return response({error:'Formulário demasiado extenso'},413);body=JSON.parse(raw);token=String(body.token||'');}
+  else{const raw=await req.text();if(raw.length>220000)return response({error:'Formulário demasiado extenso'},413);body=JSON.parse(raw);token=String(body.token||'');}
  }catch{return response({error:'Pedido inválido'},400);}
  if(!valid(token))return response({error:'Ligação inválida'},404);
  const {data:survey,error}=await db.from('inqueritos_satisfacao_os').select('id,admin_id,cliente_id,servico_id,expira_em,respondido_em,formulario_snapshot').eq('token',token).maybeSingle();
@@ -65,6 +65,24 @@ Deno.serve(async(req:Request)=>{
   }
   const comment=String(body.comentario||'').trim();if(comment.length>3000)return response({error:'Comentário demasiado longo'},400);
   const values=Object.fromEntries(defaultQuestions.map(f=>[f.id,body[f.id]]));
+  const observations=body.observacoes_negativas;
+  if(observations!==undefined&&(!observations||typeof observations!=='object'||Array.isArray(observations))){
+   return response({error:'Observações inválidas'},400);
+  }
+  const submittedObservations=(observations||{}) as Record<string,unknown>;
+  const negativeObservations:Record<string,string>={};
+  for(const q of snapshot.perguntas){
+   const value=Object.hasOwn(values,q.id)?values[q.id]:clean[q.id];
+   if(q.type!=='rating'||(value!==1&&value!==2))continue;
+   const observation=submittedObservations[q.id];
+   if(typeof observation!=='string'||!observation.trim()){
+    return response({error:'Indique o motivo da avaliação em «'+q.label+'».'},400);
+   }
+   if(observation.trim().length>1500)return response({error:'Observação demasiado longa em «'+q.label+'».'},400);
+   negativeObservations[q.id]=observation.trim();
+  }
+  // The reserved key cannot be a custom question ID under the snapshot rules.
+  if(Object.keys(negativeObservations).length)clean['$observacoes_negativas']=negativeObservations;
   const {data:changed,error:saveError}=await db.from('inqueritos_satisfacao_os').update({...values,respostas_personalizadas:clean,comentario:comment,respondido_em:new Date().toISOString()}).eq('id',survey.id).is('respondido_em',null).select('id').maybeSingle();
   if(saveError)return response({error:'Não foi possível guardar a resposta'},503);
   if(!changed)return response({error:'Este inquérito já foi respondido'},409);

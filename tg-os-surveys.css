@@ -11,6 +11,7 @@
 .tg-sat-pill{display:inline-block;padding:5px 9px;border-radius:15px;font-size:11px;background:#eff3fa;color:#435675;font-weight:800}
 .tg-sat-pill.good{background:#dbf6e7;color:#0a6b3c}.tg-sat-pill.bad{background:#ffe4df;color:#a42320}
 .tg-sat-five{display:flex;gap:6px;flex-wrap:wrap;margin:13px 0}.tg-sat-five span{padding:6px 9px;background:#f1f5fa;border-radius:7px;font-size:12px}
+.tg-sat-observation{display:block;margin-top:4px;color:#7f1d1d;white-space:pre-wrap;overflow-wrap:anywhere}
 .tg-sat-record p{margin:9px 0;color:inherit;white-space:pre-wrap}.tg-sat-record small{font-size:11px;color:#697991}
 #tgOsSatisfactionDashboard{border-top:1px solid #dde5f0;margin-top:10px;padding:10px 0 0;font-size:12px}
 #tgOsSatisfactionDashboard h5{margin:0 0 7px;font-size:12px}
@@ -75,6 +76,7 @@
 .tg-os-survey-modal-panel>header p{font-size:12px;margin:0;color:#64748b}
 .tg-os-survey-modal-panel>header button{background:#eff3f9;color:#253d61;border:0;border-radius:9px;width:34px;height:34px;cursor:pointer;font-size:19px;flex-shrink:0}
 .tg-os-survey-modal-summary{background:#eff4fa;padding:11px 13px;border-radius:9px;margin-bottom:15px;font-size:13px}
+.tg-os-survey-export{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:15px}
 .tg-os-survey-question-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .tg-os-survey-question{padding:15px;border-radius:11px;border:1px solid #dce6f1;background:#fff;min-width:0}
 .tg-os-survey-question-top{display:flex;gap:12px;justify-content:space-between;align-items:flex-start;margin-bottom:13px;font-size:13px}

@@ -11605,10 +11605,11 @@ function _assistEstado(value) {
             if (modo === 'categoria') {
                 const categoria = document.getElementById('relc_categoria').value;
                 const ano = parseInt(document.getElementById('relc_ano').value) || new Date().getFullYear();
+                const mes = document.getElementById('relc_mes').value;
                 const tipoRelatorio = document.getElementById('relc_tipo').value;
                 const clienteId = document.getElementById('relc_cliente').value;
                 fecharModalRelatorio();
-                gerarRelatorioCategoria(categoria, ano, tipoRelatorio, clienteId);
+                gerarRelatorioCategoria(categoria, ano, tipoRelatorio, clienteId, mes);
                 return;
             }
             const cliId = document.getElementById('rel_cliente').value;
@@ -11707,6 +11708,8 @@ function _assistEstado(value) {
         }
 
         // ===== Relatórios de Contratos por Categoria (efetuadas / por efetuar) =====
+        const MESES_RELATORIO_MANUTENCAO = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
+
         function _categoriasContratosDisponiveis(adminId) {
             const contratos = (dados.contratos || []).filter(c => c.adminId === adminId);
             const set = new Set();
@@ -11731,6 +11734,12 @@ function _assistEstado(value) {
                     </select>
                 </div>
                 <div class="form-group"><label>Ano *</label><input type="number" id="relc_ano" value="${anoAtual}" min="2000" max="2100" /></div>
+                <div class="form-group"><label for="relc_mes">Mês</label>
+                    <select id="relc_mes">
+                        <option value="">— Todos os meses —</option>
+                        ${MESES_RELATORIO_MANUTENCAO.map((nome, i) => `<option value="${String(i + 1).padStart(2, '0')}">${nome}</option>`).join('')}
+                    </select>
+                </div>
                 <div class="form-group"><label>Tipo de relatório *</label>
                     <select id="relc_tipo">
                         <option value="efetuadas">Manutenções efetuadas</option>
@@ -11740,12 +11749,12 @@ function _assistEstado(value) {
                 <div class="form-group"><label>Cliente</label>
                     <select id="relc_cliente"><option value="">— Todos os clientes —</option>${(dados.clientes || []).filter(c => c.adminId === adminId).map(c => `<option value="${c.id}">${escapeHtmlSimples(c.numeroCliente ? (c.numeroCliente + ' - ' + c.nome) : c.nome)}</option>`).join('')}</select>
                 </div>
-                <div class="help-text">"Por efetuar" mostra os contratos cuja próxima manutenção calculada cai dentro do ano escolhido e ainda não foi realizada.</div>
+                <div class="help-text">"Por efetuar" mostra os contratos cuja próxima manutenção calculada cai dentro do período escolhido e ainda não foi realizada.</div>
             `;
             document.getElementById('modalRelatorioOverlay').classList.add('open');
             document.getElementById('modalRelatorioOverlay').dataset.modo = 'categoria';
         }
-        function gerarRelatorioCategoria(categoria, ano, tipoRelatorio, clienteId) {
+        function gerarRelatorioCategoria(categoria, ano, tipoRelatorio, clienteId, mes = '') {
             if (!window.jspdf || !window.jspdf.jsPDF) { alert('Biblioteca de PDF não carregada. Verifique a ligação à internet.'); return; }
             const adminId = usuarioLogado?.adminId || usuarioLogado?.id;
             const emp = obterLogoEmpresa(adminId);
@@ -11763,6 +11772,9 @@ function _assistEstado(value) {
             }
             const idsContr = contratos.map(c => c.id);
             const labelCategoria = categoria ? (EQUIP_TIPOS[categoria] || categoria) : 'Todas as categorias';
+            const periodo = mes ? `${ano}-${mes}` : String(ano);
+            const dataNoPeriodo = data => data && String(data).slice(0, periodo.length) === periodo;
+            const labelPeriodo = mes ? `Mês: ${MESES_RELATORIO_MANUTENCAO[Number(mes) - 1]} ${ano}` : `Ano: ${ano}`;
             const { jsPDF } = window.jspdf;
             const doc = new jsPDF();
             if (typeof doc.autoTable !== 'function') { alert('Componente de tabelas do PDF não carregado. Verifique a ligação à internet.'); return; }
@@ -11771,7 +11783,7 @@ function _assistEstado(value) {
             if (tipoRelatorio === 'efetuadas') {
                 titulo = 'Manutenções Efetuadas';
                 linhas = (dados.registosManutencao || [])
-                    .filter(r => idsContr.includes(r.contratoId) && r.dataRealizacao && String(r.dataRealizacao).slice(0, 4) === String(ano))
+                    .filter(r => idsContr.includes(r.contratoId) && dataNoPeriodo(r.dataRealizacao))
                     .sort((a, b) => (a.dataRealizacao < b.dataRealizacao ? -1 : 1))
                     .map(r => {
                         const c = contratos.find(x => x.id === r.contratoId);
@@ -11782,7 +11794,7 @@ function _assistEstado(value) {
                 titulo = 'Manutenções Por Efetuar';
                 linhas = contratos
                     .map(c => ({ c, prox: calcularProximaManutencao(c) }))
-                    .filter(({ prox }) => prox && String(prox).slice(0, 4) === String(ano))
+                    .filter(({ prox }) => dataNoPeriodo(prox))
                     .sort((a, b) => (a.prox < b.prox ? -1 : 1))
                     .map(({ c, prox }) => {
                         const cli = dados.clientes?.find(x => x.id === c.clienteId);
@@ -11790,7 +11802,7 @@ function _assistEstado(value) {
                     });
             }
             const corpo = (startY) => {
-                const cab = _pdfCabecalho(doc, titulo, `Categoria: ${labelCategoria}   ·   Ano: ${ano}`, adminId);
+                const cab = _pdfCabecalho(doc, titulo, `Categoria: ${labelCategoria}   ·   ${labelPeriodo}`, adminId);
                 let y = Math.max(startY, cab.y);
                 y = _pdfCartoesResumo(doc, y, [
                     { valor: linhas.length, label: tipoRelatorio === 'efetuadas' ? 'Manutenções efetuadas' : 'Por efetuar' },
@@ -11811,7 +11823,7 @@ function _assistEstado(value) {
                     });
                 }
                 _pdfRodape(doc, _corRel);
-                _tgGuardarPdf(doc, `${tipoRelatorio}_${(labelCategoria || 'todas').replace(/[^a-z0-9]/gi, '_').slice(0, 24)}_${ano}.pdf`);
+                _tgGuardarPdf(doc, `${tipoRelatorio}_${(labelCategoria || 'todas').replace(/[^a-z0-9]/gi, '_').slice(0, 24)}_${periodo}.pdf`);
             };
             corpo(20);
         }
