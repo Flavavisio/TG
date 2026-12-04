@@ -129,10 +129,11 @@ function rowHtml(r){
  const rating=r.avaliacao_geral;const mark=rating===null?'<span class="tg-sat-pill">Pendente</span>':'<span class="tg-sat-pill '+(rating<=2?'bad':'good')+'">'+rating+'/5 · '+label(rating)+'</span>';
  return '<article class="tg-sat-record"><div class="tg-sat-record-head"><strong>OS '+esc(os?.numeroRegisto||r.servico_id||'apagada')+'</strong>'+mark+'</div><div class="tg-sat-record-meta">'+esc(stamp(os?.data||r.criado_em))+' · Técnico: '+esc(technician(os))+'</div>'+
  (r.respondido_em?'<div class="tg-sat-five">'+
- ((Array.isArray(r.formulario_snapshot?.perguntas)&&r.formulario_snapshot.perguntas.length)?r.formulario_snapshot.perguntas:
-  [['avaliacao_tecnico','Técnico'],['avaliacao_execucao','Execução'],['avaliacao_pontualidade','Pontualidade'],['avaliacao_limpeza','Limpeza'],['avaliacao_geral','Geral']].map(([id,label])=>({id,label,type:'rating'})))
- .map(q=>{const extra=r.respostas_personalizadas||{},v=Object.prototype.hasOwnProperty.call(r,q.id)?r[q.id]:extra[q.id];
- return '<span>'+esc(q.label)+': <b>'+esc(v===true?'Sim':v===false?'Não':v===undefined||v===null?'—':String(v)+(q.type==='rating'?'/5':''))+'</b></span>';}).join('')+
+ surveyQuestionsFor(r).map(q=>{
+  const value=surveyAnswer(r,q),observation=negativeObservation(r,q,value);
+  return '<span>'+esc(q.label)+': <b>'+esc(value==null?'—':displayAnswer(value)+(q.type==='rating'?'/5':''))+'</b>'+
+   (observation?'<small class="tg-sat-observation">'+esc(observation)+'</small>':'')+'</span>';
+ }).join('')+
  '</div><p>'+esc(r.comentario||'Sem comentários.')+'</p><small>Respondido em '+esc(stamp(r.respondido_em))+'</small>':'<p>A aguardar resposta do cliente.</p>')+'</article>';
 }
 async function openCustomer(id){
@@ -185,9 +186,60 @@ const surveyQuestions=[
  ['avaliacao_pontualidade','Pontualidade e cumprimento dos horários'],
  ['avaliacao_limpeza','Organização e limpeza no final da intervenção'],
  ['avaliacao_geral','Satisfação geral com o serviço']
-];
+].map(([id,label])=>({id,label,type:'rating'}));
+function surveyQuestionsFor(row){
+ const questions=row.formulario_snapshot?.perguntas;
+ return Array.isArray(questions)&&questions.length?questions.filter(q=>q?.id&&q.label&&['rating','yesno','text'].includes(q.type)):surveyQuestions;
+}
+function surveyAnswer(row,question){
+ return Object.hasOwn(row,question.id)?row[question.id]:row.respostas_personalizadas?.[question.id];
+}
+const displayAnswer=value=>value===true?'Sim':value===false?'Não':value??'';
+const negativeRating=(question,value)=>question.type==='rating'&&[1,2].includes(Number(value));
+function negativeObservation(row,question,value){
+ return negativeRating(question,value)?row.respostas_personalizadas?.['$observacoes_negativas']?.[question.id]||'':'';
+}
+async function fetchAnsweredRows(company){
+ const fields=['id','cliente_id','servico_id','respondido_em','comentario','formulario_snapshot','respostas_personalizadas',
+  ...surveyQuestions.map(q=>q.id),'os:servicos(numero_registo,data,funcionario_id,admin_id)','cliente:clientes(nome,admin_id)'];
+ const query=supa.from('inqueritos_satisfacao_os').select(fields.join(',')).eq('admin_id',company)
+  .not('respondido_em','is',null).order('respondido_em',{ascending:false}).order('id');
+ const {data,error}=await _buscarPaginadoGenerico(query);
+ if(error)throw error;
+ return data;
+}
+function answerExportRows(rows,company,focused){
+ const result=[];
+ for(const row of rows){
+  const os=String(row.os?.admin_id)===company?row.os:null;
+  const customer=String(row.cliente?.admin_id)===company?row.cliente.nome:customerName(row.cliente_id);
+  const meta=[row.id,os?.numero_registo||row.servico_id||'',os?.data||'',customer,row.cliente_id,
+   technician({funcionarioId:os?.funcionario_id}),row.respondido_em,row.avaliacao_geral];
+  for(const question of surveyQuestionsFor(row)){
+   const value=surveyAnswer(row,question);
+   const negative=negativeRating(question,value);
+   const text=question.type==='text'&&typeof value==='string'&&value.trim();
+   if(focused&&!negative&&!text)continue;
+   result.push([...meta,question.label,displayAnswer(value),negative?'Sim':'',negativeObservation(row,question,value),'']);
+  }
+  if(row.comentario?.trim())result.push([...meta,'Comentários ou sugestões','','','',row.comentario]);
+ }
+ return result;
+}
+function downloadAnswers(rows,filename){
+ const columns=['ID do inquérito','OS','Data da OS','Cliente','ID do cliente','Técnico','Data da resposta','Nota geral',
+  'Pergunta','Resposta','Nota negativa','Observação da nota negativa','Comentários ou sugestões'];
+ const cell=value=>'"'+String(value??'').replace(/^(?:[\s\uFEFF]*[=+@-]|[\t\r\n])/,"'$&").replace(/"/g,'""')+'"';
+ const csv='\uFEFF'+[columns,...rows].map(row=>row.map(cell).join(';')).join('\r\n');
+ const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8;'}));
+ const link=document.createElement('a');
+ link.href=url;link.download=filename;
+ document.body.append(link);link.click();link.remove();
+ setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
 async function expandSurveyDashboard(){
  if(!yes())return;
+ const company=tenant(),actor=user()?.id;
  document.getElementById('tgSurveyDashboardModal')?.remove();
  const overlay=document.createElement('div');
  overlay.id='tgSurveyDashboardModal';overlay.className='tg-sat-warning tg-os-survey-modal';
@@ -204,24 +256,23 @@ async function expandSurveyDashboard(){
  document.addEventListener('keydown',escape);
  panel.querySelector('[data-survey-modal-close]').focus();
  try{
-  const rows=(await fetchRows(true)).filter(r=>r.respondido_em);
-  if(!overlay.isConnected)return;
+  const rows=await fetchAnsweredRows(company);
+  const canAccess=()=>overlay.isConnected&&tenant()===company&&user()?.id===actor;
+  if(!canAccess()){close();return;}
   const content=panel.querySelector('[data-survey-modal-content]');
   const groups=new Map();
-  const legacy=surveyQuestions.map(([id,label])=>({id,label,type:'rating'}));
   for(const row of rows){
-   const qs=Array.isArray(row.formulario_snapshot?.perguntas)&&row.formulario_snapshot.perguntas.length?
-     row.formulario_snapshot.perguntas:legacy;
-   for(const q of qs){
-    if(!['rating','yesno','text'].includes(q.type)||!q.id||!q.label)continue;
+   for(const q of surveyQuestionsFor(row)){
     const key=q.id+':'+q.label+':'+q.type;
     if(!groups.has(key))groups.set(key,{id:q.id,title:q.label,type:q.type,values:[]});
-    const v=Object.prototype.hasOwnProperty.call(row,q.id)?row[q.id]:(row.respostas_personalizadas||{})[q.id];
+    const v=surveyAnswer(row,q);
     if(v!==undefined&&v!==null&&v!=='')groups.get(key).values.push(v);
    }
   }
   const all=[...groups.values()];
   content.innerHTML='<div class="tg-os-survey-modal-summary"><strong>'+rows.length+'</strong> inquéritos respondidos · '+all.length+' perguntas / versões</div>'+
+  '<div class="tg-os-survey-export"><button type="button" class="btn btn-outline" data-survey-export-all>Descarregar todas as respostas (CSV)</button>'+
+  '<button type="button" class="btn btn-outline" data-survey-export-focused>Descarregar negativas e sugestões (CSV)</button></div>'+
   '<div class="tg-os-survey-question-grid">'+all.map(q=>{
    const valid=q.type==='rating'?q.values.map(Number).filter(n=>Number.isInteger(n)&&n>=1&&n<=5):q.values;
    const avg=q.type==='rating'&&valid.length?valid.reduce((a,b)=>a+b,0)/valid.length:0;
@@ -234,7 +285,20 @@ async function expandSurveyDashboard(){
      (q.type==='text'?'<p class="tg-sat-source">Pergunta de texto livre: apenas o total de respostas é apresentado neste resumo.</p>':
        '<div class="tg-os-survey-question-chart">'+counts.map((n,i)=>'<div class="tg-os-survey-question-row"><small>'+esc(names[i])+'</small><div class="tg-os-survey-bar-track"><div class="tg-os-survey-bar-fill rating-'+(q.type==='rating'?i+1:3+i*2)+'" style="width:'+(100*n/max)+'%"></div></div><span>'+n+'</span></div>').join('')+'</div>')+'</section>';
   }).join('')+'</div>'+
-  '<p class="tg-sat-source">Resultados agregados por pergunta e versão. As respostas individuais só estão disponíveis na ficha do cliente e na OS.</p>';
+  '<p class="tg-sat-source">O CSV de negativas e sugestões inclui notas 1 e 2, as respetivas observações, respostas de texto livre e comentários gerais.</p>';
+  const allButton=content.querySelector('[data-survey-export-all]');
+  const focusedButton=content.querySelector('[data-survey-export-focused]');
+  allButton.disabled=!rows.length;
+  focusedButton.disabled=!rows.some(row=>row.comentario?.trim()||surveyQuestionsFor(row).some(q=>{
+   const answer=surveyAnswer(row,q);
+   return negativeRating(q,answer)||q.type==='text'&&typeof answer==='string'&&answer.trim();
+  }));
+  for(const [button,focused,filename] of [
+   [allButton,false,'inqueritos-satisfacao.csv'],
+   [focusedButton,true,'inqueritos-negativas-e-sugestoes.csv']
+  ])button.addEventListener('click',()=>{
+   if(canAccess())downloadAnswers(answerExportRows(rows,company,focused),filename);
+  });
  }catch(e){if(overlay.isConnected)panel.querySelector('[data-survey-modal-content]').textContent='Não foi possível carregar as avaliações. Tente novamente.';}
 }
 async function dashboard(){
