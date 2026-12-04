@@ -1034,24 +1034,78 @@ function _assistEstado(value) {
                 _esconderCarregando();
             }
         }
-        function _osRenderFotos(osId) {
+        async function _osUrlFoto(os, foto) {
+            if (foto?.storagePath) {
+                const caminho = foto.storagePath;
+                if (foto.bucket !== 'relatorios-especialidade' || typeof caminho !== 'string' ||
+                    !caminho.startsWith(os.adminId + '/os/' + os.id + '/') ||
+                    caminho.split('/').some(parte => !/^[A-Za-z0-9_.-]+$/.test(parte) || parte === '.' || parte === '..')) {
+                    throw new Error('Referência de fotografia inválida.');
+                }
+                const { data, error } = await supa.storage.from(foto.bucket).createSignedUrl(caminho, 1800);
+                if (error || !data?.signedUrl) throw new Error('Não foi possível abrir esta fotografia.');
+                return data.signedUrl;
+            }
+            if (typeof foto?.url !== 'string') throw new Error('Referência de fotografia inválida.');
+            if (/^data:image\/(?:png|jpeg|webp|gif);base64,/i.test(foto.url)) return foto.url;
+            const url = new URL(foto.url);
+            if (url.protocol !== 'https:' || url.origin !== new URL(SUPABASE_URL).origin) {
+                throw new Error('Referência de fotografia inválida.');
+            }
+            return anexosTG.urlImagem(foto.url);
+        }
+        async function _osRenderFotos(osId) {
             const cont = document.getElementById('os_fotos_galeria_' + osId);
             if (!cont) return;
             const s = dados.servicos?.find(x => x.id === osId);
             const fotos = s?.fotos || [];
-            cont.innerHTML = fotos.map((f, i) => `
-                <div style="position:relative;width:72px;height:72px;flex-shrink:0;">
-                    <img src="${f.url}" onclick="_osVerFotoAmpliada('${f.url.replace(/'/g, "\\'")}')" style="width:100%;height:100%;object-fit:cover;border-radius:8px;cursor:pointer;border:1px solid #e2e8f0;" />
-                    <button type="button" onclick="_osRemoverFoto('${osId}', ${i})" title="Remover" style="position:absolute;top:-6px;right:-6px;width:20px;height:20px;border-radius:50%;background:#dc2626;color:#fff;border:none;font-size:.7rem;cursor:pointer;line-height:1;">×</button>
-                </div>
-            `).join('');
+            const pessoa = usuarioLogado?.id;
+            const atual = () => cont.isConnected && usuarioLogado?.id === pessoa &&
+                s?.adminId === (usuarioLogado?.role === 'admin' ? usuarioLogado.id : usuarioLogado?.adminId);
+            cont.replaceChildren();
+            if (!fotos.length) { cont.textContent = 'Ainda não existem fotografias nesta OS.'; return; }
+            await Promise.all(fotos.map(async (foto, indice) => {
+                const item = document.createElement('div');
+                item.style.cssText = 'position:relative;width:96px;min-height:96px;flex-shrink:0;';
+                const abrir = document.createElement('button');
+                abrir.type = 'button'; abrir.disabled = true;
+                abrir.setAttribute('aria-label', 'Ampliar fotografia ' + (indice + 1));
+                abrir.style.cssText = 'width:96px;min-height:96px;padding:0;border:1px solid #e2e8f0;border-radius:8px;background:#f8fafc;cursor:pointer;overflow:hidden;font:inherit;font-size:12px;';
+                abrir.textContent = 'A carregar…';
+                const remover = document.createElement('button');
+                remover.type = 'button'; remover.title = 'Remover'; remover.textContent = '×';
+                remover.setAttribute('aria-label', 'Remover fotografia ' + (indice + 1));
+                remover.style.cssText = 'position:absolute;top:-6px;right:-6px;width:20px;height:20px;border-radius:50%;background:#dc2626;color:#fff;border:none;font-size:.7rem;cursor:pointer;line-height:1;';
+                remover.addEventListener('click', () => _osRemoverFoto(osId, indice));
+                item.append(abrir, remover); cont.append(item);
+                try {
+                    const url = await _osUrlFoto(s, foto);
+                    if (!atual() || !item.isConnected) return;
+                    const img = document.createElement('img');
+                    img.alt = foto.nome || 'Fotografia da OS'; img.loading = 'lazy';
+                    img.style.cssText = 'display:block;width:96px;height:96px;object-fit:cover;';
+                    img.onerror = () => { abrir.disabled = true; abrir.textContent = 'Não foi possível abrir esta fotografia.'; };
+                    img.src = url; abrir.replaceChildren(img); abrir.disabled = false;
+                    abrir.addEventListener('click', () => { if (atual()) _osVerFotoAmpliada(url); });
+                } catch (_) {
+                    if (atual() && item.isConnected) abrir.textContent = 'Não foi possível abrir esta fotografia.';
+                }
+            }));
         }
         function _osVerFotoAmpliada(url) {
             const w = document.createElement('div');
             w.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,.9);z-index:400000;display:flex;align-items:center;justify-content:center;padding:20px;';
             w.onclick = () => w.remove();
-            w.innerHTML = `<img src="${url}" style="max-width:100%;max-height:100%;border-radius:8px;" />`;
+            w.setAttribute('role', 'dialog'); w.setAttribute('aria-label', 'Fotografia ampliada');
+            const img = document.createElement('img'); img.src = url; img.alt = 'Fotografia da OS';
+            img.style.cssText = 'max-width:100%;max-height:100%;border-radius:8px;';
+            const fechar = document.createElement('button'); fechar.type = 'button'; fechar.textContent = '×';
+            fechar.setAttribute('aria-label', 'Fechar fotografia');
+            fechar.style.cssText = 'position:absolute;top:16px;right:16px;width:44px;height:44px;border:0;border-radius:50%;font-size:28px;cursor:pointer;';
+            w.addEventListener('keydown', e => { if (e.key === 'Escape') w.remove(); });
+            w.append(img, fechar);
             document.body.appendChild(w);
+            fechar.focus();
         }
         function _osRemoverFoto(osId, indice) {
             const s = dados.servicos?.find(x => x.id === osId); if (!s || !s.fotos) return;
@@ -1067,12 +1121,6 @@ function _assistEstado(value) {
                     <label><i class="fas fa-camera"></i> Fotos</label>
                     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
                         <div id="os_fotos_galeria_${s.id}" style="display:flex;gap:8px;flex-wrap:wrap;">
-                            ${(s.fotos || []).map((f, i) => `
-                                <div style="position:relative;width:72px;height:72px;flex-shrink:0;">
-                                    <img src="${f.url}" onclick="_osVerFotoAmpliada('${f.url.replace(/'/g, "\\'")}')" style="width:100%;height:100%;object-fit:cover;border-radius:8px;cursor:pointer;border:1px solid #e2e8f0;" />
-                                    <button type="button" onclick="_osRemoverFoto('${s.id}', ${i})" title="Remover" style="position:absolute;top:-6px;right:-6px;width:20px;height:20px;border-radius:50%;background:#dc2626;color:#fff;border:none;font-size:.7rem;cursor:pointer;line-height:1;">×</button>
-                                </div>
-                            `).join('')}
                         </div>
                         <button type="button" class="btn btn-sm btn-outline" onclick="_osPedirFoto('${s.id}')"><i class="fas fa-camera"></i> Adicionar Foto</button>
                     </div>
@@ -6896,6 +6944,7 @@ function _assistEstado(value) {
                     <p class="help-text" style="margin-bottom:10px;">Fotos tiradas com o telemóvel ou carregadas da galeria, ligadas a esta OS. Ficam sempre comprimidas antes de guardar, para ocupar pouco espaço.</p>
                     ${_osBlocoFotosHtml(os)}
                 `;
+                _osRenderFotos(osId);
                 return;
             }
             if (aba === 'checklist') {
