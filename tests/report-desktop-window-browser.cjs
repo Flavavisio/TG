@@ -45,7 +45,7 @@ const near=(actual,expected,label)=>assert(Math.abs(actual-expected)<3,label+': 
    });
    const desktop=await measure();assert(desktop.width>=desktop.viewport-36,type+' uses available width');
    // Filling uses the original controls; a repeated layout pass preserves values.
-   await frame.locator('body').evaluate(body=>{const input=body.querySelector('input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=date])');if(input)input.value='Layout QA';});
+   await frame.locator('body').evaluate(body=>{const input=body.querySelector('input[type=text],input:not([type]),textarea');if(input)input.value='Layout QA';});
    const before=await frame.locator('input').first().getAttribute('id');
    assert.equal(await page.evaluate(html=>_tgPrepararJanelaRelatorio(_tgPrepararJanelaRelatorio(html))===_tgPrepararJanelaRelatorio(html),html),true);
    assert.equal(await frame.locator('#tg-report-desktop-layout').count(),1);
