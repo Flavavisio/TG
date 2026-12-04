@@ -31914,6 +31914,21 @@ window._relPrefill = function(msg){
             if (_relEspecOnMessageAtual) { window.removeEventListener('message', _relEspecOnMessageAtual); _relEspecOnMessageAtual = null; }
         }
 
+        function _tgPrepararJanelaRelatorio(html) {
+            if (!html || html.includes('id="tg-report-desktop-layout"')) return html;
+            // Load before the form scripts size the signature canvases. Print stays unchanged.
+            const style = `<style id="tg-report-desktop-layout">
+                @media screen and (min-width:901px) {
+                    body { padding:16px 16px 88px !important; }
+                    .sheet, .paper, .print-page, .control-bar, .actions {
+                        box-sizing:border-box; width:100% !important; max-width:none !important;
+                    }
+                    .paper { margin:0 auto 16px !important; }
+                }
+            </style>`;
+            return html.replace(/<\/head>/i, style + '</head>');
+        }
+
         async function _abrirModalRelatorioEspecialidade(osId, tipo, onGuardado, equipamentoId = null, modeloCodigo = null) {
             const os = dados.servicos?.find(s => s.id === osId);
             if(!os)return;
@@ -31992,6 +32007,7 @@ window._relPrefill = function(msg){
             const wrap = document.getElementById('re_iframe_wrap');
             const iframe = document.createElement('iframe');
             iframe.id = 're_iframe';
+            iframe.title = 'Preencher relatório';
             iframe.style.cssText = 'width:100%;height:100%;border:none;display:block;';
             const iframeCarregado = new Promise(resolve => { iframe.addEventListener('load', resolve, { once: true }); });
             wrap.appendChild(iframe);
@@ -32012,7 +32028,7 @@ window._relPrefill = function(msg){
                     if (!htmlRascunho && rascunhoExistente.campos?.htmlSnapshotPath) {
                         htmlRascunho = await _obterTextoStorage(rascunhoExistente.campos.htmlSnapshotPath) || '';
                     }
-                    if (htmlRascunho) { iframe.srcdoc = _tgPrepararAssinaturasRascunho(_tgPrepararNomeFiscalEspecialidade(['RCCTV', 'RIN'].includes(tipo) ? _tgAdicionarSatisfacaoRelatorio(htmlRascunho) : htmlRascunho, tipo)); usouRascunho = true; }
+                    if (htmlRascunho) { iframe.srcdoc = _tgPrepararJanelaRelatorio(_tgPrepararAssinaturasRascunho(_tgPrepararNomeFiscalEspecialidade(['RCCTV', 'RIN'].includes(tipo) ? _tgAdicionarSatisfacaoRelatorio(htmlRascunho) : htmlRascunho, tipo))); usouRascunho = true; }
                 }
             }
             // Sem rascunho em aberto: se já existir um relatório CONCLUÍDO anterior desta mesma
@@ -32097,7 +32113,7 @@ window._relPrefill = function(msg){
                     }
                 }
             }
-            if (!usouRascunho) iframe.srcdoc = _tgPrepararAssinaturasRascunho(_tgPrepararNomeFiscalEspecialidade(template, tipo)); // sempre o modelo normal — nunca o snapshot bloqueado
+            if (!usouRascunho) iframe.srcdoc = _tgPrepararJanelaRelatorio(_tgPrepararAssinaturasRascunho(_tgPrepararNomeFiscalEspecialidade(template, tipo))); // sempre o modelo normal — nunca o snapshot bloqueado
 
             let numeroInicial = 1;
             // Já não se acrescenta "-L1"/"-L2" ao número — a Sede e cada Local têm o mesmo

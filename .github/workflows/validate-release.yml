@@ -48,3 +48,4 @@ jobs:
         run: |
           node tests/portal-client-browser.cjs
           node tests/obra-form-material-alert-browser.cjs
+          node tests/report-desktop-window-browser.cjs
