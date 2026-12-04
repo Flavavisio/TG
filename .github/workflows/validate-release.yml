@@ -40,7 +40,8 @@ jobs:
           node --test tests/os-production-stress.test.cjs tests/os-materiais-integration.test.cjs \
             tests/materiais-ui-integration.test.cjs tests/worksite-admin-assignment.test.cjs \
             tests/worksite-cost-consistency.test.cjs tests/kiosk-work-hours.test.cjs tests/report-draft-signatures.test.cjs \
-            tests/kiosk-planned-materials.test.cjs tests/kiosk-planned-materials-ui.test.cjs
+            tests/kiosk-planned-materials.test.cjs tests/kiosk-planned-materials-ui.test.cjs \
+            tests/os-details-photos.test.cjs tests/os-photos.test.cjs tests/photo-cap-three.test.cjs
       - name: Instalar Chromium
         run: npx --no-install playwright install --with-deps chromium
       - name: Validar o Portal e o formulário de obra no navegador
