@@ -37,7 +37,7 @@ const form=data=>{
   else field='<textarea class="survey-text" name="'+k+'" maxlength="1500" rows="3"'+required+' placeholder="Escreva a sua resposta"></textarea>';
   if(q.type==='rating'){
    const observationId='rating-observation-'+index;
-   field+='<div class="rating-observation" hidden><label for="'+observationId+'">Observação obrigatória</label><textarea class="survey-text" id="'+observationId+'" data-rating-observation="'+k+'" maxlength="1500" rows="3" placeholder="Indique o motivo da avaliação" disabled></textarea></div>';
+   field+='<div class="rating-observation" hidden><label for="'+observationId+'">Por favor, indique mais detalhes para podermos melhorar os nossos serviços.</label><textarea class="survey-text" id="'+observationId+'" data-rating-observation="'+k+'" maxlength="1500" rows="3" placeholder="Indique o motivo da avaliação" disabled></textarea></div>';
   }
   return '<fieldset><legend>'+esc(q.label)+(q.required?' *':'')+'</legend>'+field+'</fieldset>';
  };
