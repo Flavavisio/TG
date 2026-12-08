@@ -7780,7 +7780,9 @@ function _assistEstado(value) {
                 ${r.editadoPor ? `<div class="help-text" style="margin-top:6px;color:#0ea5e9;"><i class="fas fa-history"></i> Já foi alterado antes por ${escapeHtmlSimples(r.editadoPor)} em ${new Date(r.editadoEm).toLocaleString('pt-PT')} — Motivo: ${escapeHtmlSimples(r.motivoEdicao || '—')}</div>` : ''}
             `;
             document.getElementById('modalGenericoForm').onsubmit = function (ev) { ev.preventDefault(); _guardarEdicaoPontoRegisto(regId); };
-            const _bg = document.querySelector('#modalGenericoOverlay .modal-actions .btn-success'); if (_bg) { _bg.style.display = ''; _bg.innerHTML = '<i class="fas fa-save"></i> Guardar alteração'; }
+            _restaurarBotoesModalGenerico();
+            const botaoGuardar = document.querySelector('#modalGenericoAcoes button[type="submit"]');
+            if (botaoGuardar) botaoGuardar.innerHTML = '<i class="fas fa-save"></i> Guardar alteração';
             document.getElementById('modalGenericoOverlay').classList.add('open');
         }
         function _guardarEdicaoPontoRegisto(regId) {
@@ -7864,8 +7866,12 @@ function _assistEstado(value) {
             }
             const form = document.getElementById('modalGenericoForm');
             if (form) form.onsubmit = e => e.preventDefault();
-            const btnActions = document.querySelector('#modalGenericoOverlay .modal-actions');
-            if (btnActions) btnActions.innerHTML = `<button type="button" class="btn" style="background:#e9edf2;" onclick="_fecharModalGenerico()">Fechar</button>`;
+            _restaurarBotoesModalGenerico();
+            const acoes = document.getElementById('modalGenericoAcoes');
+            if (acoes) {
+                acoes.querySelector('button[type="button"]').textContent = 'Fechar';
+                acoes.querySelector('button[type="submit"]').style.display = 'none';
+            }
             document.getElementById('modalGenericoOverlay').classList.add('open');
         }
         function _repararMarcarPausaResolvida(id) {
@@ -29811,8 +29817,10 @@ async function salvarAdmin(e) {
             }, 30);
         }
         function _restaurarBotoesModalGenerico() {
-            const btnActions = document.querySelector('#modalGenericoOverlay .modal-actions');
-            if (btnActions) btnActions.innerHTML = `
+            const btnActions = document.getElementById('modalGenericoAcoes');
+            if (!btnActions) return;
+            btnActions.style.display = '';
+            btnActions.innerHTML = `
                 <button type="button" class="btn" style="background:#e9edf2;" onclick="_fecharModalGenerico()">Cancelar</button>
                 <button type="submit" class="btn btn-success"><i class="fas fa-save"></i> Guardar</button>
             `;
