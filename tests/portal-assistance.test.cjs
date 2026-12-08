@@ -10,3 +10,70 @@ test('headquarters is selectable with installations and saves client address wit
 test('installation cards include headquarters address and all published reports with worksheets',()=>{const w=setup(1);w.eval(`const TIPOS_ESPECIALIDADE=[];function _dataCorteMeses(){return '2025-10-02'}function _portalFolhaVisivel(){return true}`);w.dados.servicos=[{id:'s1',adminId:'a1',clienteId:'c1',localId:null,descricao:'Trabalho sede',status:'concluído',data:'2026-09-01'},{id:'s2',adminId:'a1',clienteId:'c1',localId:'l0',descricao:'Trabalho loja',data:'2026-09-01'}];w.dados.folhasObra=[{id:'f1',servicoId:'s1',descricao:'Folha'}];w.dados.relatoriosEspecialidade=[{id:'r1',servicoId:'s1',tipo:'Personalizado',adminId:'a1',clienteId:'c1'},{id:'r2',servicoId:'s1',tipo:'Rascunho',rascunho:true},{id:'r3',servicoId:'s1',tipo:'Outro tenant',adminId:'a2'}];w.eval(src.slice(src.indexOf('        function _gerarHTMLIntervencoesPorLocal('),src.indexOf('        async function _historicoCarregarMaisAntigo')));const html=w._gerarHTMLIntervencoesPorLocal('c1',true,'2025-10-02','portal-acc-locais');w.document.body.innerHTML=html;const cards=w.document.querySelectorAll('details');assert.equal(cards.length,2);assert.match(cards[0].textContent,/Rua da sede/);assert.match(cards[0].textContent,/Personalizado/);assert.match(cards[0].textContent,/Folha de obra/);assert.ok(!html.includes('Rascunho'));assert.ok(!html.includes('Outro tenant'));assert.match(cards[1].textContent,/Trabalho loja/);assert.ok(!cards[0].textContent.includes('Trabalho loja'));w.close();});
 
 test('inactive module blocks opening and submitting requests',async()=>{const w=setup(1);w.dados.administradores[0].active=false;w.portalPedirAssistencia();assert.equal(w.document.getElementById('portalAjudaOverlay'),null);w.dados.administradores[0].active=true;w.portalPedirAssistencia();w.dados.administradores[0].active=false;await w.portalEnviarAssistencia();assert.equal(w.dados.assistencias.length,0);w.close();});
+
+test('historic services and worksheets loaded from the server are already synchronized', async () => {
+    const w = setup(0);
+    w.dados.folhasObra = [];
+    w.eval(`
+        const ORDEM = ['servicos', 'folhasObra'];
+        var _servicosCarregadoDesde = '2026-09-01', _folhasCarregadoDesde = '2026-09-01';
+        M.servicos = M.folhasObra = { from: row => row, to: row => row };
+        _snap = { servicos: new Map(), folhasObra: new Map() };
+        supa.from = tabela => ({
+            select() { return this }, not() { return this }, eq() { return this }, gte() { return this },
+            async lt() { return { data: [{ id: tabela }] } }
+        });
+    `);
+    w.eval(src.slice(src.indexOf('        async function garantirFolhasCarregadas('), src.indexOf('        async function _obterTenantDoUser(')));
+    assert.equal(await w.garantirServicosCarregados('2026-01-01'), 1);
+    assert.equal(await w.garantirFolhasCarregadas('2026-01-01'), 1);
+    assert.equal(w._snap.servicos.get('servicos'), JSON.stringify(w.dados.servicos[0]));
+    assert.equal(w._snap.folhasObra.get('folhas_obra'), JSON.stringify(w.dados.folhasObra[0]));
+    w.close();
+});
+
+test('portal ignores legacy service writes and retries only the worksheet signature until confirmed', async () => {
+    const w = setup(0);
+    w.eval(`
+        var chamadas = [], confirmar = false;
+        dados.servicos = [{ id: 'pedido-antigo', adminId: 'a1', clienteId: 'c1' }];
+        dados.folhasObra = [{ id: 'f1', servicoId: 'pedido-antigo', adminId: 'a1', descricao: 'Descrição' }];
+        const folhaToRow = f => ({
+            id: f.id, descricao: f.descricao, assinatura: f.assinatura || null,
+            assinatura_path: f.assinaturaPath || null, assinatura_nome: f.assinaturaNome || null,
+            data_atualizacao: f.dataAtualizacao || null
+        });
+        M.folhasObra = { to: folhaToRow };
+        _snap.folhasObra = new Map([['f1', JSON.stringify(folhaToRow(dados.folhasObra[0]))]]);
+        function mostrarStatusSync() {}
+        function mostrarStatusOffline() {}
+        function _guardarCacheLocal() {}
+        supa.from = tabela => ({
+            update(campos) { chamadas.push({ tabela, campos, filtros: {} }); return this },
+            eq(campo, valor) { chamadas.at(-1).filtros[campo] = valor; return this },
+            select() { return this },
+            async maybeSingle() { return { data: confirmar ? { id: 'f1' } : null } }
+        });
+    `);
+    w.eval(src.slice(src.indexOf('        function _portalFolhaVisivel('), src.indexOf('        function _portalUrlDocumento(')));
+    w.eval(src.slice(src.indexOf('        function _contarAlteracoesPendentes('), src.indexOf('        function mostrarStatusOffline(')));
+    w.eval(src.slice(src.indexOf('        function _assinaturasPortalPendentes('), src.indexOf('        // -------- bootstrap --------')));
+    await w._sincronizar();
+    assert.equal(w.chamadas.length, 0);
+    assert.equal(w._contarAlteracoesPendentes(), 0);
+
+    Object.assign(w.dados.folhasObra[0], { assinaturaPath: 'a1/folhas/f1.png', assinaturaNome: 'Cliente', dataAtualizacao: 1, descricao: 'Alteração local' });
+    await assert.rejects(w._sincronizar(), /não confirmou a assinatura/);
+    assert.equal(w._contarAlteracoesPendentes(), 1);
+    w.confirmar = true;
+    await w._sincronizar();
+    assert.equal(w._contarAlteracoesPendentes(), 0);
+    assert.equal(w.chamadas.length, 2);
+    for (const chamada of w.chamadas) {
+        assert.equal(chamada.tabela, 'folhas_obra');
+        assert.equal(chamada.filtros.id, 'f1');
+        assert.equal(chamada.filtros.admin_id, 'a1');
+        assert.deepEqual(Object.keys(chamada.campos), ['assinatura', 'assinatura_path', 'assinatura_nome', 'data_atualizacao']);
+    }
+    w.close();
+});
