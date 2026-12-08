@@ -1277,7 +1277,7 @@ function _assistEstado(value) {
         document.addEventListener('DOMContentLoaded', _atualizarIndicadorLigacao);
         if (document.readyState !== 'loading') _atualizarIndicadorLigacao();
 
-        function guardarDados() {
+        function guardarDados(_dados, { exigirServidor = false } = {}) {
             // serializa as gravações para evitar corridas; UI já foi atualizada em memória
             _guardarCacheLocal(); // guarda sempre uma cópia local primeiro — mesmo offline, nada fica só na memória
             if (!navigator.onLine) mostrarStatusOffline(); // feedback imediato, sem esperar pela cadeia de sync
@@ -1286,7 +1286,7 @@ function _assistEstado(value) {
             // Mas quem chamou ESTA guardarDados() precisa de saber se ESTA gravação em concreto
             // teve sucesso (ex: antes de criar uma conta de login associada a um registo) — por isso
             // devolvemos uma promise separada, que reflete o resultado real desta chamada específica.
-            const tentativa = _syncChain.then(_sincronizar);
+            const tentativa = _syncChain.then(() => _sincronizar(exigirServidor));
             _syncChain = tentativa.catch(err => { console.error('sync:', err); mostrarStatusSync(1, 'Ligação: ' + (err && err.message ? err.message : err)); });
             return tentativa;
         }
@@ -1337,10 +1337,12 @@ function _assistEstado(value) {
             }
             return { data, error: null };
         }
-        async function _sincronizar() {
+        const _tabelasGravacaoMateriais = new Set(['folhasObra', 'obraMateriais', 'movimentosStock']);
+        async function _sincronizar(exigirServidor = false) {
             if (!navigator.onLine) {
                 mostrarStatusOffline();
-                return; // não tenta sequer ir à rede — fica tudo em espera, sem perder nada
+                if (exigirServidor) throw new Error('Sem ligação ao servidor.');
+                return; // deixa as alterações pendentes para quando voltar a ligação.
             }
             let erros = 0;
             let primeiroErro = '';
@@ -1395,7 +1397,7 @@ function _assistEstado(value) {
                             : await supa.from(meta.tabela).upsert(loteRows, { onConflict: 'id' }).select('id');
                         if (error) {
                             console.error('upsert ' + meta.tabela + ' (lote ' + (i / TAMANHO_LOTE + 1) + '):', error.message);
-                            const colunaFalta = visitasProtegidas ? null : _colunaEmFalta(error);
+                            const colunaFalta = visitasProtegidas || _tabelasGravacaoMateriais.has(col) ? null : _colunaEmFalta(error);
                             if (colunaFalta) {
                                 // Repete sem essa coluna — e pode ser preciso repetir mais que uma
                                 // vez, se faltar mais que uma coluna de uma vez (ex.: várias
@@ -1435,7 +1437,7 @@ function _assistEstado(value) {
                         }
                     }
                     if (erroNesteTabela) {
-                        if (!_tabelaInexistente(erroNesteTabela) && col !== 'auditoria') { erros++; if (!primeiroErro) primeiroErro = meta.tabela + ' — ' + (erroNesteTabela.message || erroNesteTabela.code || 'erro'); }
+                        if ((_tabelasGravacaoMateriais.has(col) || !_tabelaInexistente(erroNesteTabela)) && col !== 'auditoria') { erros++; if (!primeiroErro) primeiroErro = meta.tabela + ' — ' + (erroNesteTabela.message || erroNesteTabela.code || 'erro'); }
                         // As linhas cujo lote falhou não ficaram marcadas como sincronizadas — ficam pendentes para a próxima tentativa, nada se perde
                     }
                 }
@@ -1484,13 +1486,31 @@ function _assistEstado(value) {
                 const remover = [];
                 for (const id of _snap[col].keys()) if (!idsAtuais.has(id)) remover.push(id);
                 if (remover.length) {
-                    const { error } = await supa.from(meta.tabela).delete().in('id', remover);
+                    const confirmar = _tabelasGravacaoMateriais.has(col);
+                    const pedido = supa.from(meta.tabela).delete().in('id', remover);
+                    const { data: apagados, error } = await (confirmar ? pedido.select('id') : pedido);
                     if (error) {
                         console.error('delete ' + meta.tabela + ':', error.message);
-                        if (!_tabelaInexistente(error)) { erros++; if (!primeiroErro) primeiroErro = 'apagar ' + meta.tabela + ' — ' + (error.message || error.code || 'erro'); }
+                        if (confirmar || !_tabelaInexistente(error)) { erros++; if (!primeiroErro) primeiroErro = 'apagar ' + meta.tabela + ' — ' + (error.message || error.code || 'erro'); }
                         // NÃO remove do snapshot — tenta apagar de novo na próxima sincronização
                     } else {
-                        for (const id of remover) { _snap[col].delete(id); _snapLic.delete(id); _snapJunc.delete(id); }
+                        // Uma repetição após uma resposta perdida pode já encontrar a linha apagada.
+                        // Confirma a ausência das linhas que o DELETE não devolveu.
+                        let confirmados = remover;
+                        if (confirmar) {
+                            const devolvidos = new Set((apagados || []).map(r => r.id));
+                            const porConfirmar = remover.filter(id => !devolvidos.has(id));
+                            if (porConfirmar.length) {
+                                const { data: existentes, error: erroLeitura } = await supa.from(meta.tabela).select('id').in('id', porConfirmar);
+                                const aindaExistem = new Set((existentes || []).map(r => r.id));
+                                confirmados = remover.filter(id => devolvidos.has(id) || (!erroLeitura && !aindaExistem.has(id)));
+                                if (confirmados.length !== remover.length) {
+                                    erros++;
+                                    if (!primeiroErro) primeiroErro = 'Não foi possível confirmar a remoção em ' + meta.tabela + '.';
+                                }
+                            }
+                        }
+                        for (const id of confirmados) { _snap[col].delete(id); _snapLic.delete(id); _snapJunc.delete(id); }
                     }
                 }
             }
@@ -3770,7 +3790,7 @@ function _assistEstado(value) {
                     _vincularPicagensFolha(folha, s.tipo === 'servico' ? 'os' : 'obra', s.id, registosDia);
                     fn.pendente = { campo, chave: ctx.chave, folhaId, acaoPendente };
                 }
-                await guardarDados(dados);
+                await guardarDados(dados, { exigirServidor: true });
                 const loc = await _quiosqueObterLocalizacaoAgora();
                 if (_quiosqueAgendaContextoMateriais()?.chave !== ctx.chave) return;
                 _quiosqueAgendaFecharSaida(p, new Date().toTimeString().slice(0, 5), fn.pendente.acaoPendente === 'terminar_servico', loc);
@@ -14838,7 +14858,10 @@ function _assistEstado(value) {
             return nome;
         }
         function _intVal(id, def) { const el = document.getElementById(id); if (!el) return def; const n = parseInt(el.value, 10); return isNaN(n) ? def : n; }
-        function _fecharGenerico() { document.getElementById('modalGenericoOverlay').classList.remove('open'); }
+        function _fecharGenerico() {
+            if (_bloquearFechoGravacaoPendente(document.getElementById('modalGenericoForm')?.onsubmit)) return;
+            document.getElementById('modalGenericoOverlay').classList.remove('open');
+        }
         function _nomeFornecedor(id) { const f = dados.fornecedores?.find(x => x.id === id); return f ? f.nome : '—'; }
         function _nomeArtigoStock(id) { const a = dados.artigos?.find(x => x.id === id); return a ? a.nome : '—'; }
         function _nomeObraStock(id) { const o = dados.obras?.find(x => x.id === id); return o ? o.nome : '—'; }
@@ -19402,7 +19425,41 @@ function _assistEstado(value) {
                 </div>`;
             }).join('');
         }
+        const _submissoesMateriaisPendentes = new WeakMap();
+
+        async function _confirmarSubmissaoMateriais(chave, concluir, formulario = chave.form) {
+            if (concluir) {
+                const campos = Array.from(formulario.querySelectorAll('input, select, textarea, button[type="button"]'))
+                    .filter(campo => !campo.disabled && campo.type !== 'submit');
+                campos.forEach(campo => { campo.disabled = true; });
+                _submissoesMateriaisPendentes.set(chave, { concluir, campos });
+            }
+            const submissao = _submissoesMateriaisPendentes.get(chave);
+            try {
+                await guardarDados(dados, { exigirServidor: true });
+            } catch (erro) {
+                alert('Gravação pendente de sincronização. Mantém o formulário aberto e carrega novamente em Guardar ou Criar para confirmar o mesmo registo.\n\n' + (erro?.message || erro));
+                return;
+            }
+            _submissoesMateriaisPendentes.delete(chave);
+            submissao.campos.forEach(campo => { campo.disabled = false; });
+            return submissao.concluir();
+        }
+
+        function _bloquearFechoGravacaoPendente(chave) {
+            if (!chave || !_submissoesMateriaisPendentes.has(chave)) return false;
+            alert('A gravação ainda está pendente. Carrega novamente em Guardar ou Criar para confirmar o mesmo registo.');
+            return true;
+        }
+
         function salvarPlanoMateriais() {
+            return _comCarregamento('A guardar…', _salvarPlanoMateriaisInterno);
+        }
+
+        function _salvarPlanoMateriaisInterno() {
+            const formulario = document.getElementById('modalGenericoForm');
+            const chave = formulario.onsubmit;
+            if (_submissoesMateriaisPendentes.has(chave)) return _confirmarSubmissaoMateriais(chave);
             const obraId = _omObraId; const adminId = _tenantId();
             const itens = _omItens.filter(i => i.artigoId && Number(i.qtdPrevista) > 0);
             const existentes = (dados.obraMateriais || []).filter(m => m.obraId === obraId);
@@ -19427,20 +19484,21 @@ function _assistEstado(value) {
             (dados.obraMateriais || []).filter(m => m.adminId === adminId && m.obraId === obraId).forEach(om => {
                 om.qtdDevolvida = Math.max(0, (om.qtdPrevista || 0) - (om.qtdConsumida || 0));
             });
-            if (novosArtigos.length && existentes.length > 0) {
-                // Só regista como "adicionado depois" se já havia um plano antes (obra não é nova) — evita
-                // marcar como "adicionado" a primeira vez que alguém define o plano de uma obra nova.
-                const obra = (dados.obras || []).find(o => o.id === obraId);
-                const nomesNovos = novosArtigos.map(it => {
-                    const art = dados.artigos?.find(a => a.id === it.artigoId);
-                    return (art ? art.nome : '(artigo removido)') + ' (' + it.qtdPrevista + ')';
-                }).join(', ');
-                registarAuditoria('adicionar_material', 'obra', obraId, (obra ? obra.nome + ': ' : '') + 'Material adicionado ao plano, não estava previsto — ' + nomesNovos);
-            }
-            guardarDados(dados);
-            _fecharGenerico();
-            renderizarObras();
-            renderizarAlertas();
+            return _confirmarSubmissaoMateriais(chave, () => {
+                if (novosArtigos.length && existentes.length > 0) {
+                    // Só regista como "adicionado depois" se já havia um plano antes (obra não é nova) — evita
+                    // marcar como "adicionado" a primeira vez que alguém define o plano de uma obra nova.
+                    const obra = (dados.obras || []).find(o => o.id === obraId);
+                    const nomesNovos = novosArtigos.map(it => {
+                        const art = dados.artigos?.find(a => a.id === it.artigoId);
+                        return (art ? art.nome : '(artigo removido)') + ' (' + it.qtdPrevista + ')';
+                    }).join(', ');
+                    registarAuditoria('adicionar_material', 'obra', obraId, (obra ? obra.nome + ': ' : '') + 'Material adicionado ao plano, não estava previsto — ' + nomesNovos);
+                }
+                _fecharGenerico();
+                renderizarObras();
+                renderizarAlertas();
+            }, formulario);
         }
 
         // ---- Consumo de materiais na folha de obra (Fase 3) ----
@@ -27323,7 +27381,7 @@ async function salvarAdmin(e) {
                                 <div class="form-group ff-span2"><label>Descrição do trabalho * <span class="help-text">(mínimo 3 caracteres)</span></label><textarea id="fo_descricao" required minlength="3">${item ? item.descricao : ''}</textarea></div>
                                 <div class="form-group ff-span2"><label>Materiais utilizados</label><textarea id="fo_materiais">${item ? item.materiais : ''}</textarea></div>
                                 <div class="form-group"><label>Horas trabalhadas</label>
-                                    <select id="fo_horas">${_gerarOpcoesHoras(item ? item.horasTrabalhadas : 0)}</select>
+                                    <select id="fo_horas" onchange="this.dataset.horasManuais = 'true'">${_gerarOpcoesHoras(item ? item.horasTrabalhadas : 0)}</select>
                                     <div class="help-text">Seleciona em blocos de 10 minutos (ex: 1h10).</div>
                                 </div>
                                 ${usuarioLogado?.role === 'admin' ? `
@@ -28440,6 +28498,7 @@ async function salvarAdmin(e) {
         }
 
         async function fecharModal() {
+            if (_bloquearFechoGravacaoPendente(document.getElementById('fo_descricao'))) return;
             _wsTentarVoltar();
             if (_folhaOSPendente) {
                 if (!await tgConfirm('Cancelar? A folha de obra não vai ser guardada e a saída picada será revertida.', { titulo: 'Cancelar folha' })) return;
@@ -28526,6 +28585,8 @@ async function salvarAdmin(e) {
             const ent = entidadeAtual;
             const idRegistoEmEdicao = idEditando; // Preservar antes de fecharModal limpar o estado global.
             if (!ent) return;
+            const chaveFolha = ent === 'folha' ? document.getElementById('fo_descricao') : null;
+            if (chaveFolha && _submissoesMateriaisPendentes.has(chaveFolha)) return _confirmarSubmissaoMateriais(chaveFolha);
             let obj = {};
             const isEdit = !!idRegistoEmEdicao;
 
@@ -28895,10 +28956,14 @@ async function salvarAdmin(e) {
                 // ser marcado como consumido a seguir.
                 const _fo_servicoIdCampo = document.getElementById('fo_servico_id')?.value || '';
                 const _fo_obraIdCampo = document.getElementById('fo_obra')?.value || '';
-                let horas = parseFloat(document.getElementById('fo_horas').value) || 0;
+                const campoHoras = document.getElementById('fo_horas');
+                const horasManuais = campoHoras.tagName === 'SELECT'
+                    ? campoHoras.dataset.horasManuais === 'true'
+                    : _foHorasCorrigidasManualmente;
+                let horas = parseFloat(campoHoras.value) || 0;
                 const _foAnterior = isEdit ? dados.folhasObra?.find(f => f.id === idRegistoEmEdicao) : null;
                 const _foMesmaSessao = _foAnterior && (_foAnterior.servicoId || '') === _fo_servicoIdCampo && (_foAnterior.obraId || '') === _fo_obraIdCampo && _foAnterior.funcionarioId === (document.getElementById('fo_funcionario')?.value || usuarioLogado.id) && _foAnterior.data === document.getElementById('fo_data')?.value;
-                if (!_foHorasCorrigidasManualmente && !_foMesmaSessao) {
+                if (!horasManuais && !_foMesmaSessao) {
                     if (_fo_servicoIdCampo) horas = _horasPicadasOS(_fo_servicoIdCampo, document.getElementById('fo_funcionario')?.value || usuarioLogado.id, document.getElementById('fo_data')?.value, idRegistoEmEdicao);
                     else if (_fo_obraIdCampo) horas = _horasPicadasObra(_fo_obraIdCampo, document.getElementById('fo_funcionario')?.value || usuarioLogado.id, document.getElementById('fo_data')?.value, idRegistoEmEdicao);
                 }
@@ -28960,8 +29025,8 @@ async function salvarAdmin(e) {
                     adminId: _foAdminId
                 };
                 obj.id = _foFolhaId;
-                if (_foMesmaSessao) obj.picagensVinculadas = Array.isArray(_foAnterior.picagensVinculadas) ? _foAnterior.picagensVinculadas.map(r => ({...r, ...(_foHorasCorrigidasManualmente ? {manual: true} : {})})) : null;
-                else if (obj.servicoId || obj.obraId) _vincularPicagensFolha(obj, obj.servicoId ? 'os' : 'obra', obj.servicoId || obj.obraId, null, _foHorasCorrigidasManualmente);
+                if (_foMesmaSessao) obj.picagensVinculadas = Array.isArray(_foAnterior.picagensVinculadas) ? _foAnterior.picagensVinculadas.map(r => ({...r, ...(horasManuais ? {manual: true} : {})})) : null;
+                else if (obj.servicoId || obj.obraId) _vincularPicagensFolha(obj, obj.servicoId ? 'os' : 'obra', obj.servicoId || obj.obraId, null, horasManuais);
                 else obj.picagensVinculadas = [];
                 if (!obj.obraDescricao) { alert('A descrição da obra é obrigatória.'); return; }
                 if (document.getElementById('fo_mat_sim') && !document.getElementById('fo_mat_sim').classList.contains('ativo') && !document.getElementById('fo_mat_nao').classList.contains('ativo')) {
@@ -29256,44 +29321,33 @@ async function salvarAdmin(e) {
                 const folhaId = isEdit ? idRegistoEmEdicao : obj.id;
                 _aplicarConsumoFolha(folhaId, obj.obraId || null, _folhaConsumoPendente);
                 _folhaConsumoPendente = [];
-                if (_folhaOSPendente && _folhaOSPendente.osId === obj.servicoId) {
-                    const { osId, terminou } = _folhaOSPendente;
-                    _folhaOSPendente = null;
-                    const osv = dados.servicos?.find(s => s.id === osId);
-                    if (osv) {
-                        if (terminou) {
-                            const pendentesEspec = _tiposEspecialidadePorIniciar(osId);
-                            const _finalizarOS = () => { _concluirOS(osv); };
-                            if (pendentesEspec.length) abrirFilaRelatoriosEspecialidade(osId, pendentesEspec, _finalizarOS);
-                            else _finalizarOS();
-                        } else {
-                            osv.status = 'stand by';
-                            guardarDados(dados);
-                            renderizarAgendaObras();
-                            if (typeof renderizarPonto === 'function') renderizarPonto();
-                            alert('Folha de obra guardada ✓ Obra em Stand By. Podes voltar a dar entrada quando retomares.');
-                        }
-                    }
+                const osPendente = _folhaOSPendente?.osId === obj.servicoId ? _folhaOSPendente : null;
+                const obraPendente = _folhaObraPendente?.obraId === obj.obraId ? _folhaObraPendente : null;
+                const os = osPendente ? dados.servicos?.find(s => s.id === osPendente.osId) : null;
+                const obra = obraPendente ? dados.obras?.find(o => o.id === obraPendente.obraId) : null;
+                if (os && !osPendente.terminou) os.status = 'stand by';
+                if (obra) {
+                    obra.estado = obraPendente.terminou ? 'concluida' : 'suspensa';
+                    if (obraPendente.terminou) obra.dataConclusao = getDataHoje();
                 }
-                if (_folhaObraPendente && _folhaObraPendente.obraId === obj.obraId) {
-                    const { obraId, terminou } = _folhaObraPendente;
-                    _folhaObraPendente = null;
-                    const obraRec = dados.obras?.find(o => o.id === obraId);
-                    if (obraRec) {
-                        if (terminou) {
-                            obraRec.estado = 'concluida';
-                            obraRec.dataConclusao = getDataHoje();
-                            guardarDados(dados);
-                            renderizarTudo();
-                            alert('✅ Folha guardada e obra terminada. Obrigado!');
-                        } else {
-                            obraRec.estado = 'suspensa';
-                            guardarDados(dados);
-                            renderizarTudo();
-                            alert('Folha de obra guardada ✓ Obra em Stand By. Podes voltar a dar entrada quando retomares.');
-                        }
+                return _confirmarSubmissaoMateriais(chaveFolha, async () => {
+                    if (osPendente) _folhaOSPendente = null;
+                    if (obraPendente) _folhaObraPendente = null;
+                    registarAuditoria(isEdit ? 'editar' : 'criar', ent, folhaId, obj.descricao || obj.obraDescricao || '');
+                    await fecharModal();
+                    renderizarTudo();
+                    if (os && osPendente.terminou) {
+                        const relatorios = _tiposEspecialidadePorIniciar(os.id);
+                        if (relatorios.length) abrirFilaRelatoriosEspecialidade(os.id, relatorios, () => _concluirOS(os));
+                        else _concluirOS(os);
+                    } else if (obra && obraPendente.terminou) {
+                        alert('✅ Folha guardada e obra terminada. Obrigado!');
+                    } else if (os || obra) {
+                        renderizarAgendaObras();
+                        if (typeof renderizarPonto === 'function') renderizarPonto();
+                        alert('Folha de obra guardada ✓ Obra em Stand By. Podes voltar a dar entrada quando retomares.');
                     }
-                }
+                });
             }
             try {
                 await guardarDados(dados);
@@ -33474,6 +33528,7 @@ window._relPrefill = function(msg){
         }
 
         function _fecharModalGenerico() {
+            if (_bloquearFechoGravacaoPendente(document.getElementById('modalGenericoForm')?.onsubmit)) return;
             globalThis.TGUnsuccessfulVisits?.cleanupModal();
             delete document.getElementById('modalGenericoOverlay').dataset.tgAssistNative;
             _wsTentarVoltar();
@@ -33571,6 +33626,7 @@ window._relPrefill = function(msg){
         let _folhaObrigObraId = null;
         let _folhaObrigUsouMateriais = null;
         function fecharModalFolhaObrig() {
+            if (_bloquearFechoGravacaoPendente(document.getElementById('folhaObrigDescricao'))) return;
             if (!confirm('Cancelar? A folha de obra não vai ser guardada.')) return;
             document.getElementById('modalFolhaObrigOverlay').classList.remove('open');
             if (_folhaObrigModo === 'os' && _folhaObrigOsRec) {
@@ -33796,9 +33852,16 @@ window._relPrefill = function(msg){
         }
         function salvarFolhaObrigatoria(ev) {
             ev.preventDefault();
-            const desc = document.getElementById('folhaObrigDescricao').value.trim();
-            const horas = (_folhaObrigModo === 'os' && !_foHorasCorrigidasManualmente) ? _horasPicadasOS(_folhaObrigOsId, usuarioLogado.id, getDataHoje())
-                : _folhaObrigModo === 'os' ? (parseFloat(document.getElementById('folhaObrig_horas').value) || 0)
+            return _comCarregamento('A guardar…', _salvarFolhaObrigatoriaInterno);
+        }
+
+        function _salvarFolhaObrigatoriaInterno() {
+            const chave = document.getElementById('folhaObrigDescricao');
+            if (_submissoesMateriaisPendentes.has(chave)) return _confirmarSubmissaoMateriais(chave);
+            const desc = chave.value.trim();
+            const horas = _foHorasCorrigidasManualmente
+                ? (parseFloat(document.getElementById('folhaObrig_horas').value) || 0)
+                : _folhaObrigModo === 'os' ? _horasPicadasOS(_folhaObrigOsId, usuarioLogado.id, getDataHoje())
                 : _folhaObrigCalcularHoras(_folhaObrigObraId);
             if (!desc || desc.length < 3) { alert('Descreve o trabalho realizado (pelo menos 3 caracteres).'); return; }
             if (!horas || horas <= 0) { alert('Não foi possível calcular as horas trabalhadas (entrada inválida).'); return; }
@@ -33830,64 +33893,64 @@ window._relPrefill = function(msg){
                 });
                 _vincularPicagensFolha(dados.folhasObra[dados.folhasObra.length - 1], 'os', os.id, null, _foHorasCorrigidasManualmente);
                 if (consumos.length) _aplicarConsumoFolha(folhaId, os.obraId || null, consumos);
-                document.getElementById('modalFolhaObrigOverlay').classList.remove('open');
-                _folhaObrigModo = 'obra'; _folhaObrigOsId = null; _folhaObrigOsRec = null;
-                _folhaObrigObraId = null; _folhaObrigUsouMateriais = null; _folhaObrigTerminou = null;
-                const _finalizarOS = async () => {
-                    const _adminIdFin = usuarioLogado.adminId || usuarioLogado.id;
-                    _checklistSaidaVerificar(_adminIdFin, async () => {
-                        os.status = 'concluído';
-                        _sincronizarAssistenciaAoConcluirOS(os);
-                        _fecharPontosAbertosAoConcluirOS(os);
-                        // Garantia automática: se a descrição da OS indicar uma instalação nova,
-                        // cria logo um lembrete de fim de garantia (2 anos por defeito) sem precisares
-                        // de fazer nada à mão — aparece junto com o resto na secção "Agenda".
-                        const _descOsLower = (os.descricao || '').toLowerCase();
-                        if (_descOsLower.includes('instala')) {
-                            dados.garantias = dados.garantias || [];
-                            const jaTemGarantia = dados.garantias.some(g => g.osId === os.id);
-                            if (!jaTemGarantia) {
-                                dados.garantias.push({
-                                    id: gerarId(), osId: os.id, clienteId: os.clienteId || null,
-                                    descricao: os.descricao || 'Instalação', adminId: usuarioLogado.adminId || usuarioLogado.id,
-                                    dataInstalacao: Date.now(), dataFimGarantia: Date.now() + 2 * 365 * 86400000
-                                });
+                if (!_terminouObra) os.status = 'stand by';
+                return _confirmarSubmissaoMateriais(chave, () => {
+                    document.getElementById('modalFolhaObrigOverlay').classList.remove('open');
+                    _folhaObrigModo = 'obra'; _folhaObrigOsId = null; _folhaObrigOsRec = null;
+                    _folhaObrigObraId = null; _folhaObrigUsouMateriais = null; _folhaObrigTerminou = null;
+                    const _finalizarOS = async () => {
+                        const _adminIdFin = usuarioLogado.adminId || usuarioLogado.id;
+                        _checklistSaidaVerificar(_adminIdFin, async () => {
+                            os.status = 'concluído';
+                            _sincronizarAssistenciaAoConcluirOS(os);
+                            _fecharPontosAbertosAoConcluirOS(os);
+                            // Garantia automática: se a descrição da OS indicar uma instalação nova,
+                            // cria logo um lembrete de fim de garantia (2 anos por defeito) sem precisares
+                            // de fazer nada à mão — aparece junto com o resto na secção "Agenda".
+                            const _descOsLower = (os.descricao || '').toLowerCase();
+                            if (_descOsLower.includes('instala')) {
+                                dados.garantias = dados.garantias || [];
+                                const jaTemGarantia = dados.garantias.some(g => g.osId === os.id);
+                                if (!jaTemGarantia) {
+                                    dados.garantias.push({
+                                        id: gerarId(), osId: os.id, clienteId: os.clienteId || null,
+                                        descricao: os.descricao || 'Instalação', adminId: usuarioLogado.adminId || usuarioLogado.id,
+                                        dataInstalacao: Date.now(), dataFimGarantia: Date.now() + 2 * 365 * 86400000
+                                    });
+                                }
                             }
+                            guardarDados(dados);
+                            renderizarAgendaObras();
+                            if (typeof renderizarPonto === 'function') renderizarPonto();
+                            renderizarTudo();
+                            if (os.pagamentoLocal) {
+                                const _valorTxtConf = os.valor != null ? _finEur(os.valor) : '';
+                                const recebeu = await tgConfirm('Recebeste o pagamento' + (_valorTxtConf ? ' de ' + _valorTxtConf : '') + ' correspondente a esta OS?', { titulo: 'Confirmar pagamento', tipo: 'aviso', icone: 'fa-euro-sign', textoOk: 'Sim', textoCancelar: 'Não' });
+                                os.pago = recebeu === true;
+                                guardarDados(dados);
+                                renderizarTudo();
+                                await _registarReciboMoloniSeAplicavel(os);
+                                renderizarTudo();
+                                alert('Folha de obra guardada ✓ Obra marcada como Concluída.\n\n' + (os.pago ? '✅ Pagamento registado como recebido.' : '⚠️ Pagamento registado como NÃO recebido.'));
+                            } else {
+                                alert('Folha de obra guardada ✓ Obra marcada como Concluída.');
+                            }
+                        }, { tipo: 'servico', id: os.id });
+                    };
+                    if (_terminouObra) {
+                        const pendentesEspec = _tiposEspecialidadePorIniciar(os.id);
+                        if (pendentesEspec.length) {
+                            abrirFilaRelatoriosEspecialidade(os.id, pendentesEspec, _finalizarOS);
+                            return;
                         }
-                        guardarDados(dados);
+                        _finalizarOS();
+                    } else {
                         renderizarAgendaObras();
                         if (typeof renderizarPonto === 'function') renderizarPonto();
                         renderizarTudo();
-                        if (os.pagamentoLocal) {
-                            const _valorTxtConf = os.valor != null ? _finEur(os.valor) : '';
-                            const recebeu = await tgConfirm('Recebeste o pagamento' + (_valorTxtConf ? ' de ' + _valorTxtConf : '') + ' correspondente a esta OS?', { titulo: 'Confirmar pagamento', tipo: 'aviso', icone: 'fa-euro-sign', textoOk: 'Sim', textoCancelar: 'Não' });
-                            os.pago = recebeu === true;
-                            guardarDados(dados);
-                            renderizarTudo();
-                            await _registarReciboMoloniSeAplicavel(os);
-                            renderizarTudo();
-                            alert('Folha de obra guardada ✓ Obra marcada como Concluída.\n\n' + (os.pago ? '✅ Pagamento registado como recebido.' : '⚠️ Pagamento registado como NÃO recebido.'));
-                        } else {
-                            alert('Folha de obra guardada ✓ Obra marcada como Concluída.');
-                        }
-                    }, { tipo: 'servico', id: os.id });
-                };
-                if (_terminouObra) {
-                    const pendentesEspec = _tiposEspecialidadePorIniciar(os.id);
-                    if (pendentesEspec.length) {
-                        abrirFilaRelatoriosEspecialidade(os.id, pendentesEspec, _finalizarOS);
-                        return;
+                        alert('Folha de obra guardada ✓ Obra em Stand By. Podes voltar a dar entrada quando retomares.');
                     }
-                    _finalizarOS();
-                } else {
-                    os.status = 'stand by';
-                    guardarDados(dados);
-                    renderizarAgendaObras();
-                    if (typeof renderizarPonto === 'function') renderizarPonto();
-                    renderizarTudo();
-                    alert('Folha de obra guardada ✓ Obra em Stand By. Podes voltar a dar entrada quando retomares.');
-                }
-                return;
+                });
             }
 
             const obra = (dados.obras || []).find(o => o.id === _folhaObrigObraId);
@@ -33901,24 +33964,25 @@ window._relPrefill = function(msg){
                 assinatura: null, assinaturaNome: null, dataAtualizacao: Date.now(),
                 folhaFinal: _terminouObra, origem: 'folha_obrig_obra'
             });
-            _vincularPicagensFolha(dados.folhasObra[dados.folhasObra.length - 1], 'obra', _folhaObrigObraId);
+            _vincularPicagensFolha(dados.folhasObra[dados.folhasObra.length - 1], 'obra', _folhaObrigObraId, null, _foHorasCorrigidasManualmente);
             if (consumos.length) _aplicarConsumoFolha(folhaId, _folhaObrigObraId, consumos);
             if (obra) { obra.estado = _terminouObra ? 'concluida' : 'suspensa'; if (_terminouObra) obra.dataConclusao = getDataHoje(); }
-            guardarDados(dados);
-            document.getElementById('modalFolhaObrigOverlay').classList.remove('open');
-            const _obraIdSaida = _folhaObrigObraId;
-            _folhaObrigObraId = null;
-            _folhaObrigObraPontoRec = null;
-            _folhaObrigUsouMateriais = null;
-            _folhaObrigTerminou = null;
-            renderizarTudo();
-            _obraLongaRegistarSaida(_obraIdSaida);
-            if (_terminouObra) {
-                alert('Obra "' + (obra ? obra.nome : '') + '" marcada como Concluída ✓ A gerar relatório final...');
-                _descarregarRelatorioObra(_obraIdSaida);
-            } else {
-                alert('Folha de obra guardada ✓ A obra "' + (obra ? obra.nome : '') + '" ficou em Stand By.');
-            }
+            return _confirmarSubmissaoMateriais(chave, () => {
+                document.getElementById('modalFolhaObrigOverlay').classList.remove('open');
+                const _obraIdSaida = _folhaObrigObraId;
+                _folhaObrigObraId = null;
+                _folhaObrigObraPontoRec = null;
+                _folhaObrigUsouMateriais = null;
+                _folhaObrigTerminou = null;
+                renderizarTudo();
+                _obraLongaRegistarSaida(_obraIdSaida);
+                if (_terminouObra) {
+                    alert('Obra "' + (obra ? obra.nome : '') + '" marcada como Concluída ✓ A gerar relatório final...');
+                    _descarregarRelatorioObra(_obraIdSaida);
+                } else {
+                    alert('Folha de obra guardada ✓ A obra "' + (obra ? obra.nome : '') + '" ficou em Stand By.');
+                }
+            });
         }
         function _peEscolherLocal(valor) {
             document.getElementById('pe_obra').value = valor;
