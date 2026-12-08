@@ -653,30 +653,36 @@ function _assistEstado(value) {
 
         async function garantirFolhasCarregadas(desdeStr) {
             if (!desdeStr || !_folhasCarregadoDesde || desdeStr >= _folhasCarregadoDesde) return 0; // já temos tudo
+            const contaDados = dados;
             const { data, error } = await supa.from('folhas_obra').select('*')
                 .not('assinatura', 'is', null)
                 .gte('data', desdeStr)
                 .lt('data', _folhasCarregadoDesde);
+            if (dados !== contaDados || desdeStr >= _folhasCarregadoDesde) return 0;
             if (error) { console.error('carregar folhas mais antigas:', error.message); _folhasCarregadoDesde = desdeStr; return 0; }
             const novos = (data || []).map(M.folhasObra.from);
             const idsJaTinha = new Set((dados.folhasObra || []).map(f => f.id));
             const aAdicionar = novos.filter(f => !idsJaTinha.has(f.id));
             dados.folhasObra = [...(dados.folhasObra || []), ...aAdicionar];
+            for (const folha of aAdicionar) _snap.folhasObra.set(folha.id, JSON.stringify(M.folhasObra.to(folha)));
             _folhasCarregadoDesde = desdeStr;
             return aAdicionar.length;
         }
 
         async function garantirServicosCarregados(desdeStr) {
             if (!desdeStr || !_servicosCarregadoDesde || desdeStr >= _servicosCarregadoDesde) return 0; // já temos tudo
+            const contaDados = dados;
             const { data, error } = await supa.from('servicos').select('*')
                 .eq('status', 'concluído')
                 .gte('data', desdeStr)
                 .lt('data', _servicosCarregadoDesde);
+            if (dados !== contaDados || desdeStr >= _servicosCarregadoDesde) return 0;
             if (error) { console.error('carregar OS mais antigas:', error.message); _servicosCarregadoDesde = desdeStr; return 0; }
             const novos = (data || []).map(M.servicos.from);
             const idsJaTinha = new Set((dados.servicos || []).map(s => s.id));
             const aAdicionar = novos.filter(s => !idsJaTinha.has(s.id));
             dados.servicos = [...(dados.servicos || []), ...aAdicionar];
+            for (const servico of aAdicionar) _snap.servicos.set(servico.id, JSON.stringify(M.servicos.to(servico)));
             _servicosCarregadoDesde = desdeStr;
             return aAdicionar.length;
         }
@@ -1211,6 +1217,7 @@ function _assistEstado(value) {
             } catch (e) { console.warn('auditoria:', e); }
         }
         function _contarAlteracoesPendentes() {
+            if (usuarioLogado?.role === 'cliente') return _assinaturasPortalPendentes().length;
             let n = 0;
             ORDEM.forEach(col => {
                 (dados[col] || []).forEach(o => {
@@ -1338,12 +1345,48 @@ function _assistEstado(value) {
             return { data, error: null };
         }
         const _tabelasGravacaoMateriais = new Set(['folhasObra', 'obraMateriais', 'movimentosStock']);
+        function _assinaturasPortalPendentes() {
+            const cli = _portalAssistCliente();
+            const pendentes = [];
+            for (const folha of dados.folhasObra || []) {
+                if (!(folha.assinatura || folha.assinaturaPath) || !_portalFolhaVisivel(folha, cli)) continue;
+                const anteriorJson = _snap.folhasObra?.get(folha.id);
+                if (!anteriorJson) continue;
+                const anterior = JSON.parse(anteriorJson);
+                const { assinatura, assinatura_path, assinatura_nome, data_atualizacao } = M.folhasObra.to(folha);
+                if (assinatura === anterior.assinatura && assinatura_path === anterior.assinatura_path
+                    && assinatura_nome === anterior.assinatura_nome) continue;
+                pendentes.push({ folha, anterior, campos: { assinatura, assinatura_path, assinatura_nome, data_atualizacao } });
+            }
+            return pendentes;
+        }
+        async function _sincronizarAssinaturasPortal() {
+            const sessao = usuarioLogado;
+            const snapshot = _snap.folhasObra;
+            let primeiroErro = '';
+            for (const { folha, anterior, campos } of _assinaturasPortalPendentes()) {
+                if (usuarioLogado !== sessao) return;
+                const { data: gravado, error } = await supa.from('folhas_obra')
+                    .update(campos).eq('id', folha.id).eq('admin_id', sessao.adminId).select('id').maybeSingle();
+                if (usuarioLogado !== sessao) return;
+                if (error || gravado?.id !== folha.id) {
+                    primeiroErro ||= error?.message || 'O servidor não confirmou a assinatura.';
+                } else {
+                    snapshot.set(folha.id, JSON.stringify({ ...anterior, ...campos }));
+                }
+            }
+            mostrarStatusSync(primeiroErro ? 1 : 0, primeiroErro ? 'folhas_obra — ' + primeiroErro : '');
+            _guardarCacheLocal();
+            mostrarStatusOffline(!!primeiroErro);
+            if (primeiroErro) throw new Error(primeiroErro);
+        }
         async function _sincronizar(exigirServidor = false) {
             if (!navigator.onLine) {
                 mostrarStatusOffline();
                 if (exigirServidor) throw new Error('Sem ligação ao servidor.');
                 return; // deixa as alterações pendentes para quando voltar a ligação.
             }
+            if (usuarioLogado?.role === 'cliente') return _sincronizarAssinaturasPortal();
             let erros = 0;
             let primeiroErro = '';
             // repara equipamentos com localId inválido (ex: placeholder '__novo__' de um local nunca gravado)
@@ -12766,7 +12809,7 @@ function _assistEstado(value) {
             const tabela = M[col].tabela;
             const clienteId = usuarioLogado?.role === 'cliente' ? usuarioLogado.id : null;
             if (clienteId) {
-                const TABELAS_PORTAL_CLIENTE = new Set(['administradores', 'clientes', 'locais', 'contratos', 'servicos', 'folhas_obra', 'relatorios_especialidade', 'obras', 'notificacoes']);
+                const TABELAS_PORTAL_CLIENTE = new Set(['administradores', 'clientes', 'locais', 'contratos', 'servicos', 'folhas_obra', 'relatorios_especialidade', 'obras', 'notificacoes', 'assistencias']);
                 if (!TABELAS_PORTAL_CLIENTE.has(tabela)) return; // esta tabela nunca é visível no portal — nada a fazer
             }
             let q = supa.from(tabela).select('*');
@@ -12776,7 +12819,7 @@ function _assistEstado(value) {
             else if (tabela === 'auditoria') q = q.gte('data', _dataCorteMeses(6));
             if (clienteId) {
                 if (tabela === 'clientes') q = q.eq('id', clienteId);
-                else if (['locais', 'contratos', 'servicos', 'obras', 'relatorios_especialidade'].includes(tabela)) q = q.eq('cliente_id', clienteId);
+                else if (['locais', 'contratos', 'servicos', 'obras', 'relatorios_especialidade', 'assistencias'].includes(tabela)) q = q.eq('cliente_id', clienteId);
                 else if (tabela === 'folhas_obra') q = q.eq('admin_id', aid);
                 else q = q.eq('admin_id', aid);
             } else {
@@ -21421,24 +21464,36 @@ function _assistEstado(value) {
         function portalFecharAssinatura() { const ov = document.getElementById('portalSigOverlay'); if (ov) ov.classList.remove('open'); }
         async function portalGuardarAssinatura() {
             if (_portalSigVazia) { alert('Por favor assine antes de confirmar.'); return; }
+            const sessao = usuarioLogado;
             const cv = document.getElementById('portalSigCanvas');
             const folha = (dados.folhasObra || []).find(f => f.id === _portalSigFolha);
             const cli = (dados.clientes || []).find(c => c.id === usuarioLogado?.clienteId && c.adminId === usuarioLogado?.adminId);
             if (usuarioLogado?.role !== 'cliente' || !_portalFolhaVisivel(folha, cli)) { portalFecharAssinatura(); alert('Documento indisponível para este cliente.'); return; }
             if (folha && cv) {
+                if (!_snap.folhasObra?.has(folha.id)) { alert('Atualize os documentos antes de assinar a folha de obra.'); return; }
                 const base64 = cv.toDataURL('image/png');
                 const ok = await _uploadImagemStorage(`${folha.adminId}/folhas/${folha.id}.png`, base64);
+                if (usuarioLogado !== sessao) return;
                 if (ok) {
                     folha.assinatura = '';
                     folha.assinaturaPath = `${folha.adminId}/folhas/${folha.id}.png`;
                 } else {
                     folha.assinatura = base64;
+                    folha.assinaturaPath = null;
                 }
                 folha.assinaturaNome = usuarioLogado?.nome || '';
                 folha.dataAtualizacao = Date.now();
-                guardarDados(dados);
-                registarAuditoria('assinar', 'folha', folha.id, 'Folha assinada pelo cliente no Portal');
+                try {
+                    await guardarDados(dados, { exigirServidor: true });
+                } catch {
+                    if (usuarioLogado !== sessao) return;
+                    portalFecharAssinatura();
+                    renderizarPortalCliente();
+                    alert('A assinatura ficou por sincronizar. Verifique a ligação e tente novamente no aviso de sincronização.');
+                    return;
+                }
             }
+            if (usuarioLogado !== sessao) return;
             portalFecharAssinatura();
             renderizarPortalCliente();
             alert('✅ Folha assinada. Obrigado!');
