@@ -109,7 +109,7 @@ test('a criação de administradores respeita a RLS sem recursão no upsert', as
     }
 
     await assert.rejects(criarAdmin('gestor-global', 'nova-empresa'), { code: '42P17' });
-    await db.exec(read('supabase/migrations/20261209233300_corrigir_rls_criacao_administrador.sql'));
+    await db.exec(read('supabase/migrations/20261209233654_corrigir_rls_criacao_administrador.sql'));
     assert.deepEqual(await criarAdmin('gestor-global', 'nova-empresa'), ['nova-empresa']);
     assert.deepEqual(await criarAdmin('gestor-global', 'nova-empresa'), ['nova-empresa']);
     assert.deepEqual(await criarAdmin('gestor-a', 'novo-cliente', 'empresa-a'), ['novo-cliente']);
