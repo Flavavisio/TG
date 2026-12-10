@@ -34553,9 +34553,6 @@ window._relPrefill = function(msg){
             alert('Credenciais inválidas ou conta sem acesso.'); return;
         }
 
-        // Sempre que um admin/subadmin entra, aproveita para ver se alguma conta de
-        // funcionário/encarregado da sua empresa ficou por confirmar durante mais de 48h — se
-        // sim, apaga o registo e a conta de acesso, para o admin poder criar de novo.
         // Aparece uma vez por sessão (login), sempre que a licença está desativada/expirada —
         // avisa o admin para regularizar por email ou telefone, à parte do bloqueio das secções.
         function _mostrarAvisoLicencaBloqueada(motivo, admin) {
@@ -34580,23 +34577,6 @@ window._relPrefill = function(msg){
             admin.ativo = false;
             try { await guardarDados(dados); } catch (e) { console.warn('desativar por prazo do distribuidor:', e); }
         }
-        async function _limparContasPorConfirmarExpiradas() {
-            try {
-                const tid = _tenantId();
-                const prazoMs = 48 * 60 * 60 * 1000;
-                const expirados = [];
-                (dados.funcionarios || []).forEach(f => { if (f.adminId === tid && f.contaConfirmada === false && f.contaCriadaEm && (Date.now() - f.contaCriadaEm > prazoMs)) expirados.push({ colecao: 'funcionarios', registo: f }); });
-                (dados.encarregados || []).forEach(e => { if (e.adminId === tid && e.contaConfirmada === false && e.contaCriadaEm && (Date.now() - e.contaCriadaEm > prazoMs)) expirados.push({ colecao: 'encarregados', registo: e }); });
-                if (!expirados.length) return;
-                for (const { colecao, registo } of expirados) {
-                    if (registo.email) await apagarContaAcesso(registo.email);
-                    dados[colecao] = dados[colecao].filter(r => r.id !== registo.id);
-                }
-                guardarDados(dados);
-                alert(`${expirados.length} conta(s) não foram confirmadas dentro das 48h e foram removidas automaticamente:\n\n${expirados.map(e => '• ' + e.registo.nome).join('\n')}\n\nPodes criar a conta de novo quando quiseres.`);
-                renderizarTudo();
-            } catch (e) { console.warn('limpeza de contas por confirmar:', e); }
-        }
         async function aplicarSessaoAuth(user) {
             try {
                 const { data: perfil, error } = await supa.from('perfis').select('*').eq('id', user.id).single();
@@ -34617,7 +34597,6 @@ window._relPrefill = function(msg){
                             _adm.notificarAprovacao = false;
                             guardarDados(dados);
                         }
-                        _limparContasPorConfirmarExpiradas();
                         await _verificarPrazoDistribuidor(_adm);
                         if (_adm && !_licencaValidaTenant()) {
                             _mostrarAvisoLicencaBloqueada(!_adm.ativo ? 'desativado' : 'expirado', _adm);
@@ -34629,14 +34608,13 @@ window._relPrefill = function(msg){
         }
 
         // A conta só fica mesmo pronta a usar depois de a pessoa confirmar pelo link no email,
-        // dentro de 48h. Devolve true se pode entrar; se o prazo já passou, bloqueia o login e
-        // avisa (a conta fica marcada para ser limpa mais tarde, ver _limparContasPorConfirmarExpiradas).
+        // dentro de 48h. Depois do prazo, o administrador pode reenviar o convite.
         function _verificarContaConfirmada(registo) {
             if (registo.contaConfirmada !== false) return true;
             const prazoMs = 48 * 60 * 60 * 1000;
             const expirada = registo.contaCriadaEm && (Date.now() - registo.contaCriadaEm > prazoMs);
             if (expirada) {
-                alert('O prazo de 48h para confirmar esta conta pelo email já passou. Pede ao teu administrador para criar a conta de novo.');
+                alert('O prazo de 48 horas para confirmar esta conta terminou. Pede ao administrador para reenviar o e-mail de ativação.');
             } else {
                 alert('Falta confirmar a tua conta! Vai ao email que recebeste com o título "Bem-vindo a Total Gest" e clica no botão de confirmação antes de entrares.');
             }
@@ -35086,8 +35064,7 @@ window._relPrefill = function(msg){
                     if (papel !== 'cliente' && papel !== 'admin') {
                         const adminRec = dados.administradores?.find(a => a.id === adminId);
                         // Gera um código de confirmação de 48h — a conta só fica mesmo pronta a
-                        // usar depois de a pessoa confirmar pelo link no email. Se não confirmar
-                        // a tempo, a conta é removida automaticamente (ver _limparContasPorConfirmarExpiradas).
+                        // usar depois de a pessoa confirmar pelo link no email.
                         const token = gerarId() + gerarId();
                         const colecao = papel === 'encarregado' ? 'encarregados' : 'funcionarios';
                         const registo = (dados[colecao] || []).find(r => r.id === registoId);
