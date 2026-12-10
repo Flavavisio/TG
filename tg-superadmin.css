@@ -153,6 +153,8 @@ body[data-tg-sa-layout="novo"] > .section-container .btn-voltar-mobile { display
 .tg-sa-alert strong { flex: 1 1 120px; overflow-wrap: anywhere; }
 #tg-superadmin-novo .tg-sa-link { border-color: transparent; background: transparent; color: var(--tg-sa-accent); padding: 6px; }
 #tg-superadmin-novo .tg-sa-link:hover { text-decoration: underline; }
+#tg-superadmin-novo .tg-sa-license-access { border-color: #b91c1c; color: #b91c1c; }
+.dark-mode #tg-superadmin-novo .tg-sa-license-access { border-color: #fca5a5; color: #fca5a5; }
 .tg-sa-selected { background: var(--tg-sa-selection); }
 .tg-sa-pill { display: inline-block; border-radius: 999px; padding: 3px 8px; color: #334155; background: #e2e8f0; font-size: .79rem; font-weight: 650; }
 .tg-sa-warning { color: #78350f; background: #fef3c7; }

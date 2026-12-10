@@ -20,16 +20,29 @@ for (const entry of ['index.html', 'login.html']) {
                 licenca: { ativa: false, dataExpiracao: now + 86400000 * 80 } },
         ];
         const calls = [];
+        let requestedAmount = '102,49';
         const profiles = [{ registo_id: 'b', email: admins[1].email }];
         Object.assign(win, {
             usuarioLogado: { id: 'superadmin', role: 'superadmin' },
             dados: { administradores: admins, historicoLicencas: [{ adminId: 'a', descricao: 'Licença emitida', dataCriacao: now }] },
-            _snap: { administradores: new Map(admins.map(admin => [admin.id, {}])) },
+            _snap: { administradores: new Map(admins.map(admin => [admin.id, JSON.stringify({ ativo: admin.ativo })])) },
             escapeHtmlSimples: value => String(value ?? '').replace(/[&<>"']/g, char =>
                 ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]),
             packDescricao: () => 'Pack Pro+',
             _addonsAtivosDe: () => [],
             _valorTotalLicenca: () => 29.99,
+            packDoAdmin: () => 'pro_plus',
+            abrirModalEditarAdmin: id => calls.push(['editar', id]),
+            _editarDataVencimentoAddon: (id, field) => calls.push(['validade', id, field]),
+            guardarDados: async () => {},
+            _guardarCacheLocal: async () => {},
+            renderizarTudo() {},
+            enviarEmailPagamento: async (admin, label, amount, reference) => {
+                calls.push(['pagamento', admin.email, label, amount, reference]);
+                return { ok: true };
+            },
+            tgPrompt: async () => requestedAmount,
+            alert: message => calls.push(['aviso', message]),
             refPagamento: () => 'TG-TESTE',
             abrirModalCriarAdmin: () => calls.push('formulário existente'),
             irParaInicio() {
@@ -45,6 +58,22 @@ for (const entry of ['index.html', 'login.html']) {
             matchMedia: () => ({ matches: false }),
             supa: {
                 from(table) {
+                    if (table === 'administradores') {
+                        let active, id, previous;
+                        return {
+                            update(values) { active = values.ativo; return this; },
+                            eq(key, value) {
+                                if (key === 'id') id = value;
+                                if (key === 'ativo') previous = value;
+                                return this;
+                            },
+                            select() { return this; },
+                            async maybeSingle() {
+                                calls.push(['acesso', id, previous, active]);
+                                return { data: { id, ativo: active } };
+                            }
+                        };
+                    }
                     assert.equal(table, 'perfis');
                     return {
                         select() { return this; },
@@ -127,6 +156,26 @@ for (const entry of ['index.html', 'login.html']) {
         assert.match(el('.tg-sa-detail').textContent, /Licença emitida/);
         click('[data-action="create"]');
         assert.equal(calls[2], 'formulário existente');
+        click('.tg-sa-detail [data-value="summary"]');
+        click('[data-action="license-plan"]');
+        click('[data-action="license-date"]');
+        assert.deepEqual(calls.slice(3, 5), [['editar', 'a'], ['validade', 'a', 'licenca']]);
+        click('[data-action="license-email"]');
+        await settle();
+        assert.deepEqual(calls[5], ['pagamento', admins[0].email, 'Pack Pro+', 102.49, 'TG-TESTE']);
+        requestedAmount = '-5';
+        click('[data-action="license-email"]');
+        await settle();
+        assert.equal(calls[6][0], 'aviso');
+        click('[data-action="license-access"]');
+        await settle();
+        assert.deepEqual(calls[7], ['acesso', 'a', true, false]);
+        assert.equal(admins[0].ativo, false);
+        assert.match(el('.tg-sa-detail').textContent, /Suspensa/);
+        click('[data-action="license-access"]');
+        await settle();
+        assert.deepEqual(calls[8], ['acesso', 'a', false, true]);
+        assert.equal(admins[0].ativo, true);
 
         click('#tg-sa-navigation [data-action="choose"]');
         assert.equal(win.document.body.dataset.tgSaLayout, 'escolher');
