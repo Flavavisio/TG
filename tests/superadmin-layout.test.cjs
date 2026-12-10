@@ -15,7 +15,7 @@ for (const entry of ['index.html', 'login.html']) {
         const now = Date.now();
         const admins = [
             { id: 'a', nome: 'Admin A', empresa: 'Climatização Litoral', nif: '509123456', email: 'admin@example.invalid', ativo: true,
-                licenca: { ativa: true, dataExpiracao: now + 86400000 * 3 } },
+                licenca: { ativa: true, dataInicio: now - 86400000 * 27, dataExpiracao: now + 86400000 * 3 } },
             { id: 'b', nome: 'Admin B', empresa: 'Empresa <protegida>', email: 'billing@example.invalid', ativo: true,
                 licenca: { ativa: false, dataExpiracao: now + 86400000 * 80 } },
         ];
@@ -157,6 +157,11 @@ for (const entry of ['index.html', 'login.html']) {
         click('[data-action="create"]');
         assert.equal(calls[2], 'formulário existente');
         click('.tg-sa-detail [data-value="summary"]');
+        const licenseDates = [...novo.querySelectorAll('.tg-sa-detail dt')];
+        const shownDate = label => licenseDates.find(item => item.textContent === label).nextElementSibling.textContent;
+        const formatter = new Intl.DateTimeFormat('pt-PT', { dateStyle: 'short' });
+        assert.equal(shownDate('Início da licença'), formatter.format(admins[0].licenca.dataInicio));
+        assert.equal(shownDate('Fim da licença'), formatter.format(admins[0].licenca.dataExpiracao));
         click('[data-action="license-plan"]');
         click('[data-action="license-date"]');
         assert.deepEqual(calls.slice(3, 5), [['editar', 'a'], ['validade', 'a', 'licenca']]);
