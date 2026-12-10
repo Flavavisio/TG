@@ -36,6 +36,17 @@ test('a gestão de acessos é restrita à empresa e remove conta e dados individ
         create table public.auditoria (admin_id text, utilizador_id text, utilizador_nome text);
         create table public.posicoes_historico (admin_id text, pessoa_id text, pessoa_tipo text);
         create table public.lembretes_ponto_enviados (utilizador_id text);
+        create table public.tenant_versao (admin_id text primary key, atualizado_em timestamptz);
+        create function public._bump_tenant_versao() returns trigger language plpgsql as $$
+        begin
+            insert into tenant_versao (admin_id, atualizado_em) values (coalesce(new.admin_id,old.admin_id), now())
+            on conflict (admin_id) do update set atualizado_em = excluded.atualizado_em;
+            return null;
+        end $$;
+        create trigger trg_bump_versao after update or delete on public.funcionarios
+            for each row execute function public._bump_tenant_versao();
+        create trigger trg_bump_versao after update or delete on public.encarregados
+            for each row execute function public._bump_tenant_versao();
         insert into public.administradores values ('empresa-a',true),('empresa-b',true);
         insert into auth.users values ('${actor}','admin@empresa-a.test'), ('${target}','utilizador@example.test'),
             ('${other}','externo@example.test'), ('${orphan}','orfao@example.test');
@@ -62,7 +73,8 @@ test('a gestão de acessos é restrita à empresa e remove conta e dados individ
         devolucoes_obra: 'funcionario_id',
     })) await db.exec(`create table public.${table} (admin_id text, ${column} text)`);
     await db.exec("insert into public.ponto values ('empresa-a','alvo'), ('empresa-b','alvo')");
-    await db.exec(read('supabase/migrations/20261210013519_gestao_utilizadores_equipa.sql'));
+    await db.exec(read('supabase/migrations/20261210015757_gestao_utilizadores_equipa.sql'));
+    await db.exec(read('supabase/migrations/20261210015844_corrigir_caminho_gestao_utilizadores_equipa.sql'));
 
     const call = (uid, action, email = 'utilizador@example.test', id = null, confirm = null, role = 'authenticated') =>
         db.transaction(async tx => {
