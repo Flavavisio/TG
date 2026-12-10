@@ -94,6 +94,12 @@ for (const entry of ['index.html', 'login.html']) {
         assert.equal(novo.hidden, false);
         assert.equal(win.document.body.dataset.tgSaLayout, 'novo');
         assert.equal(el('#tg-sa-navigation').hidden, false);
+        assert.equal(el('#tg-sa-navigation').tagName, 'ASIDE');
+        assert.equal(el('#tg-sa-menu-toggle').getAttribute('aria-expanded'), 'false');
+        click('#tg-sa-menu-toggle');
+        assert.equal(el('#tg-sa-menu-toggle').getAttribute('aria-expanded'), 'true');
+        el('#tg-sa-navigation nav button').dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        assert.equal(el('#tg-sa-menu-toggle').getAttribute('aria-expanded'), 'false');
         assert.equal(novo.querySelector('nav'), null);
         click('#tg-sa-navigation [data-value="licencas"]');
         assert.equal(el('#secao-licencas').classList.contains('active'), true);
