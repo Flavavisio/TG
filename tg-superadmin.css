@@ -1,5 +1,5 @@
 #secao-superadmin [hidden], #tg-superadmin-layout[hidden],
-#tg-sa-navigation[hidden], #tg-sa-legacy-switch[hidden] { display: none !important; }
+#tg-sa-navigation[hidden], #tg-sa-menu-toggle[hidden], #tg-sa-legacy-switch[hidden] { display: none !important; }
 
 body:is([data-tg-sa-layout="escolher"], [data-tg-sa-layout="novo"]) > :is(
     header.header, #tgSidebar, #tgSidebarOverlay, #tgFocoPanel, #tgFocoBackdrop,
@@ -7,7 +7,8 @@ body:is([data-tg-sa-layout="escolher"], [data-tg-sa-layout="novo"]) > :is(
 ),
 body[data-tg-sa-layout="escolher"] > .section-container { display: none !important; }
 
-body[data-tg-sa-layout="novo"] > .section-container { margin-left: 0 !important; }
+body[data-tg-sa-layout="novo"] { --tg-sa-sidebar-width: 208px; }
+body[data-tg-sa-layout="novo"] > .section-container { margin-left: calc(var(--tg-sa-sidebar-width) + 10px) !important; }
 body[data-tg-sa-layout="novo"] > .section-container .btn-voltar-mobile { display: none !important; }
 
 .tg-sa-layout {
@@ -23,29 +24,54 @@ body[data-tg-sa-layout="novo"] > .section-container .btn-voltar-mobile { display
 .tg-sa-layout .tg-sa-switch button { padding: 14px 22px; }
 
 #tg-sa-navigation {
+    position: fixed;
+    inset: 0 auto 0 0;
+    z-index: 1000;
+    box-sizing: border-box;
     display: flex;
-    align-items: center;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: 10px 18px;
-    margin-bottom: 14px;
-    padding: 12px 16px;
-    border-radius: 12px;
+    flex-direction: column;
+    gap: 18px;
+    width: var(--tg-sa-sidebar-width, 208px);
+    overflow-y: auto;
+    padding: calc(18px + env(safe-area-inset-top)) 12px calc(18px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left));
+    text-align: left;
     color: #fff;
     background: #101b32;
 }
-.tg-sa-nav { display: flex; flex-wrap: wrap; gap: 5px; }
-#tg-sa-navigation button {
+.tg-sa-nav { display: flex; flex-direction: column; gap: 5px; }
+#tg-sa-navigation .tg-sa-actions { margin-top: auto; }
+#tg-sa-navigation button, #tg-sa-menu-toggle {
     border: 1px solid #53637f;
     border-radius: 7px;
-    padding: 6px 9px;
+    padding: 8px 10px;
     font: inherit;
     font-size: .88rem;
     color: #fff;
     background: transparent;
     cursor: pointer;
 }
+#tg-sa-navigation .tg-sa-nav button { border-color: transparent; text-align: left; }
 #tg-sa-navigation button:hover { background: #263a5c; }
+#tg-sa-menu-toggle { display: none; }
+
+@media (max-width: 760px) {
+    body[data-tg-sa-layout="novo"] > .section-container { margin-left: 0 !important; }
+    #tg-sa-menu-toggle {
+        position: sticky;
+        top: env(safe-area-inset-top);
+        z-index: 1001;
+        display: block;
+        margin: 0 0 10px;
+        background: #101b32;
+    }
+    #tg-sa-navigation {
+        display: none;
+        width: min(250px, 85vw);
+        padding-top: calc(64px + env(safe-area-inset-top));
+        box-shadow: 0 0 25px rgba(15, 23, 42, .2);
+    }
+    #tg-sa-navigation.tg-sa-menu-open { display: flex; }
+}
 
 .tg-sa-switch, .tg-sa-actions, .tg-sa-tabs { display: flex; flex-wrap: wrap; gap: 8px; }
 .tg-sa-switch button, #tg-superadmin-novo button {
@@ -63,7 +89,7 @@ body[data-tg-sa-layout="novo"] > .section-container .btn-voltar-mobile { display
     color: #fff;
     border-color: #1d4ed8;
 }
-.tg-sa-switch button:focus-visible, #tg-sa-navigation button:focus-visible, #tg-superadmin-novo :is(button,input):focus-visible {
+.tg-sa-switch button:focus-visible, #tg-sa-navigation button:focus-visible, #tg-sa-menu-toggle:focus-visible, #tg-superadmin-novo :is(button,input):focus-visible {
     outline: 2px solid #3b82f6;
     outline-offset: 3px;
 }

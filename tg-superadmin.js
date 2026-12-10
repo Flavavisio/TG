@@ -27,7 +27,7 @@
     const formatDate = ms => ms ? dateFormat.format(ms) : '—';
 
     const header = document.querySelector('header.header');
-    const navigation = document.createElement('header');
+    const navigation = document.createElement('aside');
     navigation.id = 'tg-sa-navigation';
     navigation.hidden = true;
     navigation.innerHTML = `
@@ -43,7 +43,32 @@
             ${button('Trocar layout', 'choose')}
             ${button('Sair', 'logout')}
         </div>`;
-    (header || section).before(selector, navigation);
+    const menuToggle = document.createElement('button');
+    menuToggle.type = 'button';
+    menuToggle.id = 'tg-sa-menu-toggle';
+    menuToggle.hidden = true;
+    menuToggle.setAttribute('aria-controls', navigation.id);
+
+    function setMenuOpen(open) {
+        navigation.classList.toggle('tg-sa-menu-open', open);
+        menuToggle.setAttribute('aria-expanded', String(open));
+        menuToggle.textContent = open ? 'Fechar menu' : 'Menu do Super Admin';
+    }
+
+    setMenuOpen(false);
+    (header || section).before(selector, menuToggle, navigation);
+    menuToggle.addEventListener('click', () => {
+        if (usuarioLogado?.role !== 'superadmin' || layout !== 'novo') return;
+        const open = !navigation.classList.contains('tg-sa-menu-open');
+        setMenuOpen(open);
+        if (open) navigation.querySelector('nav button').focus();
+    });
+    navigation.addEventListener('keydown', event => {
+        if (event.key !== 'Escape' || !navigation.classList.contains('tg-sa-menu-open')) return;
+        event.stopPropagation();
+        setMenuOpen(false);
+        menuToggle.focus();
+    });
 
     const legacySwitch = document.createElement('button');
     legacySwitch.type = 'button';
@@ -60,7 +85,8 @@
         if (mode) document.body.setAttribute('data-tg-sa-layout', mode);
         else document.body.removeAttribute('data-tg-sa-layout');
         selector.hidden = mode !== 'escolher';
-        navigation.hidden = mode !== 'novo';
+        navigation.hidden = menuToggle.hidden = mode !== 'novo';
+        if (mode !== 'novo' && previous === 'novo') setMenuOpen(false);
         legacySwitch.hidden = mode !== 'antigo';
         if (mode === 'escolher' && previous !== mode) selector.querySelector('button').focus();
         antigo.hidden = allowed && layout !== 'antigo';
@@ -314,13 +340,19 @@
         refresh();
         abrirSecao('superadmin');
         void refreshAccess();
-        navigation.querySelector('[data-action="overview"]').focus();
+        const firstControl = matchMedia('(max-width: 760px)').matches
+            ? menuToggle : navigation.querySelector('[data-action="overview"]');
+        firstControl.focus();
     });
 
     navigation.addEventListener('click', event => {
         const item = event.target.closest('[data-action]');
         if (!item || usuarioLogado?.role !== 'superadmin' || layout !== 'novo') return;
         const { action, value } = item.dataset;
+        if (matchMedia('(max-width: 760px)').matches) {
+            setMenuOpen(false);
+            menuToggle.focus();
+        }
         if (action === 'choose') { chooseLayout(); return; }
         if (action === 'logout') { void logout(); return; }
         if (action === 'section') { abrirSecao(value); return; }
