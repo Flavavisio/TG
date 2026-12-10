@@ -276,7 +276,8 @@
         return header + `<dl>
             <dt>Administrador</dt><dd>${esc(admin.nome)}<br>${esc(admin.email)}</dd>
             <dt>Licença</dt><dd>${esc(packDescricao(admin))}<br>${licenseStatus(admin, Date.now())}</dd>
-            <dt>Validade</dt><dd>${formatDate(admin.licenca?.dataExpiracao)}</dd>
+            <dt>Início da licença</dt><dd>${formatDate(admin.licenca?.dataInicio)}</dd>
+            <dt>Fim da licença</dt><dd>${formatDate(admin.licenca?.dataExpiracao)}</dd>
             <dt>Extras ativos</dt><dd>${esc(addons || '—')}</dd>
             ${admin.licenca ? `<dt>Valor da licença</dt><dd>${moneyFormat.format(_valorTotalLicenca(admin))}</dd>
                 <dt>Referência</dt><dd>${esc(refPagamento(admin.id))}</dd>` : ''}
