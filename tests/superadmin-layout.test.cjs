@@ -196,3 +196,91 @@ for (const entry of ['index.html', 'login.html']) {
         assert.equal(el('#tg-sa-legacy-switch').hidden, true);
     });
 }
+
+test('Super Admin loads only management tables at login and on the 30s refresh', async () => {
+    const { runInNewContext } = require('node:vm');
+    const source = read('app-principal.js');
+    const fn = name => source.match(new RegExp(`^        (?:async )?function ${name}\\([^]*?^        \\}`, 'm'))[0];
+    const reads = [];
+    const rows = {
+        administradores: [{ id: 'a', nome: 'Empresa A' }],
+        licencas: [{ admin_id: 'a', data_inicio: '2026-12-01', data_expiracao: '2027-01-01', ativa: true }],
+        auditoria: [{ id: 'aud-1', entidade: 'licença', data: '2026-12-01' }],
+    };
+    let respondWithError = null;
+    let onRead = null;
+    const context = {
+        navigator: { onLine: true },
+        document: { hidden: false, querySelector: () => null },
+        supa: {
+            from(table) {
+                return {
+                    select() { return this; },
+                    gte() { return this; },
+                    eq() { return this; },
+                    or() { return this; },
+                    async range() {
+                        reads.push(table);
+                        onRead?.(table);
+                        return respondWithError === table
+                            ? { error: new Error('Rede indisponível') }
+                            : { data: rows[table] || [] };
+                    },
+                };
+            },
+        },
+        _guardarCacheLocal() {},
+        renderizarTudo() {},
+        _dadosPollEmCurso: false,
+        _dadosPollUltima: 0,
+        _dadosPollIdentidade: '',
+        _dadosPollGeracao: 0,
+        _ultimasVersoesPorTabela: {},
+        _ultimaVersaoConhecida: null,
+        _logoutEmCurso: false,
+        _painelAtividadeVisivel: () => false,
+        _tenantIdAtual: () => null,
+        _tabelasQueMudaram() { assert.fail('Super Admin must avoid the tenant-wide fallback'); },
+    };
+    const tablesAndMappers = source.slice(source.indexOf('        const msToISO ='), source.indexOf('        // -------- carregamento inicial'));
+    runInNewContext([
+        'let dados, usuarioLogado, _pontoCarregadoDesde, _servicosCarregadoDesde, _folhasCarregadoDesde;',
+        'let _syncChain = Promise.resolve(), _falhasSyncConsecutivas = 0, _avisoSyncPersistenteMostrado = false;',
+        tablesAndMappers,
+        ...['dadosVazios', '_dataCorteMeses', '_buscarPaginadoGenerico', 'carregarDados', '_contarAlteracoesPendentes', '_identidadePollDadosGerais', '_pollDadosGerais'].map(fn),
+        'globalThis.signIn = () => { usuarioLogado = { id: "super", role: "superadmin" }; };',
+        'globalThis.loadAudit = () => carregarDados(undefined, undefined, undefined, { atualizar: new Set(["auditoria"]), antesDeAplicar: () => !!usuarioLogado });',
+        'globalThis.edit = () => { dados.administradores[0].nome = "Edição local"; _syncChain = Promise.resolve(); };',
+        'globalThis.pending = _contarAlteracoesPendentes;',
+    ].join('\n'), context);
+    const management = [
+        'administradores', 'funcionarios', 'encarregados', 'pedidos_renovacao', 'ajudas',
+        'historico_licencas', 'referencias', 'licencas', 'encarregado_funcionarios',
+    ];
+    const initial = await context.carregarDados(null, true);
+    assert.deepEqual(reads.splice(0), management);
+    assert.equal(initial.administradores[0].licenca.dataInicio, Date.parse('2026-12-01'));
+    assert.equal(initial.auditoria.length, 0);
+
+    context.signIn();
+    await context.loadAudit();
+    assert.deepEqual(reads.splice(0), ['auditoria']);
+    assert.equal(initial.auditoria[0].id, 'aud-1');
+
+    rows.administradores[0].nome = 'Empresa A atualizada';
+    await context._pollDadosGerais();
+    assert.deepEqual(reads.splice(0), management);
+    assert.equal(initial.administradores[0].nome, 'Empresa A atualizada');
+    assert.equal(initial.auditoria[0].id, 'aud-1');
+    assert.equal(context.pending(), 0);
+
+    respondWithError = 'auditoria';
+    await assert.rejects(context.loadAudit(), /Rede indisponível/);
+    assert.equal(initial.auditoria[0].id, 'aud-1');
+
+    respondWithError = null;
+    onRead = context.edit;
+    await assert.rejects(context.loadAudit(), /alterações locais/);
+    assert.equal(initial.administradores[0].nome, 'Edição local');
+    assert.equal(context.pending(), 1);
+});
