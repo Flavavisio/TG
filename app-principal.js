@@ -7233,16 +7233,18 @@ function _assistEstado(value) {
             _verOsMostrar(osId, 'materiais');
             renderizarAlertas();
         }
-        function gerarRelatorioOSIndividual(osId, paraCliente) {
+        function gerarRelatorioOSIndividual(osId, paraCliente, devolverPdf = false) {
             const os = dados.servicos?.find(s => s.id === osId); if (!os) return;
             const rascunhosPorAssinar = (dados.relatoriosEspecialidade || []).filter(r => r.servicoId === osId && r.rascunho);
             if (rascunhosPorAssinar.length) {
-                alert('⚠️ Esta OS tem ' + rascunhosPorAssinar.length + ' relatório(s) por assinar/concluir (' + rascunhosPorAssinar.map(r => r.tipo).join(', ') + '). Não é possível gerar o relatório geral enquanto houver relatórios por assinar.');
+                const mensagem = 'Esta OS tem ' + rascunhosPorAssinar.length + ' relatório(s) por assinar/concluir (' + rascunhosPorAssinar.map(r => r.tipo).join(', ') + '). Não é possível gerar o relatório geral enquanto houver relatórios por assinar.';
+                if (devolverPdf) throw Error(mensagem);
+                alert('⚠️ ' + mensagem);
                 return;
             }
-            _gerarPDFRelatorioOS(osId, paraCliente);
+            return _gerarPDFRelatorioOS(osId, paraCliente, devolverPdf);
         }
-        function _gerarPDFRelatorioOS(osId, paraCliente) {
+        function _gerarPDFRelatorioOS(osId, paraCliente, devolverPdf = false) {
             const os = dados.servicos?.find(s => s.id === osId); if (!os) return;
             const doc = _novoPdf(false); if (!doc) return;
             let y = _pdfArmHeader(doc, paraCliente ? 'Relatório de Ordem de Serviço' : 'Relatório de Ordem de Serviço (interno)', 'OS #' + (os.numeroRegisto || os.id));
@@ -7423,6 +7425,7 @@ function _assistEstado(value) {
                 y = (doc.lastAutoTable ? doc.lastAutoTable.finalY : y) + 10;
             }
 
+            if (devolverPdf) return doc.output('blob');
             _tgGuardarPdf(doc, `relatorio_${paraCliente ? 'cliente' : 'interno'}_OS_${(os.numeroRegisto || os.id)}_${_hoje10()}.pdf`);
         }
         // Pequeno popup para escolher qual dos dois relatórios gerar da OS — o interno (com
@@ -7440,7 +7443,31 @@ function _assistEstado(value) {
                     <button type="button" class="btn" style="width:100%;background:#f1f5f9;" onclick="document.getElementById('osRelatorioEscolhaOverlay').remove();">Cancelar</button>
                 </div>
             `;
+            _adicionarEnvioRelatorioTrabalho(wrap, 'os', dados.servicos?.find(s => s.id === osId));
             document.body.appendChild(wrap);
+        }
+        function _adicionarEnvioRelatorioTrabalho(menu, tipo, registo) {
+            const delivery = window.TGReportDelivery;
+            if (!delivery?.canSend(registo)) return;
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'btn btn-outline';
+            btn.style.cssText = 'width:100%;margin-bottom:8px';
+            btn.textContent = 'Enviar por e-mail ao cliente';
+            btn.onclick = () => {
+                menu.remove();
+                const titulo = tipo === 'os'
+                    ? 'Relatório de Ordem de Serviço — ' + (registo.numeroRegisto || registo.id)
+                    : 'Relatório de Obra — ' + (registo.nome || registo.id);
+                delivery.emailDialog(window, {
+                    kind: tipo, record: registo, title: titulo, filename: delivery.filenameFor(titulo),
+                    createPdf: () => tipo === 'os'
+                        ? gerarRelatorioOSIndividual(registo.id, true, true)
+                        : gerarReportFinalObra(registo.id, true, [], true)
+                });
+            };
+            const botoes = menu.querySelectorAll('button');
+            botoes[botoes.length - 1].before(btn);
         }
         function aprovarAssistencia(id) {
             const s = (dados.servicos || []).find(x => x.id === id); if (!s) return;
@@ -15515,6 +15542,7 @@ function _assistEstado(value) {
                     <button type="button" class="btn" style="width:100%;background:#f1f5f9;" onclick="document.getElementById('obraRelatorioEscolhaOverlay').remove();">Cancelar</button>
                 </div>
             `;
+            _adicionarEnvioRelatorioTrabalho(wrap, 'obra', obra);
             document.body.appendChild(wrap);
         }
         async function _descarregarRelatorioObra(obraId, paraCliente) {
@@ -15529,7 +15557,7 @@ function _assistEstado(value) {
                 tgAlert('Não foi possível gerar o relatório interno. ' + (err?.message || ''), { tipo: 'erro' });
             }
         }
-        function gerarReportFinalObra(obraId, paraCliente, gastos = []) {
+        function gerarReportFinalObra(obraId, paraCliente, gastos = [], devolverPdf = false) {
             const obra = (dados.obras || []).find(o => o.id === obraId); if (!obra) return;
             paraCliente = paraCliente || !_podeGerirRegisto(obra);
             if (paraCliente) gastos = [];
@@ -15711,6 +15739,7 @@ function _assistEstado(value) {
                 y = (doc.lastAutoTable ? doc.lastAutoTable.finalY : y) + 10;
             }
 
+            if (devolverPdf) return doc.output('blob');
             _tgGuardarPdf(doc, `relatorio_${paraCliente ? 'cliente' : 'interno'}_obra_${(obra.nome || 'obra').replace(/[^a-z0-9]+/gi, '_')}_${_hoje10()}.pdf`);
             return true;
         }
@@ -31723,7 +31752,7 @@ window._relPrefill = function(msg){
             frame.srcdoc = status;
             overlay.appendChild(frame);
             const closeButton = overlay.querySelector('button');
-            const onKey = event => { if (event.key === 'Escape') fechar(); };
+            const onKey = event => { if (event.key === 'Escape' && !document.getElementById('tgReportEmail')) fechar(); };
             function fechar() {
                 overlay.remove();
                 document.body.style.overflow = overflow;
@@ -31737,8 +31766,12 @@ window._relPrefill = function(msg){
             document.body.appendChild(overlay);
             closeButton.focus({preventScroll:true});
             return {
-                mostrar(html, imprimir) {
+                mostrar(html, imprimir, relatorio) {
                     if (!overlay.isConnected) return;
+                    if (relatorio && !relatorio.rascunho) {
+                        const menu = window.TGReportDelivery?.specialtyMenu(window, closeButton.parentElement, relatorio, html, () => frame.contentWindow.print());
+                        if (menu) closeButton.before(menu);
+                    }
                     frame.onload = () => {
                         if (imprimir) setTimeout(() => {
                             if (overlay.isConnected) { try { frame.contentWindow.focus(); frame.contentWindow.print(); } catch (_) {} }
@@ -31782,11 +31815,21 @@ window._relPrefill = function(msg){
                 return;
             }
 
-            if (leitor) { leitor.mostrar(html, autoImprimir === true); return; }
+            if (leitor) { leitor.mostrar(html, autoImprimir === true, r); return; }
             if (w.closed) return;
             w.document.open();
             w.document.write(html);
             w.document.close();
+            if (!r.rascunho && window.TGReportDelivery) {
+                const bar = w.document.createElement('div');
+                bar.style.cssText = 'position:sticky;top:0;z-index:10000;display:flex;justify-content:flex-end;padding:10px;background:white;border-bottom:1px solid #cbd5e1';
+                const printStyle = w.document.createElement('style');
+                printStyle.textContent = '@media print { .tg-report-export-menu, .tg-report-export-bar { display:none!important } }';
+                bar.className = 'tg-report-export-bar';
+                w.document.head.append(printStyle);
+                w.document.body.prepend(bar);
+                window.TGReportDelivery.specialtyMenu(w, bar, r, html, () => { w.focus(); w.print(); });
+            }
             if (autoImprimir === true) {
                 setTimeout(() => { try { w.focus(); w.print(); } catch (e) {} }, 400);
             }
