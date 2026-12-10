@@ -215,8 +215,8 @@
 
         const scoped = { ativas: active, vencer: expiring, pagamentos: payments, acessos: loginIssues }[filter] || admins;
         const query = searchText(term.trim());
-        const results = scoped.filter(admin =>
-            [admin.empresa, admin.nomeFiscal, admin.nome, admin.nif, admin.email].some(value => searchText(value).includes(query)));
+        const results = query ? scoped.filter(admin =>
+            [admin.empresa, admin.nomeFiscal, admin.nome, admin.nif, admin.email].some(value => searchText(value).includes(query))) : scoped;
         novo.querySelector('.tg-sa-results').innerHTML = results.length ? `
             <table><thead><tr><th>Empresa</th><th>Plano</th><th>Estado</th><th><span class="tg-sa-sr">Ações</span></th></tr></thead>
             <tbody>${results.slice(0, limit).map(admin => `
@@ -406,6 +406,7 @@
         layout = selection;
         if (layout === 'antigo') {
             refresh();
+            renderizarTudo();
             irParaInicio();
             return;
         }

@@ -7,7 +7,7 @@ function setup(){
  _contarAlteracoesPendentes:()=>c.pending,_tabelasQueMudaram:async()=>{calls.push('versions');c._ultimasVersoesPorTabela={ponto:'new'};return c.changed;},carregarTabelaEspecifica:async col=>{calls.push(col);},carregarDados:async()=>{calls.push('all');},guardarDados:async()=>{calls.push('save');},renderizarTudo:()=>calls.push('render'),setInterval:(cb,ms)=>{c.timer=cb;c.interval=ms;return 1;},clearInterval:()=>{c.timer=null;}});
  const surface={addEventListener:(name,cb)=>listeners.set(name,cb),removeEventListener:name=>listeners.delete(name)};
  c.window={...surface};c.document={...surface,get hidden(){return c.hidden;},getElementById:id=>id==='secao-dashboard-central'?{style:{},classList:{contains:()=>c.central}}:id==='secao-agenda-obras'?{style:{},classList:{contains:()=>c.agenda}}:id==='omeudia'?{style:{display:c.home?'block':'none'}}:null,querySelector:q=>q==='.modal-overlay.open'?(c.modal?{}:null):q==='.section-container.active'?(c.home?null:{}):null};
- vm.runInContext(['_painelAtividadeVisivel','_pollDadosGerais','_retomarPollDadosGerais','iniciarPollDadosGerais','pararPollDadosGerais'].map(fn).join('\n'),c);
+ vm.runInContext(['_painelAtividadeVisivel','_identidadePollDadosGerais','_pollDadosGerais','_retomarPollDadosGerais','iniciarPollDadosGerais','pararPollDadosGerais'].map(fn).join('\n'),c);
  return {c,calls,listeners};
 }
 test('home, central dashboard and agenda refresh changed tables within the 2s cadence',async()=>{

@@ -564,8 +564,13 @@ function _assistEstado(value) {
             }
         };
 
+        const TABELAS_GESTAO_SUPERADMIN = new Set([
+            'administradores', 'licencas', 'funcionarios', 'encarregados', 'encarregado_funcionarios',
+            'pedidos_renovacao', 'historico_licencas', 'ajudas', 'referencias'
+        ]);
         // ordem segura de FKs para upsert; deletes fazem-se na ordem inversa
         const ORDEM = ['administradores','veiculos','funcionarios','encarregados','clientes','locais','equipamentos','servicos','folhasObra','requisicoes','ponto','pedidos','pedidosRenovacao','ajudas','notificacoes','contratos','registosManutencao','veiculoDocumentos','veiculoIntervencoes','veiculoSinistros','fornecedores','obras','artigos','armazens','encomendas','encomendaItens','movimentosStock','obraMateriais','obraDocumentos','obraPastasDocumentos','obraPontoLonga','autosMedicao','categorias','unidadesArtigo','auditoria','historicoLicencas','alertasGeofence','tiposTrabalhoCustom','tiposFaltaCustom','configSeriesRelatorio','relatoriosEspecialidade','despesasMensais','creditosBancarios','leads','oportunidades','propostas','atividadesComerciais','assistencias','garantias','referencias','ferramentas','levantamentosFerramentas','artigoNumerosSerie','devolucoesObra','devolucaoObraItens','materiaisEntrega'];
+        const TABELAS_DADOS = ORDEM.map(col => M[col].tabela).concat(['licencas', 'encarregado_funcionarios']);
 
         const licToRow = (adminId, l) => ({ admin_id: adminId, codigo: l.codigo, plano: l.plano, data_inicio: msToISO(l.dataInicio), data_expiracao: msToISO(l.dataExpiracao), dias: l.dias, max_funcionarios: l.maxFuncionarios, ativa: l.ativa !== false, aguarda_pagamento: l.aguardaPagamento === true, pendente_24h: l.pendente24h === true, limite_24h: msToISO(l.limite24hMs) });
         const licFromRow = (r) => ({ codigo: r.codigo, plano: r.plano, dataInicio: isoToMs(r.data_inicio), dataExpiracao: isoToMs(r.data_expiracao), dias: r.dias, maxFuncionarios: r.max_funcionarios, ativa: r.ativa, aguardaPagamento: r.aguarda_pagamento === true, pendente24h: r.pendente_24h === true, limite24hMs: isoToMs(r.limite_24h) });
@@ -575,20 +580,24 @@ function _assistEstado(value) {
         let _snapLic = new Map();   // adminId -> json licenca
         let _snapJunc = new Map();  // encarregadoId -> json ids ordenados
 
-        function _reconstruirSnapshots() {
-            _snap = {};
-            for (const col of ORDEM) {
+        function _reconstruirSnapshots(colunas = ORDEM) {
+            if (colunas === ORDEM) _snap = {};
+            for (const col of colunas) {
                 const m = new Map();
                 for (const o of (dados[col] || [])) m.set(o.id, JSON.stringify(M[col].to(o)));
                 _snap[col] = m;
             }
-            _snapLic = new Map();
-            for (const a of (dados.administradores || [])) {
-                if (a.licenca) _snapLic.set(a.id, JSON.stringify(licToRow(a.id, a.licenca)));
+            if (colunas.includes('administradores')) {
+                _snapLic = new Map();
+                for (const a of (dados.administradores || [])) {
+                    if (a.licenca) _snapLic.set(a.id, JSON.stringify(licToRow(a.id, a.licenca)));
+                }
             }
-            _snapJunc = new Map();
-            for (const e of (dados.encarregados || [])) {
-                _snapJunc.set(e.id, JSON.stringify((e.funcionariosIds || []).slice().sort()));
+            if (colunas.includes('encarregados')) {
+                _snapJunc = new Map();
+                for (const e of (dados.encarregados || [])) {
+                    _snapJunc.set(e.id, JSON.stringify((e.funcionariosIds || []).slice().sort()));
+                }
             }
         }
 
@@ -709,11 +718,15 @@ function _assistEstado(value) {
             }
             return { data: todos, error: null };
         }
-        async function carregarDados(tenantIdParam, superAdminParam, clienteIdParam) {
-            await _syncChain; // espera que qualquer gravação pendente termine antes de recarregar,
-                               // para nunca apagar alterações locais ainda não sincronizadas
+        async function carregarDados(tenantIdParam, superAdminParam, clienteIdParam, { atualizar, antesDeAplicar } = {}) {
+            const gravacoes = _syncChain;
+            await gravacoes;
+            if (atualizar && (gravacoes !== _syncChain || _contarAlteracoesPendentes() > 0)) {
+                throw new Error('Há alterações locais por confirmar.');
+            }
 
             if (!navigator.onLine) {
+                if (atualizar) throw new Error('Sem ligação ao servidor.');
                 const _cache = await _carregarCacheLocal();
                 if (_cache) {
                     dados = _cache;
@@ -725,10 +738,13 @@ function _assistEstado(value) {
             }
 
             const novos = dadosVazios();
-            const tabelas = ORDEM.map(c => M[c].tabela).concat(['licencas','encarregado_funcionarios']);
-            _pontoCarregadoDesde = _dataCorteMeses(6);
-            _servicosCarregadoDesde = _dataCorteMeses(3);
-            _folhasCarregadoDesde = _dataCorteMeses(3);
+            const gestaoSuperAdmin = superAdminParam === true || (tenantIdParam === undefined && usuarioLogado?.role === 'superadmin');
+            const selecionadas = atualizar || (gestaoSuperAdmin ? TABELAS_GESTAO_SUPERADMIN : null);
+            const tabelas = selecionadas ? TABELAS_DADOS.filter(t => selecionadas.has(t)) : TABELAS_DADOS;
+            const colunas = atualizar ? ORDEM.filter(col => tabelas.includes(M[col].tabela)) : ORDEM;
+            const pontoDesde = _dataCorteMeses(6);
+            const servicosDesde = _dataCorteMeses(3);
+            const folhasDesde = _dataCorteMeses(3);
             const _auditoriaCarregadaDesde = _dataCorteMeses(6);
 
             // Descobre por quem filtrar (empresa/tenant) — evita puxar dados de TODAS as
@@ -761,9 +777,9 @@ function _assistEstado(value) {
                     }
                     if (clienteId && t === 'administradores') return supa.rpc('tg_portal_empresa');
                     let q = supa.from(t).select('*');
-                    if (t === 'ponto') q = supa.from(t).select('*').gte('data', _pontoCarregadoDesde);
-                    else if (t === 'servicos') q = supa.from(t).select('*').or(`status.neq.concluído,data.gte.${_servicosCarregadoDesde}`);
-                    else if (t === 'folhas_obra') q = supa.from(t).select('*').or(`assinatura.is.null,validada.eq.false,validada.is.null,data.gte.${_folhasCarregadoDesde}`);
+                    if (t === 'ponto') q = supa.from(t).select('*').gte('data', pontoDesde);
+                    else if (t === 'servicos') q = supa.from(t).select('*').or(`status.neq.concluído,data.gte.${servicosDesde}`);
+                    else if (t === 'folhas_obra') q = supa.from(t).select('*').or(`assinatura.is.null,validada.eq.false,validada.is.null,data.gte.${folhasDesde}`);
                     else if (t === 'auditoria') q = supa.from(t).select('*').gte('data', _auditoriaCarregadaDesde);
                     if (clienteId) {
                         // portal do cliente: restringe ainda mais, só ao que é dele
@@ -784,32 +800,49 @@ function _assistEstado(value) {
                     return _buscarPaginadoGenerico(q);
                 }));
             } catch (e) {
+                // Uma atualização parcial nunca deve substituir os dados abertos pela cache inteira.
+                if (atualizar) throw e;
                 // falhou a ligação a meio (ex: ficou offline agora) — usa a cópia local se existir
                 const _cache = await _carregarCacheLocal();
                 if (_cache) { dados = _cache; await _restaurarSnapshotDaCache(); mostrarStatusOffline(); return dados; }
                 throw e;
+            }
+            if (atualizar) {
+                if (!antesDeAplicar()) return null;
+                if (gravacoes !== _syncChain || _contarAlteracoesPendentes() > 0) {
+                    throw new Error('Há alterações locais por confirmar.');
+                }
+                const falha = resultados.find(resultado => resultado.error);
+                if (falha) throw falha.error;
             }
             const map = {};
             tabelas.forEach((t, i) => {
                 if (resultados[i].error) console.error('carregar ' + t + ':', resultados[i].error.message);
                 map[t] = resultados[i].data || [];
             });
-            for (const col of ORDEM) novos[col] = map[M[col].tabela].map(M[col].from);
+            for (const col of colunas) novos[col] = (map[M[col].tabela] || []).map(M[col].from);
 
             // embeber licenca em cada administrador
             const licById = {};
-            for (const lr of map['licencas']) licById[lr.admin_id] = licFromRow(lr);
+            for (const lr of (map.licencas || [])) licById[lr.admin_id] = licFromRow(lr);
             for (const a of novos.administradores) a.licenca = licById[a.id] || null;
 
             // reconstruir funcionariosIds dos encarregados a partir da junção
             const juncByEnc = {};
-            for (const j of map['encarregado_funcionarios']) {
+            for (const j of (map.encarregado_funcionarios || [])) {
                 (juncByEnc[j.encarregado_id] = juncByEnc[j.encarregado_id] || []).push(j.funcionario_id);
             }
             for (const e of novos.encarregados) e.funcionariosIds = juncByEnc[e.id] || [];
 
-            dados = novos;
-            _reconstruirSnapshots();
+            if (tabelas.includes('ponto')) _pontoCarregadoDesde = pontoDesde;
+            if (tabelas.includes('servicos')) _servicosCarregadoDesde = servicosDesde;
+            if (tabelas.includes('folhas_obra')) _folhasCarregadoDesde = folhasDesde;
+            if (atualizar) {
+                for (const col of colunas) dados[col] = novos[col];
+            } else {
+                dados = novos;
+            }
+            _reconstruirSnapshots(colunas);
             _guardarCacheLocal();
             return dados;
         }
@@ -1213,15 +1246,14 @@ function _assistEstado(value) {
         function _contarAlteracoesPendentes() {
             let n = 0;
             ORDEM.forEach(col => {
+                const idsAtuais = new Set();
                 (dados[col] || []).forEach(o => {
+                    idsAtuais.add(o.id);
                     const json = JSON.stringify(M[col].to(o));
                     if (_snap[col]?.get(o.id) !== json) n++;
                 });
-                // _snap pode estar momentaneamente vazio a meio de um recarregamento (fica {}
-                // por instantes antes de ser repovoado por completo) — sem isto, esta contagem
-                // periódica rebentava sempre que calhasse correr exatamente nesse instante.
                 for (const id of (_snap[col] || new Map()).keys()) {
-                    if (!(dados[col] || []).some(o => o.id === id)) n++;
+                    if (!idsAtuais.has(id)) n++;
                 }
             });
             return n;
@@ -4250,7 +4282,8 @@ function _assistEstado(value) {
                 if (!_heartbeatOn && usuarioLogado) { _heartbeatOn = true; iniciarHeartbeat(); }
                 return;
             }
-            renderizarAdmins();
+            // A tabela antiga pode ser grande e está escondida no seletor e no painel novo.
+            if (usuarioLogado?.role !== 'superadmin' || document.body.dataset.tgSaLayout === 'antigo') renderizarAdmins();
             renderizarLicencas();
             renderizarLicencasVencer();
             renderizarPedidosRenovacao();
@@ -12807,10 +12840,13 @@ function _assistEstado(value) {
             const dia = document.getElementById('omeudia');
             return !!dia && dia.style.display !== 'none' && !document.querySelector('.section-container.active');
         }
+        function _identidadePollDadosGerais() {
+            return JSON.stringify([_tenantIdAtual(), usuarioLogado?.id, usuarioLogado?.role]);
+        }
         async function _pollDadosGerais(urgente = false) {
             if (_dadosPollEmCurso || !usuarioLogado || document.hidden || navigator.onLine === false) return;
             if (document.querySelector('.modal-overlay.open')) return;
-            const identidade = JSON.stringify([_tenantIdAtual(), usuarioLogado.id, usuarioLogado.role]);
+            const identidade = _identidadePollDadosGerais();
             if (_dadosPollIdentidade !== identidade) {
                 _dadosPollIdentidade = identidade; _ultimasVersoesPorTabela = {}; _ultimaVersaoConhecida = null; _dadosPollUltima = 0;
             }
@@ -12820,7 +12856,7 @@ function _assistEstado(value) {
             _dadosPollEmCurso = true;
             const versoesAntes = { ..._ultimasVersoesPorTabela }, versaoAntes = _ultimaVersaoConhecida;
             const geracao = _dadosPollGeracao;
-            const mesmaConta = () => geracao === _dadosPollGeracao && identidade === JSON.stringify([_tenantIdAtual(), usuarioLogado?.id, usuarioLogado?.role]);
+            const mesmaConta = () => geracao === _dadosPollGeracao && identidade === _identidadePollDadosGerais();
             try {
                 if (_contarAlteracoesPendentes() > 0) {
                     if (_falhasSyncConsecutivas >= 3) return;
@@ -12829,6 +12865,14 @@ function _assistEstado(value) {
                     return;
                 }
                 _falhasSyncConsecutivas = 0;
+                if (usuarioLogado.role === 'superadmin') {
+                    const atualizados = await carregarDados(undefined, undefined, undefined, {
+                        atualizar: TABELAS_GESTAO_SUPERADMIN,
+                        antesDeAplicar: () => mesmaConta() && !_logoutEmCurso && !document.querySelector('.modal-overlay.open')
+                    });
+                    if (atualizados) renderizarTudo();
+                    return;
+                }
                 const tabelasMudaram = await _tabelasQueMudaram();
                 if (!mesmaConta()) return;
                 if (_contarAlteracoesPendentes() > 0) throw new Error('Gravação local em curso.');
@@ -12867,7 +12911,12 @@ function _assistEstado(value) {
             document.addEventListener('visibilitychange', _retomarPollDadosGerais);
             window.addEventListener('focus', _retomarPollDadosGerais);
             window.addEventListener('online', _retomarPollDadosGerais);
-            void _pollDadosGerais(true);
+            if (usuarioLogado.role === 'superadmin') {
+                _dadosPollIdentidade = _identidadePollDadosGerais();
+                _dadosPollUltima = Date.now(); // a sessão acabou de carregar os dados de gestão
+            } else {
+                void _pollDadosGerais(true);
+            }
         }
         function pararPollDadosGerais() {
             if (_dadosPollTimer) clearInterval(_dadosPollTimer);
@@ -21530,9 +21579,36 @@ function _assistEstado(value) {
             } finally { ov.dataset.enviando = ''; btn.disabled = false; }
         }
 
+        let _auditoriaSuperAdmin = null;
+        async function abrirAuditoriaSuperAdmin() {
+            const sessao = usuarioLogado;
+            if (sessao?.role !== 'superadmin') return;
+            if (_auditoriaSuperAdmin?.sessao === sessao && _auditoriaSuperAdmin.estado === 'carregar') return;
+            const leitura = { sessao, estado: 'carregar' };
+            _auditoriaSuperAdmin = leitura;
+            renderizarAuditoria();
+            try {
+                await carregarDados(undefined, undefined, undefined, {
+                    atualizar: new Set(['auditoria']),
+                    antesDeAplicar: () => usuarioLogado === sessao && !_logoutEmCurso
+                });
+                leitura.estado = 'pronta';
+            } catch (e) {
+                leitura.estado = 'erro';
+                console.warn('Carregar auditoria:', e);
+            }
+            if (usuarioLogado === sessao) renderizarAuditoria();
+        }
+
         function renderizarAuditoria() {
             const cont = document.getElementById('auditoriaConteudo'); if (!cont) return;
             const ehSA = usuarioLogado?.role === 'superadmin';
+            if (ehSA && (_auditoriaSuperAdmin?.sessao !== usuarioLogado || _auditoriaSuperAdmin.estado !== 'pronta')) {
+                cont.innerHTML = _auditoriaSuperAdmin?.estado === 'erro'
+                    ? '<p role="status">Não foi possível carregar a auditoria.</p><button type="button" class="btn btn-outline" onclick="abrirAuditoriaSuperAdmin()">Tentar novamente</button>'
+                    : '<p role="status">A carregar a auditoria…</p>';
+                return;
+            }
             let entries = (dados.auditoria || []).slice();
             if (!ehSA) entries = entries.filter(a => a.adminId === usuarioLogado?.id);
             const filtro = (document.getElementById('audFiltro')?.value || '').toLowerCase().trim();
@@ -21553,6 +21629,7 @@ function _assistEstado(value) {
         }
         function exportarAuditoriaCSV() {
             const ehSA = usuarioLogado?.role === 'superadmin';
+            if (ehSA && (_auditoriaSuperAdmin?.sessao !== usuarioLogado || _auditoriaSuperAdmin.estado !== 'pronta')) return;
             let entries = (dados.auditoria || []).slice();
             if (!ehSA) entries = entries.filter(a => a.adminId === usuarioLogado?.id);
             entries.sort((a, b) => (b.data || 0) - (a.data || 0));
@@ -25641,11 +25718,25 @@ async function salvarAdmin(e) {
                 return;
             }
             const adminId = document.getElementById('confirmarAdminId').value;
-            eliminarAdmin(adminId);
+            await eliminarAdmin(adminId);
             fecharModalConfirmarSenha();
         }
 
         async function eliminarAdmin(adminId) {
+            const sessao = usuarioLogado;
+            if (sessao?.role !== 'superadmin') return;
+            // A eliminação usa todos os registos associados, incluindo os que ficaram fora do painel.
+            try {
+                const carregados = await carregarDados(undefined, undefined, undefined, {
+                    atualizar: new Set(TABELAS_DADOS),
+                    antesDeAplicar: () => usuarioLogado === sessao && !_logoutEmCurso
+                });
+                if (!carregados) return;
+            } catch (e) {
+                console.warn('Preparar eliminação da empresa:', e);
+                alert('Não foi possível carregar os dados associados à empresa. Tenta novamente.');
+                return;
+            }
             // ids de utilizadores deste tenant (para ponto/ajudas que não têm admin_id direto)
             const userIds = new Set([adminId]);
             (dados.funcionarios || []).forEach(f => { if (f.adminId === adminId || f.id === adminId) userIds.add(f.id); });
@@ -36554,7 +36645,8 @@ window._relPrefill = function(msg){
                 renderizarGuia();
             }
             if (nome === 'auditoria') {
-                renderizarAuditoria();
+                if (usuarioLogado?.role === 'superadmin') void abrirAuditoriaSuperAdmin();
+                else renderizarAuditoria();
             }
             if (nome === 'online-admins') {
                 atualizarAtividadeAdmins().then(() => renderizarOnlineAdmins());
