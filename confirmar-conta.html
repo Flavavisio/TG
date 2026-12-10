@@ -47,7 +47,7 @@
         if (error || !data || !data.ok) {
           const motivo = (data && data.erro) || (error && error.message) || 'erro desconhecido';
           if (motivo.includes('expirad')) {
-            mostrar('⏱️', 'O prazo já passou', 'Este link de confirmação já não é válido (as contas têm 48h para serem confirmadas). Pede ao teu administrador para criar a conta de novo.', 'erro');
+            mostrar('⏱️', 'O prazo já passou', 'Este link de confirmação expirou. Pede ao administrador para reenviar o e-mail de ativação.', 'erro');
           } else if (motivo.includes('já confirmada') || motivo.includes('ja confirmada')) {
             mostrar('✅', 'Conta já confirmada', 'Esta conta já tinha sido confirmada antes. Já podes entrar normalmente.', 'ok');
           } else {

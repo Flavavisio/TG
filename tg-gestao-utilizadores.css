@@ -1,0 +1,36 @@
+#tg-gestao-utilizadores [hidden] { display: none !important; }
+#tg-gestao-utilizadores .tg-gu-modal { max-width: 580px; text-align: left; }
+.tg-gu-entry {
+    width: 100%;
+    border: 0;
+    background: transparent;
+    font: inherit;
+    text-align: left;
+}
+.tg-gu-heading, .tg-gu-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+.tg-gu-heading { justify-content: space-between; margin-bottom: 14px; }
+.tg-gu-heading h3 { margin: 0; }
+.tg-gu-search {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: end;
+    gap: 10px;
+}
+.tg-gu-search .form-group { margin: 0; }
+.tg-gu-status:not(:empty) { margin: 12px 0; }
+.tg-gu-result { overflow-wrap: anywhere; }
+.tg-gu-result p { margin: 12px 0; }
+.tg-gu-confirm {
+    margin-top: 16px;
+    border: 1px solid #fca5a5;
+    border-radius: 10px;
+    padding: 12px;
+}
+@media (max-width: 540px) {
+    .tg-gu-search { grid-template-columns: minmax(0, 1fr); }
+}
