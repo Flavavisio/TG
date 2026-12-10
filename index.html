@@ -1308,6 +1308,15 @@
 
     <!-- SEÇÕES -->
     <div id="secao-superadmin" class="section-container">
+        <div id="tg-superadmin-layout" class="tg-sa-layout" hidden>
+            <h2>Super Admin</h2>
+            <div class="tg-sa-switch" role="group" aria-label="Layout do Super Admin">
+                <button type="button" data-layout="antigo" aria-pressed="false">Layout antigo</button>
+                <button type="button" data-layout="novo" aria-pressed="false">Layout novo</button>
+            </div>
+        </div>
+        <div id="tg-superadmin-novo" hidden></div>
+        <div id="tg-superadmin-antigo">
         <div class="section-header">
             <h2><i class="fas fa-crown"></i> Super Admin - Gestão de Administradores</h2>
             <button class="btn btn-super" onclick="abrirModalCriarAdmin()"><i class="fas fa-user-plus"></i> Criar Administrador</button>
@@ -1327,6 +1336,7 @@
                 <input type="email" id="sa_email_eliminar_forcado" placeholder="email@do-admin-a-eliminar.pt" style="flex:1;min-width:240px;" />
                 <button class="btn" style="background:#dc2626;color:#fff;" onclick="eliminarUtilizadorForcado()"><i class="fas fa-trash"></i> Eliminar Tudo</button>
             </div>
+        </div>
         </div>
     </div>
 
@@ -2835,6 +2845,8 @@
 <script src="tg-materiais-partilhados.js?v=20261122-excedentes-os"></script>
 <script src="tg-anexos.js?v=20261127-triagem-superadmin"></script>
 <script src="app-principal.js?v=20261208-editar-picagem"></script>
+<link rel="stylesheet" href="tg-superadmin.css?v=1.0.0">
+<script src="tg-superadmin.js?v=1.0.0"></script>
 <link rel="stylesheet" href="tg-supervisor-home.css?v=1.0.0">
 <script src="tg-supervisor-home.js?v=1.0.1-absences"></script>
 <script src="tg-push.js?v=1.2.3"></script>

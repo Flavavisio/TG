@@ -131,8 +131,25 @@ Deno.serve(async (req) => {
     // ---------------------------------------------------------------
     // CRIAR conta (comportamento original)
     // ---------------------------------------------------------------
-    const { password, papel, adminId, registoId } = body;
-    const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
+    const concluirLoginAdmin = body.acao === "criar-login-admin";
+    const registoId = body.registoId;
+    let { password, papel, adminId } = body;
+    let email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
+    if (concluirLoginAdmin) {
+      if (callerPapel !== "superadmin") return json({ erro: "Sem permissão" }, 403);
+      if (typeof registoId !== "string" || !registoId || registoId === "superadmin") {
+        return json({ erro: "Administrador inválido" }, 400);
+      }
+      const { data: admin, error } = await service.from("administradores")
+        .select("email").eq("id", registoId).maybeSingle();
+      if (error) throw error;
+      if (!admin?.email) return json({ erro: "Administrador sem e-mail ou por gravar" }, 404);
+      email = String(admin.email).trim().toLowerCase();
+      papel = "admin";
+      adminId = registoId;
+      // O titular define a sua senha através do link de recuperação.
+      password = crypto.randomUUID() + "Aa!";
+    }
     if (!email || !password || !papel || !registoId) return json({ erro: "Faltam dados" }, 400);
 
     if (callerPapel === "superadmin") {
@@ -190,6 +207,7 @@ Deno.serve(async (req) => {
           (perfilExistente.admin_id !== titular && !(papel === "admin" && perfilExistente.admin_id == null && titular === registoId))) {
         return json({ erro: "Esse email já pertence a outra conta" }, 409);
       }
+      if (concluirLoginAdmin) return json({ ok: true, userId: existente.id });
       userId = existente.id;
       const { error: updErr } = await service.auth.admin.updateUserById(userId, { password: String(password) });
       if (updErr) return json({ erro: "Conta já existia e não foi possível atualizar a password: " + updErr.message }, 500);
@@ -204,7 +222,13 @@ Deno.serve(async (req) => {
       admin_id: papel === "superadmin" ? null : adminId,
       registo_id: registoId,
     });
-    if (pErr) return json({ erro: "perfil: " + pErr.message }, 500);
+    if (pErr) {
+      if (concluirLoginAdmin && !cErr) {
+        const { error } = await service.auth.admin.deleteUser(userId);
+        if (error) console.error("Falha ao reverter a criação do login:", error.message);
+      }
+      return json({ erro: "perfil: " + pErr.message }, 500);
+    }
 
     return json({ ok: true, userId });
   } catch (e) {

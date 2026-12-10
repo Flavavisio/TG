@@ -104,3 +104,67 @@ test('a TOConline valida empresa e papel antes de consultar as credenciais', asy
         assert.equal((await response.json()).ok, true);
     }
 });
+
+test('concluir login de administrador exige Super Admin e preserva a senha de uma conta existente', async () => {
+    const accounts = new Map();
+    const accountProfiles = new Map(Object.entries(profiles));
+    let created = 0;
+    const client = {
+        auth: {
+            admin: {
+                async createUser({ email }) {
+                    if (accounts.has(email)) return { error: { message: 'User already registered' } };
+                    const user = { id: 'auth-empresa-a', email };
+                    accounts.set(email, user);
+                    created++;
+                    return { data: { user } };
+                },
+                async listUsers() { return { data: { users: [...accounts.values()] } }; },
+                async updateUserById() { assert.fail('Uma tentativa repetida não altera a senha'); },
+            }
+        },
+        from(table) {
+            let id;
+            return {
+                select() { return this; },
+                eq(_, value) { id = value; return this; },
+                async single() { return { data: accountProfiles.get(id) }; },
+                async maybeSingle() {
+                    return { data: table === 'perfis' ? accountProfiles.get(id) :
+                        id === 'empresa-a' ? { email: 'registado@example.invalid' } : null };
+                },
+                async upsert(profile) {
+                    assert.equal(table, 'perfis');
+                    accountProfiles.set(profile.id, { ...profile });
+                    return {};
+                }
+            };
+        }
+    };
+    let handler;
+    const context = vm.createContext({
+        Request, Response, console, crypto,
+        createClient: (_, __, options) => options ? {
+            auth: { getUser: async () => ({ data: { user: { id: options.global.headers.Authorization.slice(7) } } }) },
+        } : client,
+        Deno: { env: { get: () => 'ficticio' }, serve: fn => { handler = fn; } },
+    });
+    const main = source('quick-service/quick-service.ts').replace(/^import .*;?$/gm, '');
+    vm.runInContext(stripTypeScriptTypes(main), context);
+    const request = (actor, registoId) => handler(new Request('https://fixture.example.invalid', {
+        method: 'POST',
+        headers: { authorization: 'Bearer ' + actor },
+        body: JSON.stringify({ acao: 'criar-login-admin', registoId, email: 'ignorado@example.invalid' }),
+    }));
+
+    assert.equal((await request('admin', 'empresa-a')).status, 403);
+    assert.equal((await request('global', 'superadmin')).status, 400);
+    assert.equal((await request('global', 'por-gravar')).status, 404);
+    assert.equal((await request('global', 'empresa-a')).status, 200);
+    assert.equal((await request('global', 'empresa-a')).status, 200);
+    assert.equal(created, 1);
+    assert.deepEqual(accountProfiles.get('auth-empresa-a'), {
+        id: 'auth-empresa-a', email: 'registado@example.invalid', papel: 'admin',
+        admin_id: 'empresa-a', registo_id: 'empresa-a'
+    });
+});
