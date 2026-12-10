@@ -32,6 +32,14 @@ for (const entry of ['index.html', 'login.html']) {
             _valorTotalLicenca: () => 29.99,
             refPagamento: () => 'TG-TESTE',
             abrirModalCriarAdmin: () => calls.push('formulário existente'),
+            irParaInicio() {
+                win.document.querySelectorAll('.section-container').forEach(section => section.classList.remove('active'));
+                win.document.getElementById('tgHome').style.display = 'block';
+            },
+            abrirSecao(name) {
+                win.document.querySelectorAll('.section-container').forEach(section => section.classList.remove('active'));
+                win.document.getElementById('secao-' + name).classList.add('active');
+            },
             mostrarToast: () => {},
             tgConfirm: async () => true,
             matchMedia: () => ({ matches: false }),
@@ -59,8 +67,15 @@ for (const entry of ['index.html', 'login.html']) {
         const settle = () => new Promise(resolve => setImmediate(resolve));
         const antigo = el('#tg-superadmin-antigo');
         const novo = el('#tg-superadmin-novo');
-        el('#secao-superadmin').classList.add('active');
+        win.usuarioLogado = null;
         win.eval(read('tg-superadmin.js'));
+        assert.equal(el('#tg-superadmin-layout').hidden, true);
+
+        win.usuarioLogado = { role: 'superadmin' };
+        win.document.dispatchEvent(new win.Event('tg:interface-updated'));
+        assert.equal(win.document.body.dataset.tgSaLayout, 'escolher');
+        assert.equal(el('#tg-superadmin-layout').parentElement, win.document.body);
+        assert.equal(el('#tg-superadmin-layout').querySelectorAll('button').length, 2);
 
         assert.equal(el('#tg-superadmin-layout').hidden, false);
         assert.equal(antigo.hidden, true);
@@ -68,11 +83,23 @@ for (const entry of ['index.html', 'login.html']) {
         click('[data-layout="antigo"]');
         assert.equal(antigo.hidden, false);
         assert.ok(antigo.querySelector('#tabelaAdmins'));
+        assert.equal(win.document.body.dataset.tgSaLayout, 'antigo');
+        assert.equal(el('#tgHome').style.display, 'block');
+        click('#tg-sa-legacy-switch');
+        assert.equal(win.document.body.dataset.tgSaLayout, 'escolher');
 
         click('[data-layout="novo"]');
         await settle();
         assert.equal(antigo.hidden, true);
         assert.equal(novo.hidden, false);
+        assert.equal(win.document.body.dataset.tgSaLayout, 'novo');
+        assert.equal(el('#tg-sa-navigation').hidden, false);
+        assert.equal(novo.querySelector('nav'), null);
+        click('#tg-sa-navigation [data-value="licencas"]');
+        assert.equal(el('#secao-licencas').classList.contains('active'), true);
+        assert.equal(el('#tg-sa-navigation').hidden, false);
+        click('#tg-sa-navigation [data-action="overview"]');
+        assert.equal(el('#secao-superadmin').classList.contains('active'), true);
         assert.match(novo.textContent, /Login por criar/);
         assert.match(novo.textContent, /Pagamento pendente/);
         assert.match(novo.textContent, /Empresa <protegida>/);
@@ -95,6 +122,8 @@ for (const entry of ['index.html', 'login.html']) {
         click('[data-action="create"]');
         assert.equal(calls[2], 'formulário existente');
 
+        click('#tg-sa-navigation [data-action="choose"]');
+        assert.equal(win.document.body.dataset.tgSaLayout, 'escolher');
         click('[data-layout="antigo"]');
         assert.equal(novo.hidden, true);
         assert.equal(antigo.hidden, false);
@@ -103,5 +132,7 @@ for (const entry of ['index.html', 'login.html']) {
         assert.equal(el('#tg-superadmin-layout').hidden, true);
         assert.equal(novo.hidden, true);
         assert.equal(novo.textContent, '');
+        assert.equal(win.document.body.hasAttribute('data-tg-sa-layout'), false);
+        assert.equal(el('#tg-sa-legacy-switch').hidden, true);
     });
 }

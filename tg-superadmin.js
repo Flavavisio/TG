@@ -26,9 +26,43 @@
     const searchText = value => String(value || '').normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
     const formatDate = ms => ms ? dateFormat.format(ms) : '—';
 
+    const header = document.querySelector('header.header');
+    const navigation = document.createElement('header');
+    navigation.id = 'tg-sa-navigation';
+    navigation.hidden = true;
+    navigation.innerHTML = `
+        <strong>Total Gest · Super Admin</strong>
+        <nav class="tg-sa-nav" aria-label="Gestão da plataforma">
+            ${button('Visão geral', 'overview')}
+            ${button('Empresas', 'companies')}
+            ${button('Licenças', 'section', 'licencas')}
+            ${button('Distribuidores', 'section', 'licencas-distribuidor')}
+            ${button('Auditoria', 'section', 'auditoria')}
+        </nav>
+        <div class="tg-sa-actions">
+            ${button('Trocar layout', 'choose')}
+            ${button('Sair', 'logout')}
+        </div>`;
+    (header || section).before(selector, navigation);
+
+    const legacySwitch = document.createElement('button');
+    legacySwitch.type = 'button';
+    legacySwitch.id = 'tg-sa-legacy-switch';
+    legacySwitch.className = 'btn-login';
+    legacySwitch.textContent = 'Trocar layout';
+    legacySwitch.hidden = true;
+    document.getElementById('btnLogout')?.after(legacySwitch);
+
     function refresh() {
         const allowed = usuarioLogado?.role === 'superadmin';
-        selector.hidden = !allowed;
+        const mode = allowed ? layout || 'escolher' : '';
+        const previous = document.body.getAttribute('data-tg-sa-layout');
+        if (mode) document.body.setAttribute('data-tg-sa-layout', mode);
+        else document.body.removeAttribute('data-tg-sa-layout');
+        selector.hidden = mode !== 'escolher';
+        navigation.hidden = mode !== 'novo';
+        legacySwitch.hidden = mode !== 'antigo';
+        if (mode === 'escolher' && previous !== mode) selector.querySelector('button').focus();
         antigo.hidden = allowed && layout !== 'antigo';
         novo.hidden = !allowed || layout !== 'novo';
         if (!allowed) {
@@ -44,22 +78,11 @@
             }
             return;
         }
-        selector.querySelectorAll('[data-layout]').forEach(item => {
-            item.setAttribute('aria-pressed', String(item.dataset.layout === layout));
-        });
         if (layout === 'novo' && section.classList.contains('active')) render();
     }
 
     function buildPanel() {
         novo.innerHTML = `
-            <nav class="tg-sa-nav" aria-label="Gestão da plataforma">
-                <strong>Total Gest</strong>
-                ${button('Visão geral', 'overview')}
-                ${button('Empresas', 'companies')}
-                ${button('Licenças', 'section', 'licencas')}
-                ${button('Distribuidores', 'section', 'licencas-distribuidor')}
-                ${button('Auditoria', 'section', 'auditoria')}
-            </nav>
             <div class="tg-sa-main">
                 <div class="tg-sa-heading">
                     <h3>Visão geral</h3>
@@ -271,14 +294,42 @@
         }
     }
 
+    function chooseLayout() {
+        if (usuarioLogado?.role !== 'superadmin') return;
+        layout = undefined;
+        refresh();
+    }
+    legacySwitch.addEventListener('click', chooseLayout);
+
     selector.addEventListener('click', event => {
         const selection = event.target.closest('[data-layout]')?.dataset.layout;
         if (usuarioLogado?.role !== 'superadmin' || !selection) return;
         layout = selection;
-        if (layout === 'novo') {
-            if (!novo.firstElementChild) buildPanel();
-            void refreshAccess();
+        if (layout === 'antigo') {
+            refresh();
+            irParaInicio();
+            return;
         }
+        if (!novo.firstElementChild) buildPanel();
+        refresh();
+        abrirSecao('superadmin');
+        void refreshAccess();
+        navigation.querySelector('[data-action="overview"]').focus();
+    });
+
+    navigation.addEventListener('click', event => {
+        const item = event.target.closest('[data-action]');
+        if (!item || usuarioLogado?.role !== 'superadmin' || layout !== 'novo') return;
+        const { action, value } = item.dataset;
+        if (action === 'choose') { chooseLayout(); return; }
+        if (action === 'logout') { void logout(); return; }
+        if (action === 'section') { abrirSecao(value); return; }
+        if (!section.classList.contains('active')) abrirSecao('superadmin');
+        filter = '';
+        limit = pageSize;
+        const search = novo.querySelector('.tg-sa-search');
+        if (action === 'companies') search.focus();
+        else search.value = term = '';
         refresh();
     });
 
@@ -294,15 +345,6 @@
         if (!item || usuarioLogado?.role !== 'superadmin') return;
         const { action, value } = item.dataset;
         switch (action) {
-            case 'overview':
-                filter = term = '';
-                novo.querySelector('.tg-sa-search').value = '';
-                limit = pageSize;
-                break;
-            case 'companies':
-                filter = '';
-                novo.querySelector('.tg-sa-search').focus();
-                break;
             case 'filter':
                 filter = filter === value ? '' : value;
                 limit = pageSize;
@@ -319,7 +361,6 @@
                 return;
             case 'close': companyId = undefined; break;
             case 'tab': detailTab = value; break;
-            case 'section': abrirSecao(value); return;
             case 'create': abrirModalCriarAdmin(); return;
             case 'demo': criarContaDemo(); return;
             case 'edit': abrirModalEditarAdmin(value); return;
