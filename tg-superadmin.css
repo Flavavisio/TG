@@ -1,0 +1,161 @@
+#secao-superadmin [hidden] { display: none !important; }
+
+.tg-sa-layout {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-bottom: 20px;
+}
+.tg-sa-layout h2, #tg-superadmin-novo h3, #tg-superadmin-novo h4 { margin: 0; color: inherit; }
+.tg-sa-switch, .tg-sa-actions, .tg-sa-tabs { display: flex; flex-wrap: wrap; gap: 8px; }
+.tg-sa-switch button, #tg-superadmin-novo button {
+    border: 1px solid var(--tg-sa-line, #cbd5e1);
+    border-radius: 8px;
+    background: var(--tg-sa-card, #fff);
+    color: var(--tg-sa-text, #1e293b);
+    padding: 8px 13px;
+    font: inherit;
+    font-weight: 650;
+    cursor: pointer;
+}
+.tg-sa-switch button[aria-pressed="true"], #tg-superadmin-novo .tg-sa-primary {
+    background: #1d4ed8;
+    color: #fff;
+    border-color: #1d4ed8;
+}
+.tg-sa-switch button:focus-visible, #tg-superadmin-novo :is(button,input):focus-visible {
+    outline: 2px solid #3b82f6;
+    outline-offset: 3px;
+}
+
+#tg-superadmin-novo {
+    --tg-sa-canvas: #f4f7fc;
+    --tg-sa-card: #fff;
+    --tg-sa-text: #111d33;
+    --tg-sa-muted: #475569;
+    --tg-sa-line: #d6deea;
+    --tg-sa-accent: #1d4ed8;
+    --tg-sa-selection: #edf3ff;
+    display: grid;
+    grid-template-columns: minmax(142px, 16%) minmax(0, 1fr);
+    color: var(--tg-sa-text);
+    text-align: left;
+    background: var(--tg-sa-canvas);
+    border: 1px solid var(--tg-sa-line);
+    border-radius: 14px;
+}
+.dark-mode #tg-superadmin-novo, .dark-mode .tg-sa-layout {
+    --tg-sa-canvas: #111827;
+    --tg-sa-card: #1e293b;
+    --tg-sa-text: #f1f5f9;
+    --tg-sa-muted: #cbd5e1;
+    --tg-sa-line: #475569;
+    --tg-sa-accent: #93c5fd;
+    --tg-sa-selection: #24395a;
+}
+.tg-sa-nav {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 18px 12px;
+    color: #fff;
+    background: #101b32;
+    border-radius: 13px 0 0 13px;
+}
+.tg-sa-nav strong { font-size: 1.15rem; padding: 0 10px 12px; }
+#tg-superadmin-novo .tg-sa-nav button {
+    text-align: left;
+    background: transparent;
+    border-color: transparent;
+    color: #e2e8f0;
+}
+#tg-superadmin-novo .tg-sa-nav button:hover, #tg-superadmin-novo .tg-sa-nav button:first-of-type {
+    background: #1d4ed8;
+    color: #fff;
+}
+.tg-sa-main { padding: clamp(12px, 2vw, 24px); min-width: 0; }
+.tg-sa-heading, .tg-sa-card-title {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+.tg-sa-heading { margin-bottom: 14px; }
+.tg-sa-heading h3 { font-size: clamp(1.35rem, 3vw, 1.85rem); }
+.tg-sa-metrics {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px;
+    margin-bottom: 14px;
+}
+#tg-superadmin-novo .tg-sa-metrics button { text-align: left; min-height: 76px; }
+.tg-sa-metrics span, .tg-sa-metrics strong { display: block; }
+.tg-sa-metrics span { color: var(--tg-sa-muted); font-size: .85rem; }
+.tg-sa-metrics strong { font-size: 1.65rem; line-height: 1.3; }
+#tg-superadmin-novo .tg-sa-metrics button[aria-pressed="true"] { border-color: var(--tg-sa-accent); background: var(--tg-sa-selection); }
+.tg-sa-columns {
+    display: grid;
+    grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+    align-items: start;
+    gap: 14px;
+}
+.tg-sa-lists { display: grid; gap: 14px; min-width: 0; }
+.tg-sa-card { background: var(--tg-sa-card); border: 1px solid var(--tg-sa-line); border-radius: 12px; padding: 14px; min-width: 0; }
+.tg-sa-card h4 { font-size: 1.05rem; overflow-wrap: anywhere; }
+.tg-sa-card p { margin: 10px 0; color: var(--tg-sa-muted); overflow-wrap: anywhere; }
+.tg-sa-alert { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 8px; border-bottom: 1px solid var(--tg-sa-line); }
+.tg-sa-alert:last-child { border-bottom: 0; }
+.tg-sa-alert strong { flex: 1 1 120px; overflow-wrap: anywhere; }
+#tg-superadmin-novo .tg-sa-link { border-color: transparent; background: transparent; color: var(--tg-sa-accent); padding: 6px; }
+#tg-superadmin-novo .tg-sa-link:hover { text-decoration: underline; }
+.tg-sa-selected { background: var(--tg-sa-selection); }
+.tg-sa-pill { display: inline-block; border-radius: 999px; padding: 3px 8px; color: #334155; background: #e2e8f0; font-size: .79rem; font-weight: 650; }
+.tg-sa-warning { color: #78350f; background: #fef3c7; }
+.tg-sa-danger { color: #991b1b; background: #fee2e2; }
+.tg-sa-success { color: #166534; background: #dcfce7; }
+#tg-superadmin-novo .tg-sa-search {
+    width: 100%;
+    margin: 10px 0;
+    padding: 9px 10px;
+    color: var(--tg-sa-text);
+    background: var(--tg-sa-card);
+    border: 1px solid var(--tg-sa-line);
+    border-radius: 8px;
+    font: inherit;
+}
+.tg-sa-results { overflow-x: auto; }
+#tg-superadmin-novo table { width: 100%; margin: 0; border-collapse: collapse; font-size: .85rem; }
+#tg-superadmin-novo :is(th,td) {
+    padding: 7px 5px;
+    color: inherit;
+    background: transparent;
+    border-bottom: 1px solid var(--tg-sa-line);
+    text-align: left;
+    overflow-wrap: anywhere;
+}
+.tg-sa-tabs { border-bottom: 1px solid var(--tg-sa-line); margin: 10px 0; gap: 1px; }
+#tg-superadmin-novo .tg-sa-tabs button { border: 0; border-bottom: 2px solid transparent; border-radius: 0; }
+#tg-superadmin-novo .tg-sa-tabs button[aria-pressed="true"] { border-bottom-color: var(--tg-sa-accent); color: var(--tg-sa-accent); }
+.tg-sa-detail dl { margin: 14px 0; }
+.tg-sa-detail dt { font-size: .8rem; color: var(--tg-sa-muted); }
+.tg-sa-detail dd { margin: 0 0 10px; overflow-wrap: anywhere; }
+.tg-sa-steps, .tg-sa-history { list-style: none; padding: 0; margin: 10px 0; }
+.tg-sa-steps li, .tg-sa-history li { padding: 8px 0; border-bottom: 1px solid var(--tg-sa-line); }
+.tg-sa-history span { display: block; font-size: .82rem; color: var(--tg-sa-muted); }
+.tg-sa-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+@media (max-width: 1080px) {
+    .tg-sa-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 860px) {
+    .tg-sa-columns { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 620px) {
+    #tg-superadmin-novo { grid-template-columns: minmax(0, 1fr); }
+    .tg-sa-nav { flex-direction: row; flex-wrap: wrap; border-radius: 13px 13px 0 0; padding: 8px; }
+    .tg-sa-nav strong { width: 100%; padding-bottom: 4px; }
+    #tg-superadmin-novo .tg-sa-nav button { padding: 6px 8px; }
+}

@@ -1,0 +1,344 @@
+(() => {
+    'use strict';
+
+    const section = document.getElementById('secao-superadmin');
+    const selector = document.getElementById('tg-superadmin-layout');
+    const antigo = document.getElementById('tg-superadmin-antigo');
+    const novo = document.getElementById('tg-superadmin-novo');
+    if (!section || !selector || !antigo || !novo) return;
+
+    const day = 86400000;
+    const pageSize = 15;
+    const dateFormat = new Intl.DateTimeFormat('pt-PT', { dateStyle: 'short' });
+    const moneyFormat = new Intl.NumberFormat('pt-PT', { style: 'currency', currency: 'EUR' });
+    const esc = escapeHtmlSimples;
+    let layout, companyId, detailTab;
+    let filter = '', term = '', limit = pageSize;
+    let access = null, checkedIds = new Set(), loading = false, accessError = false, sequence = 0, busy = false;
+
+    const button = (label, action, value = '', className = '') =>
+        `<button type="button" class="${className}" data-action="${action}" data-value="${esc(value)}">${esc(label)}</button>`;
+    const pill = (label, color = 'neutral') => `<span class="tg-sa-pill tg-sa-${color}">${esc(label)}</span>`;
+    const byId = id => (dados.administradores || []).find(admin => admin.id === id);
+    const isSaved = admin => !!_snap.administradores?.has(admin.id);
+    const company = admin => admin.empresa || admin.nome || 'Empresa sem nome';
+    const normalizedEmail = email => (email || '').trim().toLowerCase();
+    const searchText = value => String(value || '').normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
+    const formatDate = ms => ms ? dateFormat.format(ms) : '—';
+
+    function refresh() {
+        const allowed = usuarioLogado?.role === 'superadmin';
+        selector.hidden = !allowed;
+        antigo.hidden = allowed && layout !== 'antigo';
+        novo.hidden = !allowed || layout !== 'novo';
+        if (!allowed) {
+            if (layout) {
+                layout = companyId = detailTab = undefined;
+                filter = term = '';
+                limit = pageSize;
+                sequence++;
+                access = null;
+                checkedIds.clear();
+                loading = accessError = busy = false;
+                novo.replaceChildren();
+            }
+            return;
+        }
+        selector.querySelectorAll('[data-layout]').forEach(item => {
+            item.setAttribute('aria-pressed', String(item.dataset.layout === layout));
+        });
+        if (layout === 'novo' && section.classList.contains('active')) render();
+    }
+
+    function buildPanel() {
+        novo.innerHTML = `
+            <nav class="tg-sa-nav" aria-label="Gestão da plataforma">
+                <strong>Total Gest</strong>
+                ${button('Visão geral', 'overview')}
+                ${button('Empresas', 'companies')}
+                ${button('Licenças', 'section', 'licencas')}
+                ${button('Distribuidores', 'section', 'licencas-distribuidor')}
+                ${button('Auditoria', 'section', 'auditoria')}
+            </nav>
+            <div class="tg-sa-main">
+                <div class="tg-sa-heading">
+                    <h3>Visão geral</h3>
+                    <div class="tg-sa-actions">
+                        ${button('Criar conta demo', 'demo')}
+                        ${button('+ Criar administrador', 'create', '', 'tg-sa-primary')}
+                    </div>
+                </div>
+                <div class="tg-sa-metrics"></div>
+                <div class="tg-sa-columns">
+                    <div class="tg-sa-lists">
+                        <section class="tg-sa-card" aria-label="Por tratar">
+                            <div class="tg-sa-card-title"><h4>Por tratar</h4>${button('Atualizar acessos', 'reload', '', 'tg-sa-link')}</div>
+                            <div class="tg-sa-alerts"></div>
+                        </section>
+                        <section class="tg-sa-card" aria-label="Empresas">
+                            <div class="tg-sa-card-title"><h4>Empresas</h4></div>
+                            <input type="search" class="tg-sa-search" placeholder="Pesquisar empresa, NIF ou e-mail" aria-label="Pesquisar empresa, NIF ou e-mail">
+                            <div class="tg-sa-results"></div>
+                        </section>
+                    </div>
+                    <section class="tg-sa-card tg-sa-detail" aria-label="Ficha da empresa"></section>
+                </div>
+            </div>`;
+    }
+
+    async function refreshAccess() {
+        if (loading || usuarioLogado?.role !== 'superadmin') return;
+        const request = ++sequence;
+        const savedIds = new Set((dados.administradores || []).filter(isSaved).map(admin => admin.id));
+        loading = true;
+        accessError = false;
+        refresh();
+        try {
+            const found = new Map();
+            const size = 500;
+            for (let offset = 0; ; offset += size) {
+                const { data, error } = await supa.from('perfis').select('registo_id,email')
+                    .eq('papel', 'admin').order('id').range(offset, offset + size - 1);
+                if (request !== sequence || usuarioLogado?.role !== 'superadmin') return;
+                if (error || !data) throw error || new Error('Perfis indisponíveis');
+                for (const profile of data) {
+                    const emails = found.get(profile.registo_id) || new Set();
+                    emails.add(normalizedEmail(profile.email));
+                    found.set(profile.registo_id, emails);
+                }
+                if (data.length < size) break;
+            }
+            access = found;
+            checkedIds = savedIds;
+        } catch {
+            if (request === sequence) accessError = true;
+        } finally {
+            if (request === sequence) {
+                loading = false;
+                refresh();
+            }
+        }
+    }
+
+    function accessStatus(admin) {
+        if (!access || accessError || !checkedIds.has(admin.id)) return 'unknown';
+        const emails = access.get(admin.id);
+        if (!emails) return 'missing';
+        return emails.has(normalizedEmail(admin.email)) ? 'ready' : 'mismatch';
+    }
+
+    function render() {
+        const now = Date.now();
+        const admins = (dados.administradores || []).filter(admin => admin.id !== 'superadmin')
+            .sort((a, b) => company(a).localeCompare(company(b), 'pt-PT'));
+        const active = admins.filter(admin => admin.ativo && admin.licenca?.ativa !== false && admin.licenca?.dataExpiracao > now);
+        const expiring = active.filter(admin => !admin.ehDistribuidor && admin.licenca.dataExpiracao <= now + 7 * day)
+            .sort((a, b) => a.licenca.dataExpiracao - b.licenca.dataExpiracao);
+        const payments = admins.filter(admin => admin.ativo && admin.licenca &&
+            (admin.licenca.ativa === false || admin.licenca.aguardaPagamento));
+        const loginIssues = admins.filter(admin => admin.ativo && admin.email && isSaved(admin) &&
+            ['missing', 'mismatch'].includes(accessStatus(admin)));
+
+        const metrics = [
+            ['ativas', 'Empresas ativas', active.length],
+            ['vencer', 'A vencer em 7 dias', expiring.length],
+            ['pagamentos', 'Pagamentos pendentes', payments.length],
+            ['acessos', 'Acessos por tratar', access && !accessError ? loginIssues.length : '—']
+        ];
+        novo.querySelector('.tg-sa-metrics').innerHTML = metrics.map(([key, label, count]) =>
+            `<button type="button" data-action="filter" data-value="${key}" aria-pressed="${filter === key}"><span>${label}</span><strong>${count}</strong></button>`
+        ).join('');
+        const alerts = [
+            ...loginIssues.map(admin => [admin, 'acessos', accessStatus(admin) === 'missing' ? 'Login por criar' : 'E-mail divergente', 'warning']),
+            ...expiring.map(admin => {
+                const days = Math.ceil((admin.licenca.dataExpiracao - now) / day);
+                return [admin, 'vencer', days === 1 ? 'Licença vence em 1 dia' : `Licença vence em ${days} dias`, 'warning'];
+            }),
+            ...payments.map(admin => [admin, 'pagamentos', 'Pagamento pendente', 'danger'])
+        ].filter(([, type]) => !filter || filter === type);
+        novo.querySelector('.tg-sa-alerts').innerHTML = (accessError ? '<p role="status">Não foi possível verificar os acessos. Podes atualizar e tentar de novo.</p>' : '') +
+            (loading ? '<p role="status">A verificar acessos…</p>' : '') +
+            (alerts.length ? alerts.slice(0, limit).map(([admin, type, label, color]) =>
+                `<div class="tg-sa-alert ${companyId === admin.id ? 'tg-sa-selected' : ''}"><strong>${esc(company(admin))}</strong>${pill(label, color)}
+                ${button('Abrir', type === 'acessos' ? 'open-access' : 'open', admin.id, 'tg-sa-link')}</div>`
+            ).join('') + (alerts.length > limit ? button('Mostrar mais pendências', 'more', '', 'tg-sa-link') : '') :
+                '<p>Sem pendências nesta vista.</p>');
+
+        const scoped = { ativas: active, vencer: expiring, pagamentos: payments, acessos: loginIssues }[filter] || admins;
+        const query = searchText(term.trim());
+        const results = scoped.filter(admin =>
+            [admin.empresa, admin.nomeFiscal, admin.nome, admin.nif, admin.email].some(value => searchText(value).includes(query)));
+        novo.querySelector('.tg-sa-results').innerHTML = results.length ? `
+            <table><thead><tr><th>Empresa</th><th>Plano</th><th>Estado</th><th><span class="tg-sa-sr">Ações</span></th></tr></thead>
+            <tbody>${results.slice(0, limit).map(admin => `
+                <tr class="${companyId === admin.id ? 'tg-sa-selected' : ''}"><td><strong>${esc(company(admin))}</strong></td>
+                <td>${esc(packDescricao(admin))}</td><td>${licenseStatus(admin, now)}</td>
+                <td>${button('Abrir', 'open', admin.id, 'tg-sa-link')}</td></tr>`).join('')}</tbody></table>
+            ${results.length > limit ? button('Mostrar mais empresas', 'more', '', 'tg-sa-link') : ''}`
+            : '<p>Nenhuma empresa encontrada.</p>';
+
+        const admin = admins.find(item => item.id === companyId);
+        novo.querySelector('.tg-sa-detail').innerHTML = admin ? renderDetail(admin) : '<p>Seleciona uma empresa para abrir a ficha.</p>';
+    }
+
+    function licenseStatus(admin, now) {
+        if (!admin.ativo) return pill('Desativada');
+        if (!admin.licenca) return pill('Sem licença');
+        if (admin.licenca.ativa === false) return pill('Pagamento pendente', 'danger');
+        if (admin.licenca.dataExpiracao <= now) return pill('Expirada', 'danger');
+        if (admin.licenca.aguardaPagamento) return pill('Ativa · pagamento pendente', 'warning');
+        if (admin.licenca.dataExpiracao <= now + 7 * day) return pill('A vencer', 'warning');
+        return pill('Ativa', 'success');
+    }
+
+    function renderDetail(admin) {
+        const tabs = [['summary', 'Resumo'], ['access', 'Acessos'], ['history', 'Histórico']];
+        const header = `<div class="tg-sa-card-title"><h4>${esc(company(admin))}</h4>${button('Fechar ficha', 'close', '', 'tg-sa-link')}</div>
+            <div class="tg-sa-tabs" role="group" aria-label="Ficha da empresa">${tabs.map(([key, label]) =>
+                `<button type="button" data-action="tab" data-value="${key}" aria-pressed="${detailTab === key}">${label}</button>`
+            ).join('')}</div>`;
+        if (detailTab === 'access') {
+            const saved = isSaved(admin);
+            const status = accessStatus(admin);
+            const labels = { ready: 'Login registado', missing: 'Login por criar', mismatch: 'O e-mail da ficha difere do login', unknown: 'Login por verificar' };
+            return header + `<p>${esc(admin.email || 'E-mail por indicar')}</p>
+                <ul class="tg-sa-steps">
+                    <li>${saved ? pill('Administrador gravado', 'success') : pill('Gravação por confirmar', 'warning')}</li>
+                    <li>${pill(labels[status], status === 'ready' ? 'success' : 'warning')}</li>
+                </ul>
+                <div class="tg-sa-actions">
+                    ${saved && admin.email && status === 'missing' && !busy ?
+                        button('Concluir criação do login', 'create-login', admin.id, 'tg-sa-primary') : ''}
+                    ${admin.email && status === 'ready' && !busy ?
+                        button('Enviar link para definir palavra-passe', 'send-access', admin.id, 'tg-sa-primary') : ''}
+                    ${busy ? '<span role="status">A processar…</span>' : ''}
+                </div>`;
+        }
+        if (detailTab === 'history') {
+            const history = (dados.historicoLicencas || []).filter(item => item.adminId === admin.id)
+                .sort((a, b) => b.dataCriacao - a.dataCriacao).slice(0, 15);
+            return header + (history.length ? `<ul class="tg-sa-history">${history.map(item =>
+                `<li><strong>${esc(item.descricao || item.tipo || 'Licença')}</strong>
+                <span>${formatDate(item.dataCriacao)}${item.valor != null ? ' · ' + moneyFormat.format(item.valor) : ''}</span></li>`
+            ).join('')}</ul>` : '<p>Sem movimentos de licença registados.</p>');
+        }
+        const addons = _addonsAtivosDe(admin).map(addon => addon.label).join(', ');
+        const pending = admin.licenca && (admin.licenca.ativa === false || admin.licenca.aguardaPagamento);
+        return header + `<dl>
+            <dt>Administrador</dt><dd>${esc(admin.nome)}<br>${esc(admin.email)}</dd>
+            <dt>Licença</dt><dd>${esc(packDescricao(admin))}<br>${licenseStatus(admin, Date.now())}</dd>
+            <dt>Validade</dt><dd>${formatDate(admin.licenca?.dataExpiracao)}</dd>
+            <dt>Extras ativos</dt><dd>${esc(addons || '—')}</dd>
+            ${pending ? `<dt>Valor da licença</dt><dd>${moneyFormat.format(_valorTotalLicenca(admin))}</dd>
+                <dt>Referência</dt><dd>${esc(refPagamento(admin.id))}</dd>` : ''}
+            </dl>
+            <div class="tg-sa-actions">
+                ${button('Editar administrador', 'edit', admin.id)}
+                ${pending ? button('Confirmar pagamento', 'pay', admin.id, 'tg-sa-primary') : ''}
+                ${admin.licenca && !pending ? button('Renovar licença', 'renew', admin.id) : ''}
+            </div>`;
+    }
+
+    async function manageAccess(action, admin) {
+        if (!admin?.email || !isSaved(admin) || busy) return;
+        const creating = action === 'create-login';
+        if (accessStatus(admin) !== (creating ? 'missing' : 'ready')) return;
+        busy = true;
+        refresh();
+        try {
+            if (!creating && !(await tgConfirm(`Enviar um link para definir a palavra-passe a ${admin.email}?`, {
+                titulo: 'Enviar link de acesso', textoOk: 'Enviar link'
+            }))) return;
+            if (usuarioLogado?.role !== 'superadmin' || byId(admin.id)?.email !== admin.email) return;
+            const result = creating
+                ? await supa.functions.invoke('quick-service', { body: { acao: 'criar-login-admin', registoId: admin.id } })
+                : await supa.functions.invoke('recuperar-password', { body: { email: normalizedEmail(admin.email) } });
+            if (result.error) throw new Error(await _extrairErroEdgeFunction(result.error));
+            if (result.data?.erro || (creating && !result.data?.ok)) {
+                throw new Error(result.data?.erro || 'O servidor não confirmou a criação.');
+            }
+            if (creating) {
+                await refreshAccess();
+                mostrarToast('Login criado. Já podes pedir o envio do link de acesso.');
+            } else {
+                mostrarToast('Pedido de envio do link registado.');
+            }
+        } catch (error) {
+            alert('Não foi possível concluir a ação. ' + (error?.message || 'Tenta novamente.'));
+        } finally {
+            busy = false;
+            refresh();
+        }
+    }
+
+    selector.addEventListener('click', event => {
+        const selection = event.target.closest('[data-layout]')?.dataset.layout;
+        if (usuarioLogado?.role !== 'superadmin' || !selection) return;
+        layout = selection;
+        if (layout === 'novo') {
+            if (!novo.firstElementChild) buildPanel();
+            void refreshAccess();
+        }
+        refresh();
+    });
+
+    novo.addEventListener('input', event => {
+        if (!event.target.matches('.tg-sa-search')) return;
+        term = event.target.value;
+        limit = pageSize;
+        refresh();
+    });
+
+    novo.addEventListener('click', event => {
+        const item = event.target.closest('[data-action]');
+        if (!item || usuarioLogado?.role !== 'superadmin') return;
+        const { action, value } = item.dataset;
+        switch (action) {
+            case 'overview':
+                filter = term = '';
+                novo.querySelector('.tg-sa-search').value = '';
+                limit = pageSize;
+                break;
+            case 'companies':
+                filter = '';
+                novo.querySelector('.tg-sa-search').focus();
+                break;
+            case 'filter':
+                filter = filter === value ? '' : value;
+                limit = pageSize;
+                break;
+            case 'more': limit += pageSize; break;
+            case 'open':
+            case 'open-access':
+                companyId = value;
+                detailTab = action === 'open-access' ? 'access' : 'summary';
+                refresh();
+                if (matchMedia('(max-width: 860px)').matches) {
+                    novo.querySelector('.tg-sa-detail').scrollIntoView({ block: 'nearest' });
+                }
+                return;
+            case 'close': companyId = undefined; break;
+            case 'tab': detailTab = value; break;
+            case 'section': abrirSecao(value); return;
+            case 'create': abrirModalCriarAdmin(); return;
+            case 'demo': criarContaDemo(); return;
+            case 'edit': abrirModalEditarAdmin(value); return;
+            case 'renew': renovarLicenca(value); return;
+            case 'pay': void ativarLicenca(value); return;
+            case 'reload': void refreshAccess(); return;
+            case 'create-login':
+            case 'send-access': void manageAccess(action, byId(value)); return;
+        }
+        refresh();
+    });
+
+    document.addEventListener('tg:interface-updated', refresh);
+    let wasOpen = section.classList.contains('active');
+    new MutationObserver(() => {
+        const isOpen = section.classList.contains('active');
+        if (isOpen && !wasOpen && layout === 'novo') void refreshAccess();
+        wasOpen = isOpen;
+        refresh();
+    }).observe(section, { attributes: true, attributeFilter: ['class'] });
+    refresh();
+})();
