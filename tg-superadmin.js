@@ -231,7 +231,7 @@
     }
 
     function licenseStatus(admin, now) {
-        if (!admin.ativo) return pill('Desativada');
+        if (!admin.ativo) return pill('Suspensa', 'danger');
         if (!admin.licenca) return pill('Sem licença');
         if (admin.licenca.ativa === false) return pill('Pagamento pendente', 'danger');
         if (admin.licenca.dataExpiracao <= now) return pill('Expirada', 'danger');
@@ -278,14 +278,86 @@
             <dt>Licença</dt><dd>${esc(packDescricao(admin))}<br>${licenseStatus(admin, Date.now())}</dd>
             <dt>Validade</dt><dd>${formatDate(admin.licenca?.dataExpiracao)}</dd>
             <dt>Extras ativos</dt><dd>${esc(addons || '—')}</dd>
-            ${pending ? `<dt>Valor da licença</dt><dd>${moneyFormat.format(_valorTotalLicenca(admin))}</dd>
+            ${admin.licenca ? `<dt>Valor da licença</dt><dd>${moneyFormat.format(_valorTotalLicenca(admin))}</dd>
                 <dt>Referência</dt><dd>${esc(refPagamento(admin.id))}</dd>` : ''}
             </dl>
             <div class="tg-sa-actions">
                 ${button('Editar administrador', 'edit', admin.id)}
+                ${admin.licenca ? button('Editar validade', 'license-date', admin.id) : ''}
+                ${button('Alterar pack ou plano', 'license-plan', admin.id)}
+                ${admin.licenca && admin.email ? button('Enviar e-mail de pagamento', 'license-email', admin.id) : ''}
+                ${admin.licenca ? button(admin.ativo ? 'Suspender licença' : 'Reativar licença', 'license-access', admin.id, 'tg-sa-license-access') : ''}
                 ${pending ? button('Confirmar pagamento', 'pay', admin.id, 'tg-sa-primary') : ''}
                 ${admin.licenca && !pending ? button('Renovar licença', 'renew', admin.id) : ''}
             </div>`;
+    }
+
+    let licenseActionPending = false;
+
+    async function sendLicensePayment(admin) {
+        const recipient = admin.email;
+        const initial = _valorTotalLicenca(admin).toFixed(2).replace('.', ',');
+        const entered = await tgPrompt('Valor a indicar no e-mail de pagamento da licença (€)', {
+            titulo: 'Enviar e-mail de pagamento', valorInicial: initial
+        });
+        if (entered == null) return;
+        const amount = Number(entered.trim().replace(',', '.'));
+        if (!/^\d+(?:[,.]\d{1,2})?$/.test(entered.trim()) || !Number.isSafeInteger(Math.round(amount * 100)) || amount <= 0) {
+            alert('Indica um valor positivo, com até duas casas decimais. Exemplo: 102,49.');
+            return;
+        }
+        const reference = refPagamento(admin.id);
+        const confirmed = await tgConfirm(
+            `Enviar o pedido de pagamento de ${moneyFormat.format(amount)} para ${recipient}?\nReferência: ${reference}`,
+            { titulo: 'Confirmar envio', textoOk: 'Enviar e-mail' }
+        );
+        if (!confirmed || usuarioLogado?.role !== 'superadmin') return;
+        const current = byId(admin.id);
+        if (!current?.licenca || current.email !== recipient) throw new Error('A ficha mudou. Confirma o destinatário antes de enviar.');
+        const sent = await enviarEmailPagamento(current, packDescricao(current), amount, reference, 'pedido_pagamento_licenca');
+        if (!sent?.ok) throw new Error(sent?.erro || 'O serviço de e-mail não confirmou o envio.');
+        mostrarToast(`Pedido de pagamento de ${moneyFormat.format(amount)} enviado para ${recipient}.`);
+    }
+
+    async function changeLicenseAccess(admin) {
+        const previous = admin.ativo;
+        const active = !previous;
+        const title = active ? 'Reativar licença' : 'Suspender licença';
+        const confirmed = await tgConfirm(
+            active ? `Reativar o acesso de ${company(admin)}? O acesso à empresa depende da validade da licença.`
+                : `Suspender a licença de ${company(admin)}? O administrador e a equipa ficam sem acesso às funções que exigem uma licença ativa.`,
+            { titulo: title, textoOk: title }
+        );
+        if (!confirmed || usuarioLogado?.role !== 'superadmin') return;
+        await guardarDados(dados, { exigirServidor: true });
+        if (usuarioLogado?.role !== 'superadmin' || byId(admin.id)?.ativo !== previous) return;
+        const change = supa.from('administradores').update({ ativo: active }).eq('id', admin.id);
+        const { data, error } = await (previous == null ? change.is('ativo', null) : change.eq('ativo', previous))
+            .select('id,ativo').maybeSingle();
+        if (error) throw error;
+        if (!data || data.ativo !== active) throw new Error('A alteração não foi confirmada. Atualiza a ficha e tenta novamente.');
+        if (usuarioLogado?.role !== 'superadmin') return;
+        const current = byId(admin.id);
+        if (current) current.ativo = data.ativo;
+        const snapshot = _snap.administradores?.get(admin.id);
+        if (snapshot) _snap.administradores.set(admin.id, JSON.stringify({ ...JSON.parse(snapshot), ativo: data.ativo }));
+        void _guardarCacheLocal();
+        renderizarTudo();
+        refresh();
+        mostrarToast(active ? 'Acesso reativado.' : 'Licença suspensa.');
+    }
+
+    async function manageLicense(action, admin) {
+        if (!admin?.licenca || licenseActionPending || usuarioLogado?.role !== 'superadmin') return;
+        licenseActionPending = true;
+        try {
+            if (action === 'license-email' && admin.email) await sendLicensePayment(admin);
+            if (action === 'license-access') await changeLicenseAccess(admin);
+        } catch (error) {
+            alert('Não foi possível concluir a ação. ' + (error?.message || 'Tenta novamente.'));
+        } finally {
+            licenseActionPending = false;
+        }
     }
 
     async function manageAccess(action, admin) {
@@ -399,6 +471,24 @@
                 return;
             case 'demo': criarContaDemo(); return;
             case 'edit': abrirModalEditarAdmin(value); return;
+            case 'license-date': {
+                _editarDataVencimentoAddon(value, 'licenca');
+                const form = document.getElementById('modalGenericoForm');
+                const saveDate = form?.onsubmit;
+                if (saveDate) form.onsubmit = async function (event) {
+                    await saveDate.call(this, event);
+                    refresh();
+                };
+                return;
+            }
+            case 'license-plan': {
+                abrirModalEditarAdmin(value);
+                const field = document.getElementById(packDoAdmin(byId(value)) ? 'edit_admin_pack' : 'edit_admin_plano');
+                field?.focus();
+                return;
+            }
+            case 'license-email':
+            case 'license-access': void manageLicense(action, byId(value)); return;
             case 'renew': renovarLicenca(value); return;
             case 'pay': void ativarLicenca(value); return;
             case 'reload': void refreshAccess(); return;
