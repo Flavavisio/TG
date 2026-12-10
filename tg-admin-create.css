@@ -1,0 +1,60 @@
+.tg-ac-form [hidden] { display: none !important; }
+#modalCriarAdminOverlay .modal:has(.tg-ac-form) { max-width: 760px; }
+.tg-ac-progress {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+    list-style: none;
+    padding: 0;
+    margin: 14px 0 20px;
+}
+.tg-ac-progress li {
+    min-width: 0;
+    padding: 5px 0 8px;
+    border-bottom: 2px solid #cbd5e1;
+    color: #475569;
+    font-weight: 650;
+    font-size: .86rem;
+}
+.tg-ac-progress [aria-current="step"] { border-color: #2563eb; color: #1d4ed8; }
+.tg-ac-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 14px; }
+.tg-ac-packs {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(90px, 1fr));
+    gap: 8px;
+    margin-bottom: 14px;
+}
+.tg-ac-packs button {
+    border: 1px solid #cbd5e1;
+    border-radius: 9px;
+    padding: 13px 6px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-weight: 750;
+    cursor: pointer;
+}
+.tg-ac-packs button[aria-pressed="true"] { border-color: #1d4ed8; background: #eaf1ff; color: #1745b7; }
+.tg-ac-packs button:focus-visible { outline: 2px solid #2563eb; outline-offset: 3px; }
+.tg-ac-pack-details:not(:empty), .tg-ac-extras {
+    margin: 0 0 14px;
+    padding: 12px;
+    border: 1px solid #cbd5e1;
+    border-radius: 9px;
+}
+.tg-ac-extras summary { cursor: pointer; font-weight: 650; }
+.tg-ac-extras .tg-ac-grid { margin-top: 12px; }
+.tg-ac-commercial { margin-top: 10px; }
+.tg-ac-commercial .form-group { margin-bottom: 10px; }
+#modalCriarAdminOverlay .tg-ac-commercial .form-group:first-child { background: transparent !important; padding: 0 !important; }
+.tg-ac-error { margin: 0 0 12px; color: #b91c1c; }
+.tg-ac-review { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 10px 12px; }
+.tg-ac-review dt { color: #475569; }
+.tg-ac-review dd { margin: 0; overflow-wrap: anywhere; }
+.tg-ac-form .modal-actions { flex-wrap: wrap; }
+.dark-mode .tg-ac-progress li, .dark-mode .tg-ac-review dt { color: #cbd5e1; }
+.dark-mode .tg-ac-progress [aria-current="step"] { color: #93c5fd; }
+.dark-mode .tg-ac-error { color: #fca5a5; }
+@media (max-width: 550px) {
+    .tg-ac-grid { grid-template-columns: minmax(0, 1fr); }
+}

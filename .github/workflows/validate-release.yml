@@ -34,7 +34,7 @@ jobs:
           node --test tests/app-entry-assets.test.cjs tests/login.test.cjs tests/logout-session.test.cjs \
             tests/security-rendering.test.cjs tests/edge-tenant-authorization.test.cjs \
             tests/portal-account-id.test.cjs tests/portal-assistance.test.cjs tests/private-attachments.test.cjs tests/work-sheets-permissions.test.cjs \
-            tests/tenant-access.test.cjs tests/superadmin-layout.test.cjs tests/assist-native.test.cjs
+            tests/tenant-access.test.cjs tests/superadmin-layout.test.cjs tests/admin-create-pack.test.cjs tests/assist-native.test.cjs
       - name: Validar OS, obras, materiais e PDF assinado
         run: |
           node --test tests/os-production-stress.test.cjs tests/os-materiais-integration.test.cjs \

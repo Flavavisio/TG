@@ -393,7 +393,10 @@
                 return;
             case 'close': companyId = undefined; break;
             case 'tab': detailTab = value; break;
-            case 'create': abrirModalCriarAdmin(); return;
+            case 'create':
+                if (window.TGAdminCreate) window.TGAdminCreate.open();
+                else abrirModalCriarAdmin();
+                return;
             case 'demo': criarContaDemo(); return;
             case 'edit': abrirModalEditarAdmin(value); return;
             case 'renew': renovarLicenca(value); return;
