@@ -70,8 +70,8 @@ test('saving company settings never resends cached pack or expiry fields',async(
  const old={id:'a',nome:'Antes',pack_atual:'pro',crm_expiracao:'2026-10-28T00:00:00Z'};
  const updates=[];
  const c=vm.createContext({_snap:{administradores:new Map([['a',JSON.stringify(old)]])},supa:{from:()=>({update(patch){updates.push(patch);return {eq:()=>({select:async()=>({data:[{id:'a'}],error:null})})}}})}});
- vm.runInContext(fn('_guardarAdministradoresAlterados'),c);
- await vm.runInContext(`_guardarAdministradoresAlterados([${JSON.stringify({...old,nome:'Depois'})}])`,c);
+ vm.runInContext(fn('_guardarLinhasAlteradas'),c);
+ await vm.runInContext(`_guardarLinhasAlteradas('administradores',[${JSON.stringify({...old,nome:'Depois'})}],_snap.administradores)`,c);
  assert.deepEqual(JSON.parse(JSON.stringify(updates)),[{nome:'Depois'}]);
 });
 
