@@ -33,7 +33,18 @@ test('service contracts get editable unique numbers, preserve existing records a
  await db.exec(migration);
  const historic=(await db.query('select * from cra_contratos')).rows[0];
  assert.match(historic.numero,/^CPS-\d{4}-0001$/);assert.equal(historic.local_id,'l');assert.equal(historic.documento,'ok');assert.equal(historic.respostas.keep,'value');
+ // Reproduce the production synchronization trigger: it resolves this table
+ // using its caller's path, including calls inside the private number generator.
+ await db.exec(`create table tenant_versao(admin_id text primary key,atualizado_em timestamptz);
+ create function public._bump_tenant_versao() returns trigger language plpgsql security definer as $$
+ begin insert into tenant_versao(admin_id,atualizado_em) values(new.admin_id,now())
+ on conflict(admin_id) do update set atualizado_em=now();return null;end $$;
+ create trigger contador_sync after insert or update on contadores for each row execute function public._bump_tenant_versao();`);
  const actor=async n=>db.exec(`reset role;set role authenticated;select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-${String(n).padStart(12,'0')}',false)`);
+ await actor(1);
+ await assert.rejects(db.query('select tg_cra_proximo_numero()'),e=>e.code==='42P01');
+ await db.exec('reset role');
+ await db.exec(fs.readFileSync('supabase/migrations/20261211121758_compatibilizar_contador_cra_sincronizacao.sql','utf8'));
  await actor(1);
  const first=(await db.query('select tg_cra_proximo_numero() as numero')).rows[0].numero;
  const next=(await db.query('select tg_cra_proximo_numero() as numero')).rows[0].numero;
