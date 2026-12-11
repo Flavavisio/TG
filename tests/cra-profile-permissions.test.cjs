@@ -100,6 +100,7 @@ for (const role of ['admin','subadmin']) test(role+' can configure and save CRA 
         assert.equal(await w.TGCraContracts.saveProfile(host),true);
         assert.equal(w.writes[0].tenant,'a');assert.equal(w.stored.ativo,true);assert.equal(w.stored.dia_semana,1);
         if(role==='subadmin'){assert(host.querySelector('[data-cra-models]').hidden);assert.equal(w.TGCraContracts.canConfigureModels(),false);}
+        await w.TGCraContracts.refresh();
     } finally {w.close();}
 });
 
@@ -112,6 +113,6 @@ test('a stale profile cannot write to a new session and failed saves retain fiel
         w.usuarioLogado=user;w.failWrite=true;
         assert.equal(await w.TGCraContracts.saveProfile(host),false);
         assert.equal(host.querySelector('[data-cra-enabled]').checked,true);assert.equal(host.querySelector('[data-cra-enabled]').disabled,false);
-        w.failWrite=false;assert.equal(await w.TGCraContracts.saveProfile(host),true);
+        w.failWrite=false;assert.equal(await w.TGCraContracts.saveProfile(host),true);await w.TGCraContracts.refresh();
     }finally{w.close();}
 });
