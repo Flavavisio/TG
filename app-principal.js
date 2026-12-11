@@ -2252,6 +2252,7 @@ function _assistEstado(value) {
         function clienteBuscaInput(inputId, hiddenId, callback) {
             const input = document.getElementById(inputId);
             if (!input) return;
+            clearTimeout(input._clienteBuscaOcultarTimeout);
             // Só limpa a escolha anterior se o texto do campo mudou mesmo desde a última seleção
             // — sem isto, um simples focus/refocus no campo (sem editar nada) apagava o cliente
             // já escolhido, e a pessoa só descobria ao tentar gravar ("selecione um cliente"),
@@ -2309,7 +2310,14 @@ function _assistEstado(value) {
             clienteBuscaInput(inputId, inputId.replace('_busca', ''), callback);
         }
         function clienteBuscaEsconder(inputId) {
-            setTimeout(() => { const dd = document.getElementById(inputId + '_dd'); if (dd) dd.style.display = 'none'; }, 200);
+            const input = document.getElementById(inputId);
+            if (!input) return;
+            clearTimeout(input._clienteBuscaOcultarTimeout);
+            input._clienteBuscaOcultarTimeout = setTimeout(() => {
+                if (!input.isConnected || document.activeElement === input) return;
+                const dd = document.getElementById(inputId + '_dd');
+                if (dd) dd.style.display = 'none';
+            }, 200);
         }
         // O teclado pode reduzir só a área visível, sem redimensionar o modal.
         window.visualViewport?.addEventListener('resize', () => {
@@ -10830,7 +10838,7 @@ function _assistEstado(value) {
                             <div class="ff-avatar-ph" style="display:flex;"><i class="fas fa-file-signature"></i></div>
                         </div>
                         <div class="ff-hero-fields">
-                            <input type="text" id="ct_cliente_busca" class="ff-nome-input" style="width:100%;flex:1 1 100%;box-sizing:border-box;display:block;" placeholder="Digite o nome ou nº do cliente…" value="${c ? (clientes.find(cl => cl.id === c.clienteId) ? _clienteLabel(clientes.find(cl => cl.id === c.clienteId)) : '⚠️ Cliente removido — pesquisa e escolhe um novo') : ''}" oninput="clienteBuscaInput('ct_cliente_busca','ct_cliente', onClienteContratoChange)" onfocus="clienteBuscaFoco('ct_cliente_busca')" onblur="clienteBuscaEsconder('ct_cliente_busca')" autocomplete="off" />
+                            <input type="text" id="ct_cliente_busca" class="ff-nome-input" style="width:100%;flex:1 1 100%;box-sizing:border-box;display:block;" placeholder="Digite o nome ou nº do cliente…" value="${c ? (clientes.find(cl => cl.id === c.clienteId) ? _clienteLabel(clientes.find(cl => cl.id === c.clienteId)) : '⚠️ Cliente removido — pesquisa e escolhe um novo') : ''}" oninput="clienteBuscaInput('ct_cliente_busca','ct_cliente', onClienteContratoChange)" onfocus="clienteBuscaFoco('ct_cliente_busca', onClienteContratoChange)" onblur="clienteBuscaEsconder('ct_cliente_busca')" autocomplete="off" />
                             <input type="hidden" id="ct_cliente" value="${c && clientes.find(cl => cl.id === c.clienteId) ? c.clienteId : ''}" />
                         </div>
                     </div>
@@ -27415,7 +27423,7 @@ async function salvarAdmin(e) {
                                 <div class="ff-avatar-ph" style="display:flex;"><i class="fas fa-clipboard-list"></i></div>
                             </div>
                             <div class="ff-hero-fields">
-                                <input type="text" id="s_cliente_busca" class="ff-nome-input" style="width:100%;flex:1 1 100%;box-sizing:border-box;display:block;" placeholder="Digite o nome ou nº do cliente…" value="${item && item.clienteId ? (() => { const cc = clientes.find(x => x.id === item.clienteId); return cc ? _clienteLabel(cc) : ''; })() : ''}" ${item && item.origem === 'portal' ? 'disabled' : ''} oninput="clienteBuscaInput('s_cliente_busca','s_cliente', _osPreencherMorada)" onfocus="clienteBuscaFoco('s_cliente_busca')" onblur="clienteBuscaEsconder('s_cliente_busca')" autocomplete="off" required />
+                                <input type="text" id="s_cliente_busca" class="ff-nome-input" style="width:100%;flex:1 1 100%;box-sizing:border-box;display:block;" placeholder="Digite o nome ou nº do cliente…" value="${item && item.clienteId ? (() => { const cc = clientes.find(x => x.id === item.clienteId); return cc ? _clienteLabel(cc) : ''; })() : ''}" ${item && item.origem === 'portal' ? 'disabled' : ''} oninput="clienteBuscaInput('s_cliente_busca','s_cliente', _osPreencherMorada)" onfocus="clienteBuscaFoco('s_cliente_busca', _osPreencherMorada)" onblur="clienteBuscaEsconder('s_cliente_busca')" autocomplete="off" required />
                                 <input type="hidden" id="s_cliente" value="${item && item.clienteId ? item.clienteId : ''}" />
                                 <select id="s_status" class="ff-cargo-input" style="max-width:200px;" ${usuarioLogado?.role === 'funcionario' ? 'disabled' : ''}>${statusOpts}</select>
                                 ${usuarioLogado?.role === 'funcionario' ? '<div class="help-text" style="margin-top:2px;">O estado muda automaticamente ao picar entrada/saída na Agenda de Obras.</div>' : ''}
@@ -27547,7 +27555,7 @@ async function salvarAdmin(e) {
                                 <div class="ff-avatar-ph" style="display:flex;"><i class="fas fa-file-lines"></i></div>
                             </div>
                             <div class="ff-hero-fields">
-                                <input type="text" id="fo_cliente_busca" class="ff-nome-input" style="width:100%;flex:1 1 100%;box-sizing:border-box;display:block;" placeholder="Digite o nome ou nº do cliente…" value="${item && item.clienteId ? (() => { const cc = (dados.clientes || []).find(x => x.id === item.clienteId); return cc ? _clienteLabel(cc) : ''; })() : ''}" oninput="clienteBuscaInput('fo_cliente_busca','fo_cliente', _foPreencherLocaisCliente)" onfocus="clienteBuscaFoco('fo_cliente_busca')" onblur="clienteBuscaEsconder('fo_cliente_busca')" autocomplete="off" required />
+                                <input type="text" id="fo_cliente_busca" class="ff-nome-input" style="width:100%;flex:1 1 100%;box-sizing:border-box;display:block;" placeholder="Digite o nome ou nº do cliente…" value="${item && item.clienteId ? (() => { const cc = (dados.clientes || []).find(x => x.id === item.clienteId); return cc ? _clienteLabel(cc) : ''; })() : ''}" oninput="clienteBuscaInput('fo_cliente_busca','fo_cliente', _foPreencherLocaisCliente)" onfocus="clienteBuscaFoco('fo_cliente_busca', _foPreencherLocaisCliente)" onblur="clienteBuscaEsconder('fo_cliente_busca')" autocomplete="off" required />
                                 <input type="hidden" id="fo_cliente" value="${item && item.clienteId ? item.clienteId : ''}" />
                                 <input type="date" id="fo_data" class="ff-cargo-input" value="${item ? item.data : ''}" />
                             </div>
