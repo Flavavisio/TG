@@ -588,6 +588,16 @@ function assistLocalityOptions(all){
  select.value=options.has(previous)?previous:'';
  return select.value;
 }
+function assistContractNumbers(a){
+ if(a.adminId!==_tenantId())return '—';
+ const os=(dados.servicos||[]).find(s=>s.id===a.osGeradaId&&s.adminId===a.adminId);
+ const clienteId=a.clienteId||os?.clienteId;
+ const contratoId=a.testeContratoId||os?.contratoId;
+ const contracts=contratoId
+  ? (dados.contratos||[]).filter(c=>c.id===contratoId&&c.adminId===a.adminId&&c.clienteId===clienteId&&!c.apagadoSuperAdmin)
+  : typeof _contratosDaInstalacao==='function'?_contratosDaInstalacao(clienteId,a.localId||os?.localId||null):[];
+ return [...new Set(contracts.map(c=>String(c.numero||'').trim()).filter(Boolean))].join(', ')||'—';
+}
 function renderizarAssistencias(){
  const root=document.getElementById('secao-assistencias');if(!root)return;
  const state=document.getElementById('assistFiltroEstado').value,priority=document.getElementById('assistFiltroPrioridade').value;
@@ -604,7 +614,7 @@ function renderizarAssistencias(){
   const active=tab!=='potential'&&(value?assistBucket===value:!assistBucket&&!state);
   return `<button type="button" class="obras-estado-contador tg-assist-metric" data-assist-action="filter" data-state="${value}" aria-pressed="${active}"><strong>${n}</strong><span>${label}</span></button>`;
  }).join('')+(window.TGAssistContracts?`<button type="button" class="obras-estado-contador tg-assist-metric" data-assist-action="potential" aria-pressed="${tab==='potential'}"><strong>${TGAssistContracts.potential().length}</strong><span>Potencial para contrato</span></button>`:'');
- document.getElementById('tgAssistResults').innerHTML=list.length?`<div class="table-wrapper tg-assist-table"><table><thead><tr><th>Pedido / Cliente / Instalação</th><th>Prioridade</th><th>Estado</th><th>Técnico</th><th>Localidade</th><th>Criada em</th><th>Ações</th></tr></thead><tbody>${list.map(a=>`<tr><td>${_assistResumoHtml(a)}</td><td>${priorityBadge(a)}</td><td>${stateBadge(a)}</td><td>${escapeHtmlSimples(assistTechnicians(a))}</td><td>${escapeHtmlSimples(assistLocality(a).name)}</td><td>${a.dataCriacao?new Date(a.dataCriacao).toLocaleDateString('pt-PT'):'—'}</td><td>${actions(a)}</td></tr>`).join('')}</tbody></table></div><div class="tg-assist-cards">${list.map(a=>`<article class="tg-assist-card"><div class="tg-assist-card-top"><span>${escapeHtmlSimples(a.numero||'Assistência')}</span>${priorityBadge(a)}</div>${_assistResumoHtml(a)}<div class="tg-assist-card-state">${stateBadge(a)}<span>${escapeHtmlSimples(assistTechnicians(a))}</span></div><p class="tg-assist-card-locality"><strong>Localidade:</strong> ${escapeHtmlSimples(assistLocality(a).name)}</p><div class="tg-assist-card-actions">${actions(a)}</div></article>`).join('')}</div>`:'<p class="help-text tg-assist-empty">Sem assistências para os filtros selecionados.</p>';
+ document.getElementById('tgAssistResults').innerHTML=list.length?`<div class="table-wrapper tg-assist-table"><table><thead><tr><th>Pedido / Cliente / Instalação</th><th>N.º do contrato</th><th>Prioridade</th><th>Estado</th><th>Técnico</th><th>Localidade</th><th>Criada em</th><th>Ações</th></tr></thead><tbody>${list.map(a=>`<tr><td>${_assistResumoHtml(a)}</td><td class="tg-assist-contract-number" style="overflow-wrap:anywhere;max-width:180px;">${escapeHtmlSimples(assistContractNumbers(a))}</td><td>${priorityBadge(a)}</td><td>${stateBadge(a)}</td><td>${escapeHtmlSimples(assistTechnicians(a))}</td><td>${escapeHtmlSimples(assistLocality(a).name)}</td><td>${a.dataCriacao?new Date(a.dataCriacao).toLocaleDateString('pt-PT'):'—'}</td><td>${actions(a)}</td></tr>`).join('')}</tbody></table></div><div class="tg-assist-cards">${list.map(a=>`<article class="tg-assist-card"><div class="tg-assist-card-top"><span>${escapeHtmlSimples(a.numero||'Assistência')}</span>${priorityBadge(a)}</div>${_assistResumoHtml(a)}<p class="tg-assist-contract-number" style="font-size:13px;overflow-wrap:anywhere;"><strong>N.º do contrato:</strong> ${escapeHtmlSimples(assistContractNumbers(a))}</p><div class="tg-assist-card-state">${stateBadge(a)}<span>${escapeHtmlSimples(assistTechnicians(a))}</span></div><p class="tg-assist-card-locality"><strong>Localidade:</strong> ${escapeHtmlSimples(assistLocality(a).name)}</p><div class="tg-assist-card-actions">${actions(a)}</div></article>`).join('')}</div>`:'<p class="help-text tg-assist-empty">Sem assistências para os filtros selecionados.</p>';
 }
 function stateBadge(a){const s=ASSIST_ESTADOS[_assistEstado(a.estado)]||ASSIST_ESTADOS.aberta;return `<span class="tg-assist-badge" style="--assist-color:${s.cor}">${s.label}</span>`;}
 function priorityBadge(a){const p=ASSIST_PRIORIDADES[a.prioridade]||ASSIST_PRIORIDADES.normal;return `<span class="tg-assist-badge" style="--assist-color:${p.cor}">${p.label}</span>`;}
