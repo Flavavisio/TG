@@ -1348,23 +1348,24 @@ function _assistEstado(value) {
             }
             return null;
         }
-        // Uma sessão antiga não deve reescrever validades/pack só por atualizar o logótipo,
-        // atividade ou outra definição. Nas contas existentes enviamos apenas campos alterados.
-        async function _guardarAdministradoresAlterados(rows) {
+        // Um upsert passa pelo trigger de inserção mesmo quando o registo já existe.
+        // Para assistências do encarregado isso acionava a reserva de visitas ao concluir a OS.
+        // Nas contas de administrador, enviar só as alterações também protege o pack e a validade.
+        async function _guardarLinhasAlteradas(tabela, rows, snapshot, mensagemSemConfirmacao) {
             const data = [];
             for (const row of rows) {
-                const anteriorJson = _snap.administradores.get(row.id);
+                const anteriorJson = snapshot.get(row.id);
                 let result;
                 if (!anteriorJson) {
-                    result = await supa.from('administradores').upsert(row, { onConflict: 'id' }).select('id');
+                    result = await supa.from(tabela).upsert(row, { onConflict: 'id' }).select('id');
                 } else {
                     const anterior = JSON.parse(anteriorJson);
                     const patch = Object.fromEntries(Object.entries(row).filter(([k, v]) => k !== 'id' && JSON.stringify(v) !== JSON.stringify(anterior[k])));
                     if (!Object.keys(patch).length) { data.push({ id: row.id }); continue; }
-                    result = await supa.from('administradores').update(patch).eq('id', row.id).select('id');
+                    result = await supa.from(tabela).update(patch).eq('id', row.id).select('id');
                 }
                 if (result.error) return { data, error: result.error };
-                if (!(result.data || []).some(r => r.id === row.id)) return { data, error: { message: 'A alteração da conta não foi confirmada pelo servidor.' } };
+                if (!(result.data || []).some(r => r.id === row.id)) return { data, error: { message: mensagemSemConfirmacao } };
                 data.push({ id: row.id });
             }
             return { data, error: null };
@@ -1402,6 +1403,7 @@ function _assistEstado(value) {
                 }
                 if (col === 'obraPontoLonga' && lista.length) console.log('[obraPontoLonga] a sincronizar:', upserts.length, 'de', lista.length, 'registo(s) local(is)');
                 if (upserts.length) {
+                    const assistenciasEncarregado = col === 'assistencias' && usuarioLogado?.role === 'encarregado';
                     // Em lotes de 200 — um único pedido com centenas/milhares de linhas de
                     // uma vez (ex.: uma importação grande de clientes) pode ultrapassar o
                     // tempo limite da base de dados ("statement timeout") e falhar por
@@ -1419,7 +1421,9 @@ function _assistEstado(value) {
                         // sincronizadas quando não estavam.
                         const visitasProtegidas = col === 'servicos' && globalThis.TGUnsuccessfulVisits && loteRows.some(r => r.checklist?.[globalThis.TGUnsuccessfulVisits.KEY]);
                         const { data: linhasGravadas, error } = col === 'administradores'
-                            ? await _guardarAdministradoresAlterados(loteRows)
+                            ? await _guardarLinhasAlteradas(meta.tabela, loteRows, _snap[col], 'A alteração da conta não foi confirmada pelo servidor.')
+                            : assistenciasEncarregado
+                            ? await _guardarLinhasAlteradas(meta.tabela, loteRows, _snap[col], 'A alteração da assistência não foi confirmada pelo servidor.')
                             : visitasProtegidas ? await globalThis.TGUnsuccessfulVisits.persistRows(supa, loteRows, _snap.servicos, (row, original) => {
                                 const obj = lista.find(o => o.id === row.id);
                                 if (obj && JSON.stringify(meta.to(obj)) === JSON.stringify(original)) Object.assign(obj, meta.from(row));
@@ -1429,7 +1433,11 @@ function _assistEstado(value) {
                             : await supa.from(meta.tabela).upsert(loteRows, { onConflict: 'id' }).select('id');
                         if (error) {
                             console.error('upsert ' + meta.tabela + ' (lote ' + (i / TAMANHO_LOTE + 1) + '):', error.message);
-                            const colunaFalta = visitasProtegidas || _tabelasGravacaoMateriais.has(col) ? null : _colunaEmFalta(error);
+                            if (assistenciasEncarregado) {
+                                const idsConfirmados = new Set((linhasGravadas || []).map(r => r.id));
+                                loteJson.forEach(u => { if (idsConfirmados.has(u.id)) _snap[col].set(u.id, u.json); });
+                            }
+                            const colunaFalta = assistenciasEncarregado || visitasProtegidas || _tabelasGravacaoMateriais.has(col) ? null : _colunaEmFalta(error);
                             if (colunaFalta) {
                                 // Repete sem essa coluna — e pode ser preciso repetir mais que uma
                                 // vez, se faltar mais que uma coluna de uma vez (ex.: várias
@@ -1469,7 +1477,7 @@ function _assistEstado(value) {
                         }
                     }
                     if (erroNesteTabela) {
-                        if ((_tabelasGravacaoMateriais.has(col) || !_tabelaInexistente(erroNesteTabela)) && col !== 'auditoria') { erros++; if (!primeiroErro) primeiroErro = meta.tabela + ' — ' + (erroNesteTabela.message || erroNesteTabela.code || 'erro'); }
+                        if ((assistenciasEncarregado || _tabelasGravacaoMateriais.has(col) || !_tabelaInexistente(erroNesteTabela)) && col !== 'auditoria') { erros++; if (!primeiroErro) primeiroErro = meta.tabela + ' — ' + (erroNesteTabela.message || erroNesteTabela.code || 'erro'); }
                         // As linhas cujo lote falhou não ficaram marcadas como sincronizadas — ficam pendentes para a próxima tentativa, nada se perde
                     }
                 }
