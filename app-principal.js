@@ -4518,13 +4518,13 @@ function _assistEstado(value) {
             tbody.innerHTML = admins.map(admin => {
                 const diasRest = calcularDiasRestantes(admin.licenca.dataExpiracao);
                 const planoLabel = packDescricao(admin);
-                const valor = ehDistrib ? (admin.precoDistribuidorCobrado != null ? admin.precoDistribuidorCobrado : getValorPlano(admin.licenca.plano)) : getValorPlano(admin.licenca.plano);
+                const valor = ehDistrib ? (admin.precoDistribuidorCobrado != null ? admin.precoDistribuidorCobrado : getValorPlano(admin.licenca.plano)) : valorBaseCobradoDe(admin).toFixed(2);
                 // Um distribuidor não tem permissão para as ações de Super Admin (renovar/alterar
                 // plano diretamente) — é encaminhado para o modal próprio dele em "Distribuição".
                 const acoes = ehDistrib
                     ? `<button class="btn btn-sm btn-renovar" onclick="abrirSecao('distribuicao');setTimeout(()=>abrirModalLicencaDistribuidor(${escapeArgumentoEvento(admin.id)}),60);"><i class="fas fa-id-card"></i> Gerir Licença</button>`
                     : `<button class="btn btn-sm btn-renovar" onclick="renovarLicenca(${escapeArgumentoEvento(admin.id)})"><i class="fas fa-sync-alt"></i> Renovar</button>
-                       <button class="btn btn-sm btn-warning" onclick="abrirAlterarPlanoSuper(${escapeArgumentoEvento(admin.id)})"><i class="fas fa-exchange-alt"></i> Alterar Plano</button>
+                       <button class="btn btn-sm btn-warning" onclick="abrirAlterarPackSuper(${escapeArgumentoEvento(admin.id)})"><i class="fas fa-exchange-alt"></i> Alterar pack</button>
                        <button class="btn btn-sm btn-primary" onclick="notificarCliente(${escapeArgumentoEvento(admin.id)})"><i class="fas fa-envelope"></i> Notificar</button>`;
                 return `
                         <tr>
@@ -8959,12 +8959,12 @@ function _assistEstado(value) {
         // Quando o super admin escolhe um pack no formulário (criar/editar), preenche os
         // seletores de licença individuais em baixo conforme o pack — para ele VER o que o pack
         // liga, e para o guardar reaproveitar a lógica de licenças que já existe. prefixo é
-        // 'admin' (criar) ou 'edit_admin' (editar). "Sem pack" não mexe em nada (gestão à peça).
+        // 'admin' no formulário de criação. "Sem pack" deixa os módulos em gestão à peça.
         function _adminPackMudou(prefixo) {
             const pack = document.getElementById(prefixo + '_pack')?.value;
             const info = document.getElementById('admin_pack_info');
-            const blocoLicenca = document.getElementById('admin_plano_bloco') || document.getElementById('edit_admin_plano_bloco');
-            const campoLicenca = document.getElementById('admin_plano') || document.getElementById('edit_admin_plano');
+            const blocoLicenca = document.getElementById('admin_plano_bloco');
+            const campoLicenca = document.getElementById('admin_plano');
             if (!pack || !PACKS[pack]) {
                 // Voltou a "Sem pack" — repõe a licença base como campo normal, outra vez
                 // obrigatório (é o modelo antigo de add-ons, que depende dela).
@@ -8973,8 +8973,7 @@ function _assistEstado(value) {
                 return;
             }
             const def = PACKS[pack];
-            const adminEditado = prefixo === 'edit_admin' ? dados.administradores?.find(a => a.id === document.getElementById('edit_admin_id')?.value) : null;
-            const periodo = adminEditado && packPeriodo(adminEditado) === 'anual' ? 'anual' : 'mensal';
+            const periodo = 'mensal';
             const mapaPlanos = { contratosPlano: '_contratos', frotaPlano: '_frota', armazemPlano: '_armazem', crmPlano: '_crm', assistPlano: '_assist', erpPlano: '_erp', rondasPlano: '_rondas', portalPlano: '_portal' };
             Object.values(mapaPlanos).forEach(sufixo => {
                 const el = document.getElementById(prefixo + sufixo);
@@ -25242,50 +25241,153 @@ async function salvarAdmin(e) {
             alert(`✅ Licença renovada com sucesso! Nova validade: ${plano.dias} dias.`);
         }
 
-        let alterarPlanoAdminId = null;
-        function abrirAlterarPlanoSuper(adminId) {
-            if (usuarioLogado?.role !== 'superadmin') return;
+        let alterarPackAdminId = null;
+        let alteracaoPackEmCurso = false;
+        const escaloesPack = [5, 10, 25, 50];
+
+        function abrirAlterarPackSuper(adminId) {
+            if (usuarioLogado?.role !== 'superadmin' || alteracaoPackEmCurso) return;
             const admin = dados.administradores?.find(a => a.id === adminId);
-            if (!admin) return;
-            alterarPlanoAdminId = adminId;
-            const opts = Object.keys(PLANOS).map(k => `<option value="${k}" ${admin.licenca?.plano === k ? 'selected' : ''}>${PLANOS[k].label}${PLANOS[k].preco > 0 ? ' — ' + PLANOS[k].preco.toFixed(2) + '€' : ' — Grátis'}</option>`).join('');
-            document.getElementById('modalAlterarPlanoCampos').innerHTML = `
-                    <div class="help-text" style="margin-bottom:8px;">Administrador: <strong>${escapeHtmlSimples(admin.nome)}</strong></div>
-                    <div class="form-group"><label>Novo plano *</label><select id="ap_plano">${opts}</select></div>
-                    <div class="form-group"><label>Palavra-passe de Super Admin *</label><input type="password" id="ap_senha" placeholder="Confirme para aplicar" /></div>
-                `;
-            document.getElementById('modalAlterarPlanoOverlay').classList.add('open');
+            if (!admin || admin.ehDistribuidor) return;
+            alterarPackAdminId = adminId;
+            const packAtual = packDoAdmin(admin);
+            const capacidade = Math.min(100, Math.max(5, Number(admin.licenca?.maxFuncionarios) || 5));
+            const escalaoGuardado = admin.packEscalao === '50+' ? 50 : Number(admin.packEscalao);
+            const escalao = escaloesPack.includes(escalaoGuardado)
+                ? escalaoGuardado
+                : escaloesPack.findLast(limite => limite <= capacidade);
+            const blocos = Math.max(0, Math.ceil((capacidade - escalao) / 5));
+            const anual = packPeriodo(admin) === 'anual';
+            const form = document.getElementById('modalAlterarPackForm');
+            document.getElementById('modalAlterarPackCampos').innerHTML = `
+                <p class="help-text">${escapeHtmlSimples(admin.empresa || admin.nome)}</p>
+                <div class="form-group">
+                    <label for="ap_pack">Pack</label>
+                    <select id="ap_pack" required>
+                        ${packAtual ? '' : '<option value="" selected disabled>Selecionar pack</option>'}
+                        ${Object.entries(PACKS).map(([id, pack]) => `<option value="${id}" ${packAtual === id ? 'selected' : ''}>Pack ${pack.nome}</option>`).join('')}
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="ap_periodo">Período</label>
+                    <select id="ap_periodo">
+                        <option value="mensal" ${anual ? '' : 'selected'}>Mensal</option>
+                        <option value="anual" ${anual ? 'selected' : ''}>Anual (−10%)</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="ap_escalao">Funcionários</label>
+                    <select id="ap_escalao">
+                        ${escaloesPack.map(limite => `<option value="${limite}" ${limite === escalao ? 'selected' : ''}>Até ${limite} funcionários</option>`).join('')}
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="ap_blocos">Blocos adicionais (+5 funcionários cada)</label>
+                    <input type="number" id="ap_blocos" min="0" step="1" value="${blocos}" required />
+                </div>
+                <div class="form-group">
+                    <output id="ap_preco" for="ap_pack ap_periodo ap_escalao ap_blocos" aria-live="polite"></output>
+                    <p class="help-text" id="ap_validade"></p>
+                </div>
+                <div class="form-group">
+                    <label for="ap_senha">Palavra-passe de Super Admin</label>
+                    <input type="password" id="ap_senha" autocomplete="current-password" required />
+                </div>`;
+            form.oninput = () => atualizarPrecoAlterarPack(admin);
+            form.onsubmit = confirmarAlterarPack;
+            atualizarPrecoAlterarPack(admin);
+            document.getElementById('modalAlterarPackOverlay').classList.add('open');
+            document.getElementById('ap_pack').focus();
         }
-        function fecharAlterarPlano() {
-            document.getElementById('modalAlterarPlanoOverlay').classList.remove('open');
+
+        function lerAlteracaoPack(admin) {
+            const packAtual = document.getElementById('ap_pack').value;
+            const periodo = document.getElementById('ap_periodo').value;
+            const escalao = Number(document.getElementById('ap_escalao').value);
+            const campoBlocos = document.getElementById('ap_blocos');
+            const maxBlocos = (100 - escalao) / 5;
+            campoBlocos.max = maxBlocos;
+            if (Number(campoBlocos.value) > maxBlocos) campoBlocos.value = maxBlocos;
+            const packBlocos = Number(campoBlocos.value);
+            if (!Object.hasOwn(PACKS, packAtual) || !escaloesPack.includes(escalao)
+                || !['mensal', 'anual'].includes(periodo) || !campoBlocos.validity.valid) return null;
+            const dias = periodo === 'anual' ? 365 : 30;
+            const maxFuncionarios = escalao + 5 * packBlocos;
+            const plano = `${dias}_${[...escaloesPack, 100].find(limite => limite >= maxFuncionarios)}`;
+            const atual = admin.licenca;
+            const agora = Date.now();
+            const vencimento = Number(atual?.dataExpiracao) || 0;
+            const validadeComercial = packPeriodo(admin) === periodo && vencimento > agora;
+            const dataExpiracao = validadeComercial ? vencimento : Math.max(agora, vencimento) + dias * 86400000;
+            return {
+                packAtual, packEscalao: String(escalao), packBlocos, periodo,
+                licenca: { ...atual, plano, dias, maxFuncionarios, dataExpiracao },
+                validadeComercial
+            };
         }
-        async function confirmarAlterarPlano() {
-            const admin = dados.administradores?.find(a => a.id === alterarPlanoAdminId);
-            if (!admin) return;
-            const novoPlano = document.getElementById('ap_plano').value;
+
+        function atualizarPrecoAlterarPack(admin) {
+            const selecao = lerAlteracaoPack(admin);
+            const preco = document.getElementById('ap_preco');
+            const validade = document.getElementById('ap_validade');
+            preco.textContent = selecao ? `${_renPackFmt(valorBaseCobradoDe({ ...admin, ...selecao }))}${selecao.periodo === 'anual' ? '/ano' : '/mês'} (IVA incl.)` : '';
+            validade.textContent = selecao ? `Válido até ${new Date(selecao.licenca.dataExpiracao).toLocaleDateString('pt-PT')} · ${selecao.licenca.maxFuncionarios} funcionários` : '';
+        }
+
+        function fecharAlterarPack() {
+            if (alteracaoPackEmCurso) return;
+            alterarPackAdminId = null;
+            document.getElementById('modalAlterarPackOverlay').classList.remove('open');
+            document.getElementById('modalAlterarPackCampos').replaceChildren();
+        }
+
+        async function confirmarAlterarPack(event) {
+            event.preventDefault();
+            const sessao = usuarioLogado;
+            if (sessao?.role !== 'superadmin' || alteracaoPackEmCurso) return;
+            const adminId = alterarPackAdminId;
+            const admin = dados.administradores?.find(a => a.id === adminId);
+            if (!admin || admin.ehDistribuidor) return;
+            const form = event.currentTarget;
+            const selecao = lerAlteracaoPack(admin);
+            if (!selecao || !form.reportValidity()) return;
             const senha = document.getElementById('ap_senha').value;
-            let senhaOk = false;
+            const campos = [...form.elements];
+            campos.forEach(campo => { campo.disabled = true; });
+            alteracaoPackEmCurso = true;
+            let guardado = false;
             try {
                 const { data, error } = await supa.functions.invoke('verificar-senha-superadmin', { body: { senha } });
-                senhaOk = !error && data && data.ok === true;
-            } catch (e) { senhaOk = false; }
-            if (!senhaOk) { alert('Palavra-passe incorreta.'); return; }
-            const plano = PLANOS[novoPlano];
-            if (!plano) { alert('Plano inválido.'); return; }
-            const now = Date.now();
-            admin.licenca = {
-                codigo: admin.licenca?.codigo || gerarCodigoLicenca(),
-                plano: novoPlano,
-                dataInicio: now,
-                dataExpiracao: now + plano.dias * 24 * 60 * 60 * 1000,
-                dias: plano.dias,
-                maxFuncionarios: plano.funcionarios,
-                ativa: true
-            };
-            guardarDados(dados);
-            fecharAlterarPlano();
-            renderizarTudo();
-            alert(`✅ Plano de ${admin.nome} alterado para ${plano.label}.`);
+                if (error || data?.ok !== true) { alert('Não foi possível confirmar a palavra-passe.'); return; }
+                if (usuarioLogado !== sessao) return;
+                const conta = dados.administradores?.find(a => a.id === adminId);
+                if (conta !== admin || conta.ehDistribuidor) {
+                    alert('A conta foi atualizada. Fecha o formulário e abre-o novamente.');
+                    return;
+                }
+                const { licenca, packAtual, packEscalao, packBlocos, periodo, validadeComercial } = lerAlteracaoPack(conta);
+                conta.licenca = {
+                    ...licenca,
+                    codigo: licenca.codigo || gerarCodigoLicenca(),
+                    dataInicio: validadeComercial ? (licenca.dataInicio || Date.now()) : Date.now(),
+                    ativa: licenca.ativa !== false
+                };
+                aplicarPackAoAdmin(conta, packAtual, licenca.dataExpiracao, periodo);
+                conta.packEscalao = packEscalao;
+                conta.packBlocos = packBlocos;
+                await guardarDados(dados, { exigirServidor: true });
+                guardado = true;
+            } catch (error) {
+                alert('Não foi possível confirmar a alteração no servidor. Tenta novamente.');
+            } finally {
+                alteracaoPackEmCurso = false;
+                campos.forEach(campo => { campo.disabled = false; });
+            }
+            if (guardado && usuarioLogado === sessao) {
+                fecharAlterarPack();
+                renderizarTudo();
+                alert('Pack atualizado com sucesso.');
+            }
         }
 
         function desativarAdmin(adminId) {
@@ -25336,20 +25438,10 @@ async function salvarAdmin(e) {
                         <label>Empresa</label>
                         <input type="text" id="edit_admin_empresa" value="${escapeHtmlSimples(admin.empresa || '')}" />
                     </div>
-                    <div class="form-group" id="edit_admin_plano_bloco" style="display:${admin.ehDistribuidor ? 'none' : ''};">
-                        <label>Plano de Licença</label>
-                        <select id="edit_admin_plano">
-                            ${Object.keys(PLANOS).filter(k => !PLANOS_NAO_VENDAVEIS.includes(k)).map(k => `<option value="${k}" ${admin.licenca?.plano === k ? 'selected' : ''}>${PLANOS[k].label}${PLANOS[k].preco > 0 ? ' — ' + PLANOS[k].preco.toFixed(2) + '€' : ' — Grátis'}</option>`).join('')}
-                        </select>
-                        <label style="display:flex;align-items:center;gap:8px;font-weight:400;margin:8px 0 0;">
-                            <input type="checkbox" id="edit_admin_plano_renovar" style="width:auto;" onchange="if(this.checked)document.getElementById('edit_admin_recomecar').checked=false;" />
-                            Renovar/estender agora (soma os dias do plano ao que já falta)
-                        </label>
-                        <label style="display:flex;align-items:center;gap:8px;font-weight:400;margin:6px 0 0;">
-                            <input type="checkbox" id="edit_admin_recomecar" style="width:auto;" onchange="if(this.checked)document.getElementById('edit_admin_plano_renovar').checked=false;" />
-                            Recomeçar do zero a partir de hoje (ignora os dias que ainda faltam — usa isto ao emitir um contrato novo)
-                        </label>
-                        <div class="help-text">Mudar para um plano diferente também soma os dias ao que ainda falta, a não ser que já tenha expirado — nesse caso conta a partir de hoje. Sem marcar nenhuma caixa acima, reescolher o mesmo plano não altera a validade.</div>
+                    <div class="form-group" id="edit_admin_pack_bloco" style="display:${admin.ehDistribuidor ? 'none' : ''};">
+                        <label>Pack atual</label>
+                        <p>${escapeHtmlSimples(packDoAdmin(admin) ? packDescricao(admin) : 'Por atribuir')}</p>
+                        <button type="button" class="btn" onclick="fecharModalEditarAdmin(); abrirAlterarPackSuper(${escapeArgumentoEvento(admin.id)})">Alterar pack</button>
                     </div>
                     <div class="form-group" style="background:#fff7ed;padding:12px;border-radius:8px;">
                         <label><input type="checkbox" id="edit_admin_preco_fundador" ${admin.precoFundador ? 'checked' : ''} /> <i class="fas fa-star" style="color:#d97706;"></i> Preço Fundador (-10% permanente)</label>
@@ -25368,27 +25460,6 @@ async function salvarAdmin(e) {
                             <div class="help-text">Ele vai pagar-te este % a menos em cada licença/add-on de cliente que emitir. Fica com um painel próprio ("Distribuição") para criar e gerir os clientes dele — e não paga uma licença base para si próprio.</div>
                         </div>
                         ${admin.distribuidorId ? `<div class="help-text" style="margin-top:8px;"><i class="fas fa-diagram-project"></i> Este cliente foi criado por um distribuidor: <strong>${escapeHtmlSimples(dados.administradores?.find(a => a.id === admin.distribuidorId)?.nome || '—')}</strong></div>` : ''}
-                    </div>
-                    <div class="form-group" style="background:#eef6ff;padding:14px;border-radius:8px;border:1px solid #bfdbfe;">
-                        <label style="font-weight:700;color:#1e40af;"><i class="fas fa-box-open"></i> Pack (modelo novo)</label>
-                        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;">
-                            <select id="edit_admin_pack" onchange="_adminPackMudou('edit_admin')" style="flex:1;min-width:150px;">
-                                <option value="" ${!admin.packAtual ? 'selected' : ''}>— Sem pack (licenças à peça, em baixo) —</option>
-                                <option value="express" ${admin.packAtual === 'express' ? 'selected' : ''}>Express</option>
-                                <option value="expert" ${admin.packAtual === 'expert' ? 'selected' : ''}>Expert</option>
-                                <option value="pro" ${admin.packAtual === 'pro' ? 'selected' : ''}>Pro</option>
-                                <option value="pro_plus" ${admin.packAtual === 'pro_plus' ? 'selected' : ''}>Pro+</option>
-                                <option value="supreme" ${admin.packAtual === 'supreme' ? 'selected' : ''}>Supreme</option>
-                            </select>
-                            <select id="edit_admin_pack_escalao" style="width:130px;">
-                                <option value="5" ${(admin.packEscalao || '5') === '5' ? 'selected' : ''}>Até 5 func.</option>
-                                <option value="10" ${admin.packEscalao === '10' ? 'selected' : ''}>Até 10 func.</option>
-                                <option value="25" ${admin.packEscalao === '25' ? 'selected' : ''}>Até 25 func.</option>
-                                <option value="50" ${admin.packEscalao === '50' ? 'selected' : ''}>Até 50 func.</option>
-                                <option value="50+" ${admin.packEscalao === '50+' ? 'selected' : ''}>50+ (blocos)</option>
-                            </select>
-                        </div>
-                        <div class="help-text" style="margin-top:6px;">Ao mudar de pack, as licenças individuais em baixo são preenchidas conforme o pack ao guardar. Deixa "Sem pack" para gerires à peça.</div>
                     </div>
                     <div class="form-group">
                         <label>Licença de Contratos de Manutenção</label>
@@ -25487,7 +25558,7 @@ async function salvarAdmin(e) {
         }
 
         function _editAdminToggleDistribuidor(checked) {
-            const blocoPlano = document.getElementById('edit_admin_plano_bloco');
+            const blocoPlano = document.getElementById('edit_admin_pack_bloco');
             const blocoDesc = document.getElementById('edit_admin_desconto_bloco');
             if (blocoPlano) blocoPlano.style.display = checked ? 'none' : '';
             if (blocoDesc) blocoDesc.style.display = checked ? 'block' : 'none';
@@ -25543,37 +25614,11 @@ async function salvarAdmin(e) {
                         ativa: true
                     };
                 }
-            } else {
-                const novoPlano = document.getElementById('edit_admin_plano')?.value;
-                const _renovarMesmoPlano = document.getElementById('edit_admin_plano_renovar')?.checked;
-                const _recomecarDoZero = document.getElementById('edit_admin_recomecar')?.checked;
-                const packSelecionado = document.getElementById('edit_admin_pack')?.value;
-                const soMudaCapacidadePack = PACKS[packSelecionado] && admin.licenca && !_renovarMesmoPlano && !_recomecarDoZero;
-                if (novoPlano && PLANOS[novoPlano] && (admin.licenca?.plano !== novoPlano || _renovarMesmoPlano || _recomecarDoZero)) {
-                    const p = PLANOS[novoPlano];
-                    const now = Date.now();
-                    // "Recomeçar do zero": ignora deliberadamente quantos dias ainda faltavam —
-                    // útil quando um período informal (trial, teste manual) passa a ser um
-                    // contrato a sério e a contagem deve começar mesmo a partir de hoje, em vez
-                    // de somar por cima do que restava.
-                    const baseDateEdit = _recomecarDoZero ? now : ((admin.licenca?.dataExpiracao && admin.licenca.dataExpiracao > now) ? admin.licenca.dataExpiracao : now);
-                    admin.licenca = {
-                        codigo: admin.licenca?.codigo || gerarCodigoLicenca(),
-                        plano: novoPlano,
-                        dataInicio: _recomecarDoZero ? now : (admin.licenca?.dataInicio || now),
-                        dataExpiracao: soMudaCapacidadePack ? admin.licenca.dataExpiracao : baseDateEdit + p.dias * 24 * 60 * 60 * 1000,
-                        dias: p.dias,
-                        maxFuncionarios: p.funcionarios,
-                        ativa: true
-                    };
-                }
+            } else if (admin.licenca?.plano === 'distribuidor') {
+                // A validade da conta de distribuição termina ao retirar esse perfil.
+                admin.licenca = { ...admin.licenca, dataExpiracao: Date.now() };
             }
-            // Licença de contratos de manutenção
-            // "Recomeçar do zero" também deve valer para os add-ons, não só para a licença base —
-            // senão, ao marcar essa caixa, o CRM/Frota/Armazém/Contratos/ERP continuavam a somar
-            // por cima dos dias que ainda faltavam, em vez de recomeçar mesmo a partir de hoje.
-            const _recomecarDoZeroAddons = document.getElementById('edit_admin_recomecar')?.checked;
-            const _baseRenovE = (expAtual) => _recomecarDoZeroAddons ? Date.now() : ((expAtual && expAtual > Date.now()) ? expAtual : Date.now());
+            const _baseRenovE = expAtual => Math.max(Number(expAtual) || 0, Date.now());
             const contratosSel = document.getElementById('edit_admin_contratos')?.value || '';
             if (contratosSel === 'mensal' || contratosSel === 'anual') {
                 if (admin.contratosPlano !== contratosSel) {
@@ -25684,24 +25729,6 @@ async function salvarAdmin(e) {
                 func.nome = nome;
                 func.email = email;
                 if (senha) func.senha = senha;
-            }
-            // Pack (modelo novo) — os seletores de licença já foram lidos acima; aqui grava-se o
-            // pack e as suas flags. Mudar de/para "Sem pack" também é respeitado.
-            const packSelE = document.getElementById('edit_admin_pack')?.value || '';
-            if (packSelE && PACKS[packSelE]) {
-                // Mudança de pack pelo formulário: os módulos de licença já foram tratados pelos
-                // seletores lá em cima (o _adminPackMudou limpa-os e volta a ligar os do pack
-                // novo), mas as flags (Express, Painel TV, Obras avançado...) não têm seletor —
-                // desligam-se aqui as que o pack anterior dava e o novo não dá.
-                if (admin.packAtual && admin.packAtual !== packSelE) {
-                    packDiferencaAoMudar(admin.packAtual, packSelE).flags.forEach(k => { admin[k] = false; });
-                }
-                if (admin.packAtual !== packSelE) aplicarPackAoAdmin(admin, packSelE, admin.licenca?.dataExpiracao, packPeriodo(admin));
-                admin.packAtual = packSelE;
-                admin.packEscalao = document.getElementById('edit_admin_pack_escalao')?.value || '5';
-                Object.entries(PACKS[packSelE].flags || {}).forEach(([k, v]) => { admin[k] = v; });
-            } else {
-                admin.packAtual = null; // voltou a "sem pack" — gestão à peça
             }
             guardarDados(dados);
             fecharModalEditarAdmin();

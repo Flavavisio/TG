@@ -32,7 +32,7 @@ for (const entry of ['index.html', 'login.html']) {
             _addonsAtivosDe: () => [],
             _valorTotalLicenca: () => 29.99,
             packDoAdmin: () => 'pro_plus',
-            abrirModalEditarAdmin: id => calls.push(['editar', id]),
+            abrirAlterarPackSuper: id => calls.push(['pack', id]),
             _editarDataVencimentoAddon: (id, field) => calls.push(['validade', id, field]),
             guardarDados: async () => {},
             _guardarCacheLocal: async () => {},
@@ -162,9 +162,9 @@ for (const entry of ['index.html', 'login.html']) {
         const formatter = new Intl.DateTimeFormat('pt-PT', { dateStyle: 'short' });
         assert.equal(shownDate('Início da licença'), formatter.format(admins[0].licenca.dataInicio));
         assert.equal(shownDate('Fim da licença'), formatter.format(admins[0].licenca.dataExpiracao));
-        click('[data-action="license-plan"]');
+        click('[data-action="license-pack"]');
         click('[data-action="license-date"]');
-        assert.deepEqual(calls.slice(3, 5), [['editar', 'a'], ['validade', 'a', 'licenca']]);
+        assert.deepEqual(calls.slice(3, 5), [['pack', 'a'], ['validade', 'a', 'licenca']]);
         click('[data-action="license-email"]');
         await settle();
         assert.deepEqual(calls[5], ['pagamento', admins[0].email, 'Pack Pro+', 102.49, 'TG-TESTE']);
@@ -284,3 +284,84 @@ test('Super Admin loads only management tables at login and on the 30s refresh',
     assert.equal(initial.administradores[0].nome, 'Edição local');
     assert.equal(context.pending(), 1);
 });
+
+for (const entry of ['index.html', 'login.html']) {
+    test(`${entry}: alterar pack calcula o anual e guarda o período e os módulos do pack`, async t => {
+        const dom = new JSDOM(read(entry), { runScripts: 'outside-only' });
+        t.after(() => dom.window.close());
+        const win = dom.window;
+        const now = Date.now();
+        const day = 86400000;
+        const admin = {
+            id: 'a', nome: 'Empresa de teste', packAtual: 'pro', packEscalao: '5',
+            licenca: { codigo: 'TG', plano: '30_5', dias: 30, maxFuncionarios: 5, ativa: false, dataExpiracao: now + 5 * day }
+        };
+        const legacy = { id: 'b', nome: 'Conta antiga', licenca: { plano: '365_25', dias: 365, maxFuncionarios: 25, dataExpiracao: now + 20 * day } };
+        let passwordOk = false;
+        let saves = 0;
+        Object.assign(win, {
+            usuarioLogado: { role: 'superadmin' },
+            dados: { administradores: [admin, legacy] },
+            escapeHtmlSimples: String,
+            alert() {},
+            renderizarTudo() {},
+            async guardarDados(_, options) { assert.equal(options.exigirServidor, true); saves++; },
+            supa: { functions: { async invoke(name) {
+                assert.equal(name, 'verificar-senha-superadmin');
+                return { data: { ok: passwordOk } };
+            } } }
+        });
+        const app = read('app-principal.js');
+        const slice = (from, to) => app.slice(app.indexOf(from), app.indexOf(to, app.indexOf(from)));
+        win.eval([
+            slice('function ehPlanoDemo(', '        function gerarCodigoLicenca('),
+            slice('function valorBaseCobradoDe(', '        // ============================================================='),
+            slice('const PACKS =', '        // Quando o super admin escolhe um pack'),
+            slice('let alterarPackAdminId', '        function desativarAdmin('),
+            slice('function _renPackFmt(', '        // Total ='),
+        ].join('\n'));
+        const el = selector => win.document.querySelector(selector);
+        const change = (selector, value) => {
+            el(selector).value = value;
+            el(selector).dispatchEvent(new win.Event('input', { bubbles: true }));
+        };
+        const submit = async () => {
+            el('#modalAlterarPackForm button[type="submit"]').click();
+            await new Promise(resolve => setImmediate(resolve));
+        };
+
+        win.abrirAlterarPackSuper('a');
+        assert.equal(el('#ap_pack').value, 'pro');
+        assert.equal(el('#ap_periodo').value, 'mensal');
+        assert.equal(el('#ap_pack').parentElement.nextElementSibling.querySelector('select'), el('#ap_periodo'));
+        assert.equal(el('#ap_plano'), null);
+        assert.match(el('#ap_preco').textContent, /72,49\s*€\/mês/);
+        change('#ap_periodo', 'anual');
+        assert.match(el('#ap_preco').textContent, /782,89\s*€\/ano/);
+        change('#ap_blocos', '1');
+        assert.match(el('#ap_preco').textContent, /836,89\s*€\/ano/);
+        el('#ap_senha').value = 'teste';
+        await submit();
+        assert.equal(saves, 0);
+        assert.equal(admin.licenca.plano, '30_5');
+
+        passwordOk = true;
+        await submit();
+        assert.equal(saves, 1);
+        assert.equal(admin.licenca.plano, '365_10');
+        assert.equal(admin.licenca.dias, 365);
+        assert.equal(admin.licenca.maxFuncionarios, 10);
+        assert.equal(admin.licenca.dataExpiracao, now + 370 * day);
+        assert.equal(admin.licenca.ativa, false);
+        assert.equal(admin.assistPlano, 'anual');
+        assert.equal(admin.assistExpiracao, admin.licenca.dataExpiracao);
+        assert.equal(admin.packBlocos, 1);
+        assert.equal(el('#modalAlterarPackOverlay').classList.contains('open'), false);
+
+        win.abrirAlterarPackSuper('b');
+        assert.equal(el('#ap_pack').value, '');
+        assert.equal(el('#ap_periodo').value, 'anual');
+        assert.equal(el('#ap_escalao').value, '25');
+        assert.equal(legacy.packAtual, undefined);
+    });
+}

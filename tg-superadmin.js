@@ -285,7 +285,7 @@
             <div class="tg-sa-actions">
                 ${button('Editar administrador', 'edit', admin.id)}
                 ${admin.licenca ? button('Editar validade', 'license-date', admin.id) : ''}
-                ${button('Alterar pack ou plano', 'license-plan', admin.id)}
+                ${admin.ehDistribuidor ? '' : button('Alterar pack', 'license-pack', admin.id)}
                 ${admin.licenca && admin.email ? button('Enviar e-mail de pagamento', 'license-email', admin.id) : ''}
                 ${admin.licenca ? button(admin.ativo ? 'Suspender licença' : 'Reativar licença', 'license-access', admin.id, 'tg-sa-license-access') : ''}
                 ${pending ? button('Confirmar pagamento', 'pay', admin.id, 'tg-sa-primary') : ''}
@@ -483,12 +483,7 @@
                 };
                 return;
             }
-            case 'license-plan': {
-                abrirModalEditarAdmin(value);
-                const field = document.getElementById(packDoAdmin(byId(value)) ? 'edit_admin_pack' : 'edit_admin_plano');
-                field?.focus();
-                return;
-            }
+            case 'license-pack': abrirAlterarPackSuper(value); return;
             case 'license-email':
             case 'license-access': void manageLicense(action, byId(value)); return;
             case 'renew': renovarLicenca(value); return;
