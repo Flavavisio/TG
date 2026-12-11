@@ -1,11 +1,44 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs');
 const {JSDOM}=require('jsdom');
 const source=fs.readFileSync('tg-technician.js','utf8');
+test('technician focus shows contract and installation below the client in the same font and size',()=>{
+ const w=setup();try{
+  w.dados.locais=[{id:'l',adminId:'a',clienteId:'c',nome:'Loja <Centro>'}];
+  w.dados.contratos=[{id:'ct',adminId:'a',clienteId:'c',localId:'l',numero:'INTERNO/42 <C>'}];
+  w.dados.servicos[0].contratoId='ct';
+  const style=w.document.createElement('style');style.textContent=fs.readFileSync('tg-technician.css','utf8');w.document.head.append(style);
+  const host=w.document.createElement('div');host.innerHTML=w.TGTechnician.focusHTML(w.TGTechnician.jobs()[0]);w.document.body.append(host);
+  const lines=[...host.querySelectorAll('.tgt-focus > .tgt-client')];
+  assert.deepEqual(lines.map(p=>p.textContent),['Cliente','Contrato: INTERNO/42 <C>','Instalação: Loja <Centro>']);
+  for(const p of lines.slice(1)){
+   const actual=w.getComputedStyle(p),expected=w.getComputedStyle(lines[0]);
+   assert.equal(actual.fontSize,expected.fontSize);assert.equal(actual.fontFamily,expected.fontFamily);assert.equal(actual.fontWeight,expected.fontWeight);
+  }
+  assert.equal(host.querySelectorAll('img,script').length,0);
+  const list=w.document.createElement('div');list.innerHTML=w.TGTechnician.rowHTML(w.TGTechnician.jobs()[0]);
+  assert.match(list.querySelector('.tgt-contract').textContent,/INTERNO\/42 <C>/);assert.match(list.querySelector('.tgt-installation').textContent,/Loja <Centro>/);
+  w.dados.contratos[0].numero='ALTERADO';assert(w.TGTechnician.focusHTML(w.TGTechnician.jobs()[0]).includes('Contrato: ALTERADO'));
+ }finally{w.close();}
+});
+
+test('employee and supervisor see only contracts at their assigned installation, with Sede and no-contract fallbacks',()=>{
+ for(const role of ['funcionario','encarregado']){const w=setup();try{
+  w.usuarioLogado.role=role;
+  w.dados.locais=[{id:'l',adminId:'a',clienteId:'c',nome:'Loja'}];
+  w.dados.contratos=[{id:'ct',adminId:'a',clienteId:'c',localId:'l',numero:'LOJA-42'},{id:'sede',adminId:'a',clienteId:'c',numero:'SEDE-1'},{id:'foreign',adminId:'b',clienteId:'c',localId:'l',numero:'SECRET'}];
+  const main=fs.readFileSync('app-principal.js','utf8');w.eval(['_contratoLocalIds','_contratoAbrangeLocal','_contratosDaInstalacao'].map(name=>main.match(new RegExp('        (?:async )?function '+name+'\\([^]*?\\n        \\}'))[0]).join('\n'));
+  let html=w.TGTechnician.focusHTML(w.TGTechnician.jobs()[0]);assert(html.includes('Contrato: LOJA-42'));assert(!html.includes('SEDE-1'));assert(!html.includes('SECRET'));
+  w.dados.servicos[0].localId=null;html=w.TGTechnician.focusHTML(w.TGTechnician.jobs()[0]);assert(html.includes('Instalação: Sede'));assert(html.includes('Contrato: SEDE-1'));
+  w.dados.contratos=[];assert(w.TGTechnician.focusHTML(w.TGTechnician.jobs()[0]).includes('Contrato: —'));
+  w.dados.servicos[0].localId='foreign';w.dados.locais.push({id:'foreign',adminId:'b',clienteId:'c',nome:'OTHER SITE'});html=w.TGTechnician.focusHTML(w.TGTechnician.jobs()[0]);assert(!html.includes('OTHER SITE'));assert(html.includes('Instalação indisponível'));
+ }finally{w.close();}}
+});
+
 function setup(){
  const w=new JSDOM(`<div id="cardsGrid"><div class="card-principal" data-card="servicos"></div></div><div id="modalGenericoOverlay"><h2 id="modalGenericoTitulo"></h2><form id="modalGenericoForm"><div id="modalGenericoCampos"></div><div class="modal-actions"><button class="btn-success">Guardar</button></div></form></div><div id="modalOverlay" class="open"><form id="modalForm"><div id="modalCampos"><div class="form-group"><textarea id="fo_descricao" required style="font-size:12px!important">Trabalho já escrito</textarea></div><div class="form-group"><input id="fo_data" type="date" value="2026-10-27" style="font-size:14px"></div><div class="form-group"><input id="check" type="checkbox"></div></div><button id="modalSubmitBtn">Guardar</button></form></div>`,{url:'https://example.com/Testetg/login.html',runScripts:'outside-only'}).window;
  w.innerWidth=390;w.usuarioLogado={id:'f',adminId:'a',role:'funcionario',nome:'Vanda Ribeiro'};
  w.dados={funcionarios:[{id:'f',adminId:'a',nome:'Vanda Ribeiro'}],encarregados:[],servicos:[{id:'os',adminId:'a',funcionariosIds:['f'],data:'2026-10-27',clienteId:'c',localId:'l',descricao:'Serviço'}],clientes:[{id:'c',adminId:'a',nome:'Cliente'}],ponto:[],obras:[],obraPontoLonga:[]};
- Object.assign(w,{expressAtivo:()=>false,adminDoUtilizador:()=>({id:'a'}),_licencaValidaTenant:()=>true,getDataHoje:()=> '2026-10-27',_pausaAlmocoPendente:()=>null,_montarMenuInferiorMobile(){},_mostrarInicioConteudo(){}});
+ Object.assign(w,{expressAtivo:()=>false,adminDoUtilizador:()=>({id:'a'}),_licencaValidaTenant:()=>true,pontoAssiduidadeAtivo:()=>false,getDataHoje:()=> '2026-10-27',_pausaAlmocoPendente:()=>null,_montarMenuInferiorMobile(){},_mostrarInicioConteudo(){}});
  w.entryCalls=[];w.errors=[];w.picarPontoOS=(...args)=>w.entryCalls.push(args);w.mostrarErro=msg=>w.errors.push(msg);
  w.allowed=true;w.opened=[];w.TGPassport={scope:(c,l)=>w.allowed?{customerId:c,localId:l}:null,open:(...args)=>w.opened.push(args)};
  const instrumented=source.replace('window.TGTechnician={refresh,jobs,todayJobs,weekJobs,enabled};refresh();','window.TGTechnician={refresh,home,workList,worksList,more,fleet,enabled,jobs,completed,jobState,rowHTML,focusHTML,avatarHTML,notes,openPassport,protectFieldFont,installWizard,removeWizard,wizards};');
@@ -24,11 +57,11 @@ test('notes links to the exact assigned installation and rechecks access when op
  const w=setup();try{const job=w.TGTechnician.jobs()[0];w.TGTechnician.notes(job);const b=w.document.querySelector('[data-tgt-action=passport]');assert(b);assert(b.textContent.includes('Ver passaporte de instalação'));b.click();assert.deepEqual(w.opened,[['c','l']]);assert(!w.document.getElementById('modalGenericoOverlay').classList.contains('open'));w.allowed=false;w.TGTechnician.openPassport(job);assert.equal(w.opened.length,1);w.TGTechnician.notes(job);assert.equal(w.document.querySelector('[data-tgt-action=passport]'),null);}finally{w.close();}
 });
 test('worksheet fields are at least 16px before focus and restoration preserves text and native styles',()=>{
- const w=setup();try{w.TGTechnician.installWizard();const form=w.document.getElementById('modalForm'),wizard=w.TGTechnician.wizards.get(form);assert(wizard);const description=w.document.getElementById('fo_descricao');assert.equal(description.style.getPropertyValue('font-size'),'16px');assert.equal(description.style.getPropertyPriority('font-size'),'important');const dynamic=w.document.createElement('input');dynamic.style.fontSize='11px';wizard.pages[1].appendChild(dynamic);dynamic.dispatchEvent(new w.Event('pointerdown',{bubbles:true}));assert.equal(dynamic.style.fontSize,'16px');w.TGTechnician.removeWizard(wizard);assert.equal(description.value,'Trabalho já escrito');assert.equal(description.style.fontSize,'12px');assert.equal(description.style.getPropertyPriority('font-size'),'important');assert.equal(w.document.getElementById('fo_data').value,'2026-10-27');}finally{w.close();}
+ const w=setup();try{w.TGTechnician.installWizard();const form=w.document.getElementById('modalForm'),wizard=w.TGTechnician.wizards.get(form);assert(wizard);const description=w.document.getElementById('fo_descricao');assert.equal(description.style.getPropertyValue('font-size'),'max(16px, var(--tg-form-focus-min, 16px))');assert.equal(description.style.getPropertyPriority('font-size'),'important');const dynamic=w.document.createElement('input');dynamic.style.fontSize='11px';wizard.pages[1].appendChild(dynamic);dynamic.dispatchEvent(new w.Event('pointerdown',{bubbles:true}));assert.equal(dynamic.style.fontSize,'max(16px, var(--tg-form-focus-min, 16px))');w.TGTechnician.removeWizard(wizard);assert.equal(description.value,'Trabalho já escrito');assert.equal(description.style.fontSize,'12px');assert.equal(description.style.getPropertyPriority('font-size'),'important');assert.equal(w.document.getElementById('fo_data').value,'2026-10-27');}finally{w.close();}
 });
 test('avatar, wizard scale correction and refreshed CSS are included in both app entry points',()=>{
  const css=fs.readFileSync('tg-technician.css','utf8');assert(css.includes('.tgt-avatar'));assert(css.includes('animation:none!important;transform:none!important'));assert(source.includes('${avatarHTML()}</header>'));
- for(const file of ['index.html','login.html']){const html=fs.readFileSync(file,'utf8');assert(html.includes('tg-technician.js?v=1.9.0-individual-os'));assert(html.includes('tg-technician.css?v=1.8.0-exit-centered'));const responsive=html.match(/responsive-device\.css\?v=\d+/)?.[0];assert(responsive&&fs.readFileSync('sw.js','utf8').includes(responsive));assert(!html.includes('user-scalable=no'));}
+ for(const file of ['index.html','login.html']){const html=fs.readFileSync(file,'utf8');assert(html.includes('tg-technician.js?v=1.12.0-contrato-instalacao'));assert(html.includes('tg-technician.css?v=1.10.0-contrato-instalacao'));const responsive=html.match(/responsive-device\.css\?v=\d+/)?.[0];assert(responsive&&fs.readFileSync('sw.js','utf8').includes(responsive));assert(!html.includes('user-scalable=no'));}
 });
 
 test('the intervention toolbar opens the installation passport directly without a notes dialog',()=>{

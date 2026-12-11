@@ -37096,7 +37096,7 @@ window._relPrefill = function(msg){
                                     </label>
                                     <div class="help-text">Se sim, ativa os registos ANEPC, registo prévio e o logótipo da entidade certificadora, usados nos relatórios de especialidade.</div>
                                 </div>
-                                ${usuarioLogado.role === 'admin' && admin?.areasNegocio?.includes('seguranca')
+                                ${['admin', 'subadmin'].includes(usuarioLogado.role) && admin?.areasNegocio?.includes('seguranca')
                                     ? '<div id="perf_cra" class="form-group ff-span2"></div>' : ''}
                                 <div class="form-group ff-span2">
                                     <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">

@@ -71,9 +71,9 @@
     }
 
     function configureProfile(host) {
-        if (!host || !eligible() || !isAdmin()) return;
+        if (!host || !eligible()) return;
         const key = session();
-        const state = { original: null, dirty: false, busy: false };
+        const state = { key, original: null, dirty: false, busy: false };
         profileStates.set(host, state);
         host.textContent = 'A carregar opções CRA…';
         const load = async () => {
@@ -100,7 +100,7 @@
                     host.querySelector('[data-cra-schedule]').hidden = !enabled.checked;
                     day.hidden = frequency.value !== 'semanal';
                     time.hidden = frequency.value === 'sem';
-                    models.hidden = !state.original?.ativo;
+                    models.hidden = !isAdmin() || !state.original?.ativo;
                 }
                 updateVisibility();
                 host.onchange = () => {
@@ -121,7 +121,7 @@
     async function saveProfile(host) {
         const state = profileStates.get(host);
         if (!state?.dirty) return true;
-        if (!isAdmin() || !eligible() || state.busy) return false;
+        if (!eligible() || state.key !== session() || !host.isConnected || state.busy) return false;
         const tenant = company();
         const status = host.querySelector('[data-cra-profile-status]');
         const ativo = host.querySelector('[data-cra-enabled]').checked;
@@ -140,7 +140,9 @@
             const table = supa.from('cra_configuracoes');
             const query = state.original ? table.update(values).eq('admin_id', tenant)
                 : table.insert({ admin_id: tenant, ...values });
-            state.original = await result(query.select('ativo,frequencia,hora,dia_semana').single());
+            const saved = await result(query.select('ativo,frequencia,hora,dia_semana').single());
+            if (state.key !== session() || !host.isConnected) return false;
+            state.original = saved;
             state.dirty = false;
             void refreshAfterWrite();
             return true;

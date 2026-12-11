@@ -129,7 +129,23 @@
     function rowHTML(job,action) {
         if (job.recoveryOnly) return button('Regularizar saída da obra','exit',job);
         const [state,text]=jobState(job);
-        return `<button type="button" class="tgt-job tgt-job--${state}" data-tgt-action="${action|| (completed(job)?'details':'choose')}" data-tgt-kind="${job.kind}" data-tgt-id="${esc(job.id)}"><span class="tgt-job-time">${esc(job.hour|| (job.kind==='obra'?'Obra':'Sem hora'))}</span><span><strong>${esc(job.title)}</strong><small>${esc(job.client)} · ${esc(label(job))}</small></span><span class="tgt-job-state">${esc(text)}</span></button>`;
+        const context=jobSiteDetails(job);
+        return `<button type="button" class="tgt-job tgt-job--${state}" data-tgt-action="${action|| (completed(job)?'details':'choose')}" data-tgt-kind="${job.kind}" data-tgt-id="${esc(job.id)}"><span class="tgt-job-time">${esc(job.hour|| (job.kind==='obra'?'Obra':'Sem hora'))}</span><span><strong>${esc(job.title)}</strong><small>${esc(job.client)} · ${esc(label(job))}</small><small class="tgt-contract">Contrato: ${esc(context.contract)}</small><small class="tgt-installation">Instalação: ${esc(context.installation)}</small></span><span class="tgt-job-state">${esc(text)}</span></button>`;
+    }
+    function jobSiteDetails(job) {
+        const row=job.row || {};
+        const obra=job.kind==='os' && row.obraId ? rows('obras').find(o=>o.id===row.obraId) : null;
+        const clienteId=row.clienteId || obra?.clienteId;
+        const client=rows('clientes').find(c=>c.id===clienteId && !c.apagadoSuperAdmin);
+        if(!client)return {contract:'—',installation:'—'};
+        const localId=row.localId !== undefined ? row.localId : (obra?.clienteId===clienteId ? obra.localId : null);
+        const local=localId ? rows('locais').find(l=>l.id===localId && l.clienteId===clienteId && !l.apagadoSuperAdmin) : null;
+        const installation=localId ? local?.nome || 'Instalação indisponível' : 'Sede';
+        const contratoId=row.contratoId;
+        const contracts=contratoId
+            ? rows('contratos').filter(c=>c.id===contratoId && c.clienteId===clienteId && !c.apagadoSuperAdmin)
+            : typeof _contratosDaInstalacao==='function' ? _contratosDaInstalacao(clienteId,localId) : [];
+        return {installation,contract:[...new Set(contracts.map(c=>String(c.numero || '').trim()).filter(Boolean))].join(', ') || '—'};
     }
     function todayListHTML(list,title='OS de hoje',readOnly=false) {
         return `<section class="tgt-today-list" aria-label="${esc(title)}"><div class="tgt-section-head"><h3>${esc(title)}</h3><span>${list.length} ${list.length===1?'serviço':'serviços'}</span></div>${list.length?list.map(job=>rowHTML(job,readOnly?'weekly-details':null)).join(''):'<p class="tgt-message">Sem serviços atribuídos para este dia.</p>'}</section>`;
@@ -151,7 +167,10 @@
             && _entradaOSPendenteSincronizacao(job.row,job.open);
         const info=open?'Entrada registada às '+job.open.entrada+(job.open.data!==today()?' · '+job.open.data.split('-').reverse().join('/'):'')
             +(pendente?' · A aguardar sincronização':''):attendance()&&!clock&&!resume?'Regista primeiro a entrada no dia para iniciares a intervenção.':'';
+        const context=jobSiteDetails(job);
         return `<section class="tgt-focus" aria-label="Intervenção em destaque"><div class="tgt-focus-head"><span class="tgt-badge">${status}${job.hour?' · '+esc(job.hour):''}</span><span>${esc(label(job))}</span></div><h3>${esc(job.title)}</h3><p class="tgt-client">${esc(job.client)}</p>
+            <p class="tgt-client tgt-contract">Contrato: ${esc(context.contract)}</p>
+            <p class="tgt-client tgt-installation">Instalação: ${esc(context.installation)}</p>
             ${job.address?`<div class="tgt-location">${icon('location-dot')}<span>${esc(job.address)}</span></div>`:''}
             ${job.row.observacoes?`<div class="tgt-access">${icon('circle-info')}<p>${esc(job.row.observacoes)}</p></div>`:''}
             ${info?`<p class="tgt-focus-info">${esc(info)}</p>`:''}
