@@ -34,6 +34,132 @@
     const installations = new Set();
     let snapshot = null;
     let refreshTask;
+    let listState = null;
+    const listId = 'contratos-prestacao';
+    const canOpenList = () => eligible() && (typeof _licencaValidaTenant !== 'function' || _licencaValidaTenant())
+        && snapshot?.key === session() && snapshot.config?.ativo === true;
+    const contractLabel = row => [row.numero, row.nome].filter(Boolean).join(' · ');
+
+    function syncMenu() {
+        const allowed = canOpenList();
+        document.querySelectorAll('dialog.tg-cra-dialog[open]').forEach(dialog => {
+            if (dialog.dataset.craSession !== session()) closeDialog(dialog);
+        });
+        const card = document.querySelector('#cardsGrid [data-card="contratos-prestacao"]');
+        const changed = card && card.classList.contains('hidden-card') === allowed;
+        card?.classList.toggle('hidden-card', !allowed);
+        const section = document.getElementById('secao-' + listId);
+        if (!allowed) {
+            const wasActive = section?.classList.contains('active');
+            section?.classList.remove('active');
+            section?.replaceChildren();
+            listState = null;
+            if (wasActive && typeof irParaInicio === 'function') irParaInicio();
+        }
+        if (changed) {
+            window.TGNavigation?.refresh();
+            if (typeof construirSidebar === 'function') construirSidebar();
+            window.TGNexus?.refresh();
+        }
+    }
+
+    function prepareList() {
+        if (!canOpenList()) { syncMenu(); return false; }
+        let root = document.getElementById('secao-' + listId);
+        if (!root) {
+            root = document.createElement('section'); root.id = 'secao-' + listId;
+            root.className = 'section-container tg-cps-section'; document.body.append(root);
+        }
+        if (listState?.key !== session() || !root.querySelector('[data-cps-results]')) {
+            listState = { key: session(), root, rows: [], pending: new Map(), loading: null };
+            root.innerHTML = `<div class="section-header"><h2><i class="fas fa-file-contract"></i> Contratos de prestação de serviços</h2>
+                <div class="tg-cra-actions">${isAdmin() ? button('Modelos', 'data-cps-models') : ''}${button('Novo contrato', 'data-cps-new', 'primary')}</div></div>
+                <div class="tg-cps-filters"><label>Pesquisar<input type="search" data-cps-search placeholder="Número, contrato, cliente ou instalação"></label>
+                <label>Estado<select data-cps-state><option value="">Todos os estados</option>${selectOptions(statuses, '')}</select></label>
+                <label>Documentação e informação<select data-cps-missing><option value="">Todos os contratos</option><option value="missing">Com itens em falta</option><option value="complete">Completos</option></select></label>
+                ${button('Atualizar', 'data-cps-refresh')}</div>
+                <p data-cps-status role="status"></p><p data-cps-count class="help-text"></p><div data-cps-results></div>`;
+            root.oninput = event => { if (event.target.matches('[data-cps-search]')) renderList(); };
+            root.onchange = event => { if (event.target.matches('[data-cps-state], [data-cps-missing]')) renderList(); };
+            root.onclick = event => {
+                if (!canOpenList()) { syncMenu(); return; }
+                const pressed = event.target.closest('button'); if (!pressed) return;
+                if (pressed.hasAttribute('data-cps-new')) return newFromList();
+                if (pressed.hasAttribute('data-cps-models')) return openModels();
+                if (pressed.hasAttribute('data-cps-refresh')) return loadList();
+                if (pressed.hasAttribute('data-cps-index')) {
+                    const row = listState?.rows[Number(pressed.dataset.cpsIndex)];
+                    if (row?.admin_id === company()) void openContract(row.cliente_id, row.local_id, row.id);
+                }
+            };
+        }
+        void loadList();
+        return true;
+    }
+
+    function renderList() {
+        const state = listState; if (!state || state.key !== session() || !canOpenList()) return;
+        const { root } = state;
+        const norm = value => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+        const query = norm(root.querySelector('[data-cps-search]').value).trim();
+        const wantedState = root.querySelector('[data-cps-state]').value;
+        const wantedMissing = root.querySelector('[data-cps-missing]').value;
+        const rows = state.rows.map((row, index) => ({ row, index, missing: state.pending.get(row.id) || missingItems(row) }))
+            .filter(({ row, missing }) => (!wantedState || row.estado === wantedState)
+                && (!wantedMissing || (wantedMissing === 'missing' ? missing.length > 0 : missing.length === 0))
+                && (!query || norm(contractLabel(row) + ' ' + installationLabel(row.cliente_id, row.local_id)).includes(query)));
+        root.querySelector('[data-cps-count]').textContent = `${rows.length} de ${state.rows.length} contratos`;
+        const missingHTML = missing => missing.length
+            ? `<span class="tg-cps-missing">${missing.length} ${missing.length === 1 ? 'item em falta' : 'itens em falta'}</span><ul>${missing.map(item => `<li>${esc(item)}</li>`).join('')}</ul>`
+            : '<span class="tg-cps-complete">Documentação e informação completas</span>';
+        root.querySelector('[data-cps-results]').innerHTML = rows.length ? `<div class="table-wrapper"><table class="tg-cps-table"><thead><tr><th>N.º do contrato</th><th>Contrato</th><th>Cliente / Instalação</th><th>Estado</th><th>Documentação e informação</th><th>Ações</th></tr></thead><tbody>${rows.map(({ row, index, missing }) => `<tr><td>${esc(row.numero || '—')}</td><td><strong>${esc(row.nome)}</strong><small>${esc(row.modelo_nome)}</small></td><td>${esc(installationLabel(row.cliente_id, row.local_id))}</td><td>${esc(statuses[row.estado] || row.estado)}</td><td>${missingHTML(missing)}</td><td>${button('Abrir contrato', `data-cps-index="${index}"`)}</td></tr>`).join('')}</tbody></table></div>`
+            : '<p class="help-text">Sem contratos para os filtros selecionados.</p>';
+    }
+
+    function loadList() {
+        const state = listState;
+        if (!state || state.key !== session() || !canOpenList()) return Promise.resolve();
+        if (state.loading) return state.loading;
+        const current = () => listState === state && state.key === session() && canOpenList() && state.root.isConnected;
+        message(state.root.querySelector('[data-cps-status]'), 'A carregar contratos…');
+        state.loading = (async () => {
+            try {
+                const [rows, pending] = await Promise.all([
+                    readPages((from, to) => supa.from('cra_contratos').select('*').eq('admin_id', company()).order('numero').order('id').range(from, to)),
+                    readPages((from, to) => supa.from('cra_pendencias').select('id,itens').eq('admin_id', company()).order('id').range(from, to))
+                ]);
+                if (!current()) return;
+                state.rows = rows.filter(row => row.admin_id === company());
+                state.pending = new Map(pending.map(row => [row.id, row.itens]));
+                renderList(); message(state.root.querySelector('[data-cps-status]'), '');
+            } catch {
+                if (current()) message(state.root.querySelector('[data-cps-status]'), 'Não foi possível carregar os contratos. Clica em Atualizar para tentar novamente.');
+            }
+        })().finally(() => { state.loading = null; });
+        return state.loading;
+    }
+
+    function newFromList() {
+        if (!canOpenList()) return;
+        const view = showDialog('Novo contrato de prestação de serviços');
+        const clients = (dados.clientes || []).filter(c => c.adminId === company() && !c.apagadoSuperAdmin)
+            .sort((a, b) => String(a.nome).localeCompare(String(b.nome), 'pt', { numeric: true }));
+        view.body.innerHTML = `<form class="tg-cra-stack"><label>Cliente<select name="cliente" required><option value="">Escolher cliente</option>${clients.map(c => `<option value="${esc(c.id)}">${esc(_clienteLabel(c))}</option>`).join('')}</select></label>
+            <label>Instalação<select name="local" disabled><option value="">Sede</option></select></label><p data-status role="status"></p><footer><button type="submit" class="btn btn-primary">Continuar</button></footer></form>`;
+        const form = view.body.querySelector('form');
+        form.elements.cliente.onchange = () => {
+            const clientId = form.elements.cliente.value;
+            const locals = (dados.locais || []).filter(l => l.adminId === company() && l.clienteId === clientId && !l.apagadoSuperAdmin);
+            form.elements.local.innerHTML = '<option value="">Sede</option>' + locals.map(l => `<option value="${esc(l.id)}">${esc(l.nome)}</option>`).join('');
+            form.elements.local.disabled = !clientId;
+        };
+        form.onsubmit = event => {
+            event.preventDefault(); if (!view.live() || !canOpenList()) return;
+            const customerId = form.elements.cliente.value, localId = form.elements.local.value || null;
+            if (!clients.some(c => c.id === customerId) || (localId && !(dados.locais || []).some(l => l.id === localId && l.adminId === company() && l.clienteId === customerId))) return;
+            closeDialog(view.dialog); void openContract(customerId, localId);
+        };
+    }
 
     async function result(promise) {
         const { data, error } = await promise;
@@ -53,6 +179,7 @@
         const dialog = document.createElement('dialog');
         const key = session();
         dialog.className = 'tg-cra-dialog';
+        dialog.dataset.craSession = key;
         dialog.setAttribute('aria-label', title);
         dialog.innerHTML = `<header><h2>${esc(title)}</h2>${button('×', 'data-close aria-label="Fechar"')}</header>
             <div class="tg-cra-body"></div>`;
@@ -293,9 +420,9 @@
 
     function missingItems(contract) {
         const missing = contract.documento ? [] : ['Documento do contrato'];
-        for (const group of contract.checklists) {
+        for (const group of contract.checklists || []) {
             for (const item of group.itens) {
-                const value = contract.respostas[item.id];
+                const value = contract.respostas?.[item.id];
                 const complete = item.tipo === 'confirmacao' ? value === true : Boolean(String(value ?? '').trim());
                 if (item.obrigatorio && !complete) missing.push(`${group.nome} · ${item.nome}`);
             }
@@ -330,7 +457,7 @@
             host.innerHTML = `<div class="tg-cra-actions"><h4>Prestação de serviços</h4>${button('Novo contrato', 'data-contract="novo"')}</div>
                 ${rows.length ? rows.map((row, index) => {
                     const missing = missingItems(row);
-                    return `<div class="tg-cra-row"><span><strong>${esc(row.nome)}</strong>
+                    return `<div class="tg-cra-row"><span><strong>${esc(contractLabel(row))}</strong>
                         <small>${esc(row.modelo_nome)} · ${statuses[row.estado]}
                             ${missing.length ? ` · ${missing.length} ${missing.length === 1 ? 'item em falta' : 'itens em falta'}` : ''}</small></span>
                         ${button('Abrir contrato', `data-contract="${index}"`)}</div>`;
@@ -408,8 +535,9 @@
         const view = showDialog(id ? 'Contrato de prestação de serviços' : 'Novo contrato de prestação de serviços');
         message(view.body, 'A carregar contrato…');
         try {
-            const [models, row] = await Promise.all([modelsFor(tenant), id
-                ? result(supa.from('cra_contratos').select('*').eq('admin_id', tenant).eq('id', id).single()) : null]);
+            const [models, row, suggestedNumber] = await Promise.all([modelsFor(tenant), id
+                ? result(supa.from('cra_contratos').select('*').eq('admin_id', tenant).eq('id', id).single()) : null,
+                id ? null : result(supa.rpc('tg_cra_proximo_numero'))]);
             if (!view.live()) return;
             if (row && (row.cliente_id !== customerId || row.local_id !== localId)) {
                 message(view.body, 'A instalação deste contrato mudou. Abra novamente a lista.');
@@ -420,18 +548,20 @@
                 message(view.body, 'É necessário um modelo ativo em Configurações e ajuda → Modelos de prestação de serviços.');
                 return;
             }
-            contractForm(view, tenant, customerId, localId, row, activeModels);
+            contractForm(view, tenant, customerId, localId, row, activeModels, suggestedNumber);
         } catch {
             if (view.live()) message(view.body, 'Não foi possível carregar o contrato.');
         }
     }
 
-    function contractForm(view, tenant, customerId, localId, row, models) {
+    function contractForm(view, tenant, customerId, localId, row, models, suggestedNumber) {
         const latest = row && models.find(model => model.id === row.modelo_id);
         const savedModel = row && { id: row.modelo_id, nome: row.modelo_nome, versao: row.modelo_versao, checklists: row.checklists };
         let model = savedModel;
         const id = row?.id || crypto.randomUUID();
         view.body.innerHTML = `<p>${esc(installationLabel(customerId, localId))}</p><form class="tg-cra-stack">
+            <label>N.º do contrato <input name="numero" required maxlength="80" value="${esc(row?.numero || suggestedNumber)}"></label>
+            <p class="help-text">Preenchido automaticamente. Podes substituir pelo número interno da tua empresa.</p>
             ${row ? '<div data-model-version></div>' : `<label>Tipo de contrato <select name="modelo" required>
                 <option value="">Escolher modelo</option>${selectOptions(Object.fromEntries(models.map(item => [item.id, item.nome])), '')}</select></label>`}
             <label>Nome do contrato <input name="nome" required maxlength="120" value="${esc(row?.nome)}"></label>
@@ -520,12 +650,14 @@
             if (!view.live() || view.dialog.dataset.busy || !model) return;
             const nome = form.elements.nome.value.trim();
             if (!nome) { message(status, 'Indique o nome do contrato.'); return; }
+            const numero = form.elements.numero.value.trim();
+            if (!numero || numero.length > 80 || /[\u0000-\u001f\u007f]/.test(numero)) { message(status, 'Indique um número de contrato entre 1 e 80 caracteres.'); return; }
             await locked(view, form, status, async () => {
                 const { answers, uploads } = collectResponses(true);
                 const contractUpload = makeUpload(mainDocument, tenant, id);
                 if (contractUpload) uploads.push(contractUpload);
                 const documento = contractUpload?.path || (!mainDocument.dataset.removed && row?.documento) || null;
-                const values = { nome, estado: form.elements.estado.value, documento,
+                const values = { numero, nome, estado: form.elements.estado.value, documento,
                     respostas: answers, modelo_versao: model.versao };
                 const uploaded = [];
                 try {
@@ -542,6 +674,7 @@
                     if (!saved) throw Error('O contrato foi alterado. Volte a abri-lo antes de guardar.');
                 } catch (error) {
                     if (uploaded.length && view.live()) await storage().remove(uploaded);
+                    if (error.code === '23505') throw Error('Já existe um contrato de prestação de serviços com este número. Indique outro número.');
                     throw error;
                 }
                 const previous = [row?.documento, ...Object.values(row?.respostas || {})];
@@ -555,6 +688,7 @@
                         if (entry.customerId === customerId && entry.localId === localId) void readInstallation(entry);
                     }
                     void refreshAfterWrite();
+                    if (canOpenList() && listState) void loadList();
                 }
             });
         };
@@ -575,7 +709,7 @@
         const view = showDialog('🚨 Contratos com itens obrigatórios em falta');
         view.dialog.dataset.craPending = '';
         view.body.innerHTML = rows.length ? rows.map((row, index) => `<article class="tg-cra-row">
-            <div><strong>${esc(row.nome)}</strong><small>${esc(installationLabel(row.cliente_id, row.local_id))}</small>
+            <div><strong>${esc(contractLabel(row))}</strong><small>${esc(installationLabel(row.cliente_id, row.local_id))}</small>
             <ul>${row.itens.map(item => `<li>${esc(item)}</li>`).join('')}</ul></div>
             ${button('Abrir contrato', `data-pending-index="${index}"`)}</article>`).join('')
             : '<p>Não há contratos em vigor com itens obrigatórios em falta.</p>';
@@ -604,6 +738,7 @@
         const key = session();
         if (!key) {
             snapshot = null;
+            syncMenu();
             for (const entry of installations) {
                 entry.host.replaceChildren();
                 entry.host.hidden = true;
@@ -618,13 +753,15 @@
             try {
                 const config = await configFor(tenant);
                 const rows = config?.ativo ? await readPages((from, to) =>
-                    supa.from('cra_pendencias').select('id,cliente_id,local_id,nome,itens')
+                    supa.from('cra_pendencias').select('id,numero,cliente_id,local_id,nome,itens')
                         .eq('admin_id', tenant).order('nome').order('id').range(from, to)) : [];
                 if (key !== session()) return;
                 const previous = snapshot?.key === key ? snapshot : null;
                 const activationChanged = previous?.config?.ativo !== config?.ativo;
                 const countChanged = previous?.rows.length !== rows.length;
                 snapshot = { key, config, rows, checked: previous?.checked };
+                syncMenu();
+                if (listState?.root.classList.contains('active')) void loadList();
                 if (activationChanged) {
                     for (const entry of installations) void readInstallation(entry);
                     if (!config?.ativo) document.querySelectorAll('dialog.tg-cra-dialog[open]').forEach(closeDialog);
@@ -662,8 +799,9 @@
         if (document.visibilityState === 'visible') void refresh();
     });
     window.addEventListener('focus', refresh);
+    document.addEventListener('tg:interface-updated', () => { syncMenu(); start(); });
     window.TGCraContracts = {
-        configureProfile, saveProfile, openModels, mount, pending, start, refresh,
+        configureProfile, saveProfile, openModels, mount, pending, start, refresh, canOpenList, prepareList,
         canConfigureModels: () => eligible() && isAdmin(),
         openPending: () => showPending(pending())
     };

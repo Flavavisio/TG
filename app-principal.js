@@ -14542,7 +14542,7 @@ function _assistEstado(value) {
             if (craPendencias.length) alertas.push({
                 tipo: 'warning',
                 titulo: `${craPendencias.length} ${craPendencias.length === 1 ? 'contrato com itens obrigatórios em falta' : 'contratos com itens obrigatórios em falta'}`,
-                sub: 'Consulte as checklists e os documentos dos contratos de prestação de serviços.',
+                sub: 'Documentação ou informação em falta: ' + craPendencias.slice(0, 3).map(c => escapeHtmlSimples(c.numero || c.nome)).join(' · ') + (craPendencias.length > 3 ? '…' : ''),
                 acao: 'TGCraContracts.openPending()'
             });
 
@@ -22614,6 +22614,11 @@ function _assistEstado(value) {
 
             cards.forEach(card => {
                 const cardName = card.dataset.card;
+
+                if (cardName === 'contratos-prestacao') {
+                    card.classList.toggle('hidden-card', !globalThis.TGCraContracts?.canOpenList());
+                    return;
+                }
 
                 if (['ponto', 'assiduidade'].includes(cardName) && !pontoAssiduidadeAtivo()) {
                     card.classList.add('hidden-card');
@@ -36626,6 +36631,7 @@ window._relPrefill = function(msg){
             else _voltarMeuDia();
         }
         function abrirSecao(nome) {
+            if (nome === 'contratos-prestacao' && !window.TGCraContracts?.prepareList()) return;
             if (['ponto', 'assiduidade'].includes(nome) && !pontoAssiduidadeAtivo()) { alert('O ponto de assiduidade está desativado. Regista a entrada diretamente na Obra/OS.'); return; }
             if (nome === 'quiosque') { ativarModoQuiosque(); return; }
             if (['crm', 'assistencias'].includes(nome) && !window.TGModules.prepare(nome)) return;
