@@ -11,6 +11,32 @@ function setup(){
  w.abrirSecao=name=>{if(!w.TGModules.prepare(name))return;w.document.querySelectorAll('.section-container').forEach(e=>e.classList.toggle('active',e.id==='secao-'+name))};
  w.eval(source.slice(0,source.indexOf('\n}')+2));w.eval(native);w.eval(host);return {dom,w};
 }
+test('contract number appears immediately before priority, follows its saved link or installation, and stays scoped and escaped',()=>{const {dom,w}=setup();try{
+ const fn=name=>source.match(new RegExp('        (?:async )?function '+name+'\\([^]*?\\n        \\}'))[0];
+ w.eval(['_contratoLocalIds','_contratoAbrangeLocal','_contratosDaInstalacao'].map(fn).join('\n'));
+ const a=w.dados.assistencias[0];a.testeContratoId='selected';
+ w.dados.contratos=[
+  {id:'selected',adminId:'admin',clienteId:'c',localId:'l',numero:'<CT/01>',validadeContrato:'2025-01-01'},
+  {id:'active1',adminId:'admin',clienteId:'c',localId:'l',numero:'CT-2'},
+  {id:'active2',adminId:'admin',clienteId:'c',localId:'l',numero:'CT-3'},
+  {id:'sede',adminId:'admin',clienteId:'c',numero:'OTHER-SITE'},
+  {id:'foreign',adminId:'other',clienteId:'c',localId:'l',numero:'SECRET'}
+ ];
+ w.TGModules.open('assistencias');const d=w.document;
+ const headers=[...d.querySelectorAll('#tgAssistResults thead th')].map(th=>th.textContent);
+ const index=headers.indexOf('N.º do contrato');assert.equal(index,1);assert.equal(headers[index+1],'Prioridade');
+ const cell=()=>d.querySelector('#tgAssistResults tbody tr').children[index];
+ assert.equal(cell().textContent,'<CT/01>');assert.equal(cell().children.length,0);
+ assert.match(d.querySelector('.tg-assist-cards .tg-assist-contract-number').textContent,/<CT\/01>/);
+ w.dados.contratos[0].numero='INTERNAL-42';w.TGAssistNative.render();assert.equal(cell().textContent,'INTERNAL-42');
+ a.testeContratoId=null;a.osGeradaId='os';w.dados.servicos=[{id:'os',adminId:'admin',clienteId:'c',localId:'l',contratoId:'selected'}];w.TGAssistNative.render();assert.equal(cell().textContent,'INTERNAL-42');
+ delete a.osGeradaId;w.TGAssistNative.render();assert.equal(cell().textContent,'CT-2, CT-3');
+ assert(!cell().textContent.includes('SECRET'));assert(!cell().textContent.includes('OTHER-SITE'));
+ a.testeContratoId='foreign';w.TGAssistNative.render();assert.equal(cell().textContent,'—');
+ a.testeContratoId=null;w.dados.contratos=w.dados.contratos.filter(c=>!c.id.startsWith('active'));w.TGAssistNative.render();assert.equal(cell().textContent,'—');
+ assert.equal(w.calls.filter(c=>c[0]==='save').length,0);
+}finally{dom.window.close()}});
+
 function printSetup(w,response={data:{notas:[{texto:'Histórico atualizado',autor:'Ana',data:1}],fotos:[]},error:null}){
  const query=[],signed=[],reports=[];
  w.open=()=>{
@@ -245,7 +271,7 @@ test('OS staff drives assistance names, search and counters after reload and rea
  w.dados.servicos.push({id:'os',adminId:'admin',clienteId:'c',assistenciaId:'a',funcionariosIds:['f','g','g'],funcionarioId:'f'});
  w.TGModules.open('assistencias');
  const count=state=>Number(d.querySelector(`[data-state="${state}"] strong`).textContent);
- const names=()=>d.querySelector('#tgAssistResults tbody tr td:nth-child(4)').textContent;
+ const names=()=>{const index=[...d.querySelectorAll('#tgAssistResults thead th')].findIndex(th=>th.textContent==='Técnico');return d.querySelector('#tgAssistResults tbody tr').children[index].textContent;};
  assert.equal(count('atribuidas'),1);assert.equal(count('sem_atribuicao'),0);assert.equal(names(),'Técnico, Ana Técnica');
  assert.match(d.querySelector('.tg-assist-card-state').textContent,/Técnico, Ana Técnica/);
  // Simulate a reload from persisted data, with an old missing assignment copy.
