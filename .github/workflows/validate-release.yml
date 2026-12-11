@@ -38,9 +38,10 @@ jobs:
       - name: Validar OS, obras, materiais e PDF assinado
         run: |
           node --test tests/os-production-stress.test.cjs tests/os-materiais-integration.test.cjs \
-            tests/materiais-ui-integration.test.cjs tests/worksite-admin-assignment.test.cjs \
+            tests/materiais-ui-integration.test.cjs tests/worksite-admin-assignment.test.cjs tests/worksite-end-day.test.cjs \
             tests/worksite-cost-consistency.test.cjs tests/kiosk-work-hours.test.cjs tests/report-draft-signatures.test.cjs \
             tests/kiosk-planned-materials.test.cjs tests/kiosk-planned-materials-ui.test.cjs \
+            tests/contract-maintenance.test.cjs tests/contract-number-uniqueness.test.cjs tests/contract-installations.test.cjs tests/passport.test.cjs \
             tests/os-details-photos.test.cjs tests/os-photos.test.cjs tests/photo-cap-three.test.cjs
       - name: Instalar Chromium
         run: npx --no-install playwright install --with-deps chromium
@@ -49,3 +50,4 @@ jobs:
           node tests/portal-client-browser.cjs
           node tests/obra-form-material-alert-browser.cjs
           node tests/report-desktop-window-browser.cjs
+          node tests/contract-number-browser.cjs

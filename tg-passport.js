@@ -174,10 +174,12 @@
         return (dados.contratos || []).filter(c=>c.adminId===s.tenant && c.clienteId===s.customerId && _contratoAbrangeLocal(c,s.localId));
     }
     function contractPanel(s) {
-        if (!s.manager) return '';
+        const summary=typeof _contratosInstalacaoHTML==='function'?_contratosInstalacaoHTML({adminId:s.tenant,clienteId:s.customerId,localId:s.localId}):'';
+        if (!s.manager) return summary ? `<section class="tg-pp-panel"><h3>Contratos</h3>${summary}</section>` : '';
         const linked = contracts(s).map(c => {
             const link = url(c.documentoUrl);
-            return `<div class="tg-pp-document tg-pp-contract-file"><span>Contrato ${esc(c.numero || '—')}</span>${button('contract','Ver contrato',c.id)}
+            const systems=typeof _contratoSistemasLabel==='function'?_contratoSistemasLabel(c,s.localId):'';
+            return `<div class="tg-pp-document tg-pp-contract-file"><span>Contrato ${esc(c.numero || '—')}${systems ? ' · '+esc(systems) : ''}</span>${button('contract','Ver contrato',c.id)}
                 ${link ? `<a href="${esc(link)}" target="_blank" rel="noopener noreferrer">${esc(c.documentoNome || 'Abrir documento')}</a>` : ''}</div>`;
         }).join('');
         return `<section class="tg-pp-panel"><h3>Contratos</h3>${linked}<div data-pp-contract-files></div></section>`;

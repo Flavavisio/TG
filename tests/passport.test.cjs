@@ -42,6 +42,7 @@ test('one installations tab exists for every pack, Express retains the simple li
 }finally{w.close()}});
 test('workspace renders one installations entry and preserves new/edit actions in premium packs',async()=>{const w=setup();try{
  w.adminAtual=()=>w.admin;w.escapeHtmlSimples=v=>String(v??'');w.moduloAssistAtivo=()=>false;w.moduloArmazemAtivo=()=>false;
+ w.wsClientePedido=0;
  w.eval(main.match(/        const WS_CLIENTE_ABAS =[^\n]+/)[0]+main.match(/        const WS_CLIENTE_ABAS_LABEL =[^\n]+/)[0]+['_wsClienteAba','_wsLocaisHtml'].map(name=>main.match(new RegExp('        (?:async )?function '+name+'\\([^]*?\\n        \\}'))[0]).join('\n'));
  const overlay=w.document.getElementById('wsClienteOverlay');overlay.dataset.clienteAtual='';
  w.admin.packAtual='express';await w._wsClienteAba('c','locais');assert.equal(w.document.querySelectorAll('#wsClienteAbas button').length>0,true);assert.equal(w.document.getElementById('wsClienteAbas').textContent.split('Instalações').length,2);assert(!w.document.getElementById('wsClienteAbas').textContent.includes('Locais'));assert(!w.document.body.innerHTML.includes('TGPassport.open'));assert(w.document.body.textContent.includes('Nova instalação'));
@@ -171,4 +172,20 @@ test('assigned technicians neither see nor fetch contract files or linked contra
      assert(!w.document.body.innerHTML.includes('contrato-antigo.pdf'));
      assert(w.document.body.innerHTML.includes('esquema.pdf'));
  } finally { w.close(); }
+});
+
+test('assigned technicians see the installation contract number and systems without commercial documents', async () => {
+ const w=setup();try {
+  w.getDataHoje=()=> '2026-12-11';w.EQUIP_TIPOS={rede:'Rede',cctv:'CCTV'};
+  w.escapeHtmlSimples=v=>String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;');
+  w.eval(['_contratosDaInstalacao','_contratoSistemasLabel','_contratosInstalacaoHTML'].map(name=>main.match(new RegExp('        (?:async )?function '+name+'\\([^]*?\\n        \\}'))[0]).join('\n'));
+  w.dados.contratos[0].numero='INTERNO/42';w.dados.contratos[0].documentoUrl='https://example.com/condicoes-privadas.pdf';
+  w.usuarioLogado={id:'f',adminId:'a',role:'funcionario'};
+  let storageCalls=0;w.supa.storage={from(){storageCalls++;throw Error('Unexpected storage access');}};
+  await w.TGPassport.open('c','l');
+  assert.match(w.document.querySelector('.tg-contract-references').textContent,/INTERNO\/42/);
+  assert.match(w.document.querySelector('.tg-contract-references').textContent,/Rede/);
+  assert.equal(storageCalls,0);assert(!w.document.querySelector('[data-pp-contract-files]'));
+  assert(!w.document.body.innerHTML.includes('condicoes-privadas.pdf'));
+ }finally{w.close();}
 });

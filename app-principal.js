@@ -6692,6 +6692,7 @@ function _assistEstado(value) {
             const _mapaInfoVerOs = _osMapaInfo(os.clienteId, os.morada, os.localId);
             campos.innerHTML = `
                 ${window.TGPassport?.osButton(os) || ''}
+                ${typeof _contratosInstalacaoHTML === 'function' ? _contratosInstalacaoHTML(os) : ''}
                 ${globalThis.TGUnsuccessfulVisits?.panel(os) || ''}
                 ${os.morada ? `<div style="margin-bottom:12px;color:#334155;font-size:.88rem;"><i class="fas fa-location-dot" style="color:#94a3b8;"></i> ${escapeHtmlSimples(os.morada)} ${_mapaInfoVerOs ? `<a href="${_mapaInfoVerOs.url}" target="_blank" rel="noopener" title="${_mapaInfoVerOs.exato ? 'Ver pin exato no mapa' : 'Ver morada no mapa (aproximado)'}" style="color:${_mapaInfoVerOs.exato ? '#16a34a' : '#dc2626'};margin-left:4px;"><i class="fas fa-map-location-dot"></i></a>` : ''}</div>` : ''}
                 <div style="display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap;">
@@ -10706,6 +10707,37 @@ function _assistEstado(value) {
         function _contratoAbrangeLocal(c, localId) {
             return _contratoLocalIds(c).includes(localId || '');
         }
+        function _contratosDaInstalacao(clienteId, localId, contratoId = null) {
+            const adminId = usuarioLogado?.adminId || usuarioLogado?.id;
+            if (!adminId || !['admin', 'subadmin', 'funcionario', 'encarregado'].includes(usuarioLogado?.role) || !clienteId) return [];
+            if (!(dados.clientes || []).some(c => c.id === clienteId && c.adminId === adminId && !c.apagadoSuperAdmin)) return [];
+            if (localId && !(dados.locais || []).some(l => l.id === localId && l.clienteId === clienteId && l.adminId === adminId && !l.apagadoSuperAdmin)) return [];
+            const hoje = getDataHoje();
+            return (dados.contratos || []).filter(c => c.adminId === adminId && c.clienteId === clienteId && !c.apagadoSuperAdmin &&
+                _contratoAbrangeLocal(c, localId) && (c.id === contratoId || ((!c.dataInicio || c.dataInicio <= hoje) && (!c.validadeContrato || c.validadeContrato >= hoje))))
+                .sort((a, b) => Number(b.id === contratoId) - Number(a.id === contratoId) || String(a.numero || a.id).localeCompare(String(b.numero || b.id), 'pt', { numeric: true }));
+        }
+        function _contratoSistemasLabel(c, localId) {
+            const tipos = [...new Set(_contratoEquipamentos(c, localId).map(e => e.tipo).filter(Boolean))];
+            if (!tipos.length && c.tipo) tipos.push(c.tipo);
+            return tipos.map(tipo => EQUIP_TIPOS[tipo] || tipo).join(', ');
+        }
+        function _contratosInstalacaoHTML(registo) {
+            const adminId = usuarioLogado?.adminId || usuarioLogado?.id;
+            if (!registo || (registo.adminId && registo.adminId !== adminId)) return '';
+            const obra = registo.obraId ? (dados.obras || []).find(o => o.id === registo.obraId && o.adminId === adminId) : null;
+            const clienteId = registo.clienteId || obra?.clienteId;
+            const localId = registo.localId !== undefined ? (registo.localId || '') : (obra?.clienteId === clienteId ? obra.localId || '' : '');
+            const contratoId = registo.contratoId || registo.testeContratoId || null;
+            const contratos = _contratosDaInstalacao(clienteId, localId, contratoId);
+            if (!contratos.length) return '';
+            const hoje = getDataHoje();
+            return `<div class="tg-contract-references" style="padding:10px 12px;margin:10px 0 14px;background:#f0f9ff;border:1px solid #bae6fd;border-radius:8px;overflow-wrap:anywhere;"><strong>N.º do contrato${contratos.length > 1 ? ' (por sistema)' : ''}</strong><ul style="margin:6px 0 0;padding-left:20px;">${contratos.map(c => {
+                const sistemas = _contratoSistemasLabel(c, localId);
+                const historico = (c.dataInicio && c.dataInicio > hoje) || (c.validadeContrato && c.validadeContrato < hoje);
+                return `<li><strong>${escapeHtmlSimples(c.numero || 'Sem número')}</strong>${sistemas ? ' · ' + escapeHtmlSimples(sistemas) : ''}${c.id === contratoId ? ' · associado a este trabalho' : ''}${historico ? ' · fora de vigência' : ''}</li>`;
+            }).join('')}</ul></div>`;
+        }
         function _contratoInstalacoes(c) {
             return _contratoLocalIds(c).map(id => id
                 ? (dados.locais || []).find(l => l.id === id && l.adminId === c.adminId && l.clienteId === c.clienteId)
@@ -10774,6 +10806,7 @@ function _assistEstado(value) {
         }
 
         function abrirModalContrato(id) {
+            if (!['admin', 'subadmin'].includes(usuarioLogado?.role)) { alert('Só o admin/sub-admin pode criar ou editar contratos.'); return; }
             const admin = adminAtual();
             if (!moduloContratosAtivo(admin)) { alert('Módulo de Contratos de Manutenção não está ativo.'); return; }
             contratoEditandoId = id;
@@ -10802,6 +10835,15 @@ function _assistEstado(value) {
                         </div>
                     </div>
                     <div class="help-text" style="margin:-14px 0 14px;">Não existe? <a href="#" onclick="fecharModalContrato(); abrirModal('cliente', null); return false;">Criar cliente</a> e volte a abrir o contrato.</div>
+
+                    <div class="ff-secao ff-tint-id">
+                        <div class="ff-secao-head"><i class="fas fa-hashtag"></i> Identificação do contrato</div>
+                        <div class="ff-secao-body"><div class="form-group ff-span2">
+                            <label for="ct_numero">N.º do contrato *</label>
+                            <input type="text" id="ct_numero" value="${escapeHtmlSimples(c?.numero || gerarNumeroContrato())}" maxlength="80" required aria-describedby="ct_numero_ajuda" />
+                            <div id="ct_numero_ajuda" class="help-text">Preenchido automaticamente. Podes substituir pelo número interno da tua empresa.</div>
+                        </div></div>
+                    </div>
 
                     <div class="ff-secao ff-tint-id">
                         <div class="ff-secao-head"><i class="fas fa-location-dot"></i> Instalação e Equipamento</div>
@@ -11443,22 +11485,35 @@ function _assistEstado(value) {
         }
 
         function gerarNumeroContrato(clienteId) {
+            const adminId = usuarioLogado?.adminId || usuarioLogado?.id;
             const iniciais = _empresaIniciais((dados.administradores?.find(a => a.id === (usuarioLogado?.adminId || usuarioLogado?.id))?.empresa) || (dados.administradores?.find(a => a.id === (usuarioLogado?.adminId || usuarioLogado?.id))?.nome) || '');
             const agora = new Date();
             const mm = String(agora.getMonth() + 1).padStart(2, '0');
             const yy = String(agora.getFullYear()).slice(-2);
             const base = `CTR-${iniciais}${mm}${yy}`;
-            const existentes = (dados.contratos || []).filter(c => c.numero && c.numero.startsWith(base));
-            return base + '-' + (existentes.length + 1);
+            const prefixo = (base + '-').toLowerCase();
+            const sufixos = (dados.contratos || []).filter(c => c.adminId === adminId)
+                .map(c => String(c.numero || '').trim().toLowerCase())
+                .filter(numero => numero.startsWith(prefixo))
+                .map(numero => numero.slice(prefixo.length)).filter(s => /^\d+$/.test(s))
+                .map(Number).filter(Number.isSafeInteger);
+            return base + '-' + ((sufixos.length ? Math.max(...sufixos) : 0) + 1);
         }
 
         async function salvarContrato() {
             if (salvarContrato.emCurso) return;
+            if (!['admin', 'subadmin'].includes(usuarioLogado?.role)) { alert('Só o admin/sub-admin pode criar ou editar contratos.'); return; }
             const adminId = usuarioLogado?.adminId || usuarioLogado?.id;
             const clienteId = document.getElementById('ct_cliente').value;
             if (!clienteId) { alert('Selecione um cliente.'); return; }
             if (contratoEditandoId && !(dados.contratos || []).some(c => c.id === contratoEditandoId && c.adminId === adminId)) { alert('Contrato inválido.'); return; }
             if (!(dados.clientes || []).some(c => c.id === clienteId && c.adminId === adminId)) { alert('Cliente inválido.'); return; }
+            const campoNumero = document.getElementById('ct_numero');
+            const numero = (campoNumero ? campoNumero.value : ((dados.contratos || []).find(c => c.id === contratoEditandoId)?.numero || gerarNumeroContrato(clienteId))).trim();
+            if (!numero || numero.length > 80 || /[\u0000-\u001f\u007f]/.test(numero)) { alert('Indica um número de contrato entre 1 e 80 caracteres.'); campoNumero?.focus(); return; }
+            if ((dados.contratos || []).some(c => c.adminId === adminId && c.id !== contratoEditandoId && String(c.numero || '').trim().toLowerCase() === numero.toLowerCase())) {
+                alert('Já existe um contrato com este número nesta empresa. Indica outro número.'); campoNumero?.focus(); return;
+            }
             let localId = document.getElementById('ct_local').value;
             let locaisIds = localId === '__novo__' ? [] : [localId || ''];
             if (localId !== '__novo__') locaisIds.push(localId || '');
@@ -11514,11 +11569,11 @@ function _assistEstado(value) {
             if (contratoEditandoId) {
                 const c = dados.contratos.find(x => x.id === contratoEditandoId);
                 if (c) {
-                    Object.assign(c, { ...(gestaoManutencao ? { gestaoManutencao } : {}), clienteId, localId, locaisIds, equipamentoId, equipamentosIds, tipo, tiposTrabalho, periodicidade, tipoIntervencao, tecnicoId, dataInicio, valor, vigilanciaAtiva, valorMensalVigilancia, validadeContrato, documentoUrl, documentoNome });
+                    Object.assign(c, { numero, ...(gestaoManutencao ? { gestaoManutencao } : {}), clienteId, localId, locaisIds, equipamentoId, equipamentosIds, tipo, tiposTrabalho, periodicidade, tipoIntervencao, tecnicoId, dataInicio, valor, vigilanciaAtiva, valorMensalVigilancia, validadeContrato, documentoUrl, documentoNome });
                     c.proximaManutencao = calcularProximaManutencao(c);
                 }
             } else {
-                const novo = { id: contratoNovoId || gerarId(), numero: gerarNumeroContrato(clienteId), ...(gestaoManutencao ? { gestaoManutencao } : {}), adminId, clienteId, localId, locaisIds, equipamentoId, equipamentosIds, tipo, tiposTrabalho, periodicidade, tipoIntervencao, tecnicoId, dataInicio, valor, vigilanciaAtiva, valorMensalVigilancia, validadeContrato, documentoUrl, documentoNome, dataCriacao: Date.now() };
+                const novo = { id: contratoNovoId || gerarId(), numero, ...(gestaoManutencao ? { gestaoManutencao } : {}), adminId, clienteId, localId, locaisIds, equipamentoId, equipamentosIds, tipo, tiposTrabalho, periodicidade, tipoIntervencao, tecnicoId, dataInicio, valor, vigilanciaAtiva, valorMensalVigilancia, validadeContrato, documentoUrl, documentoNome, dataCriacao: Date.now() };
                 novo.proximaManutencao = calcularProximaManutencao(novo);
                 dados.contratos.push(novo);
             }
@@ -11530,7 +11585,12 @@ function _assistEstado(value) {
             _ctRenderCobertura(locaisIds);
             if (salvarContrato.emCurso) return;
             salvarContrato.emCurso = true;
-            try { await guardarDados(dados); } catch (_) { alert('Contrato guardado neste dispositivo, mas a sincronização ainda está pendente. Tenta guardar novamente.'); return; } finally { salvarContrato.emCurso = false; }
+            try { await guardarDados(dados); } catch (erro) {
+                if (erro?.code === '23505' || /contratos_numero_empresa_unico/.test(erro?.message || '')) {
+                    alert('Este número de contrato já está a ser utilizado nesta empresa. Indica outro número e volta a guardar.'); campoNumero?.focus();
+                } else alert('Contrato guardado neste dispositivo, mas a sincronização ainda está pendente. Tenta guardar novamente.');
+                return;
+            } finally { salvarContrato.emCurso = false; }
             fecharModalContrato();
             renderizarTudo();
             abrirSecao('contratos');
@@ -16928,6 +16988,7 @@ function _assistEstado(value) {
             document.getElementById('modalGenericoTitulo').innerHTML = '<i class="fas fa-building-shield"></i> ' + escapeHtmlSimples(obra.nome);
             document.getElementById('modalGenericoCampos').innerHTML = `
                 ${_emAtraso ? `<div style="background:#fef2f2;border:1px solid #fecaca;color:#991b1b;border-radius:8px;padding:8px 12px;margin-bottom:12px;font-size:.85rem;"><i class="fas fa-triangle-exclamation"></i> Obra em atraso — fim previsto era ${obra.dataFimPrevista.split('-').reverse().join('/')}.</div>` : ''}
+                ${typeof _contratosInstalacaoHTML === 'function' ? _contratosInstalacaoHTML(obra) : ''}
                 <div style="display:flex;flex-wrap:wrap;gap:16px;margin-bottom:14px;">
                     <div><strong>Cliente:</strong> ${obra.clienteId ? obterNomeCliente(obra.clienteId) : '—'}</div>
                     <div><strong>Atribuídos:</strong> ${_nomesAtribuidosObraColorido(obra)}</div>
@@ -29471,7 +29532,7 @@ async function salvarAdmin(e) {
                 const obra = obraPendente ? dados.obras?.find(o => o.id === obraPendente.obraId) : null;
                 if (os && !osPendente.terminou) os.status = 'stand by';
                 if (obra) {
-                    obra.estado = obraPendente.terminou ? 'concluida' : 'suspensa';
+                    obra.estado = obraPendente.terminou ? 'concluida' : 'ativa';
                     if (obraPendente.terminou) obra.dataConclusao = getDataHoje();
                 }
                 return _confirmarSubmissaoMateriais(chaveFolha, async () => {
@@ -29489,7 +29550,9 @@ async function salvarAdmin(e) {
                     } else if (os || obra) {
                         renderizarAgendaObras();
                         if (typeof renderizarPonto === 'function') renderizarPonto();
-                        alert('Folha de obra guardada ✓ Obra em Stand By. Podes voltar a dar entrada quando retomares.');
+                        alert(obra
+                            ? 'Folha de obra guardada ✓ A obra continua ativa. Podes voltar a dar entrada quando retomares.'
+                            : 'Folha de obra guardada ✓ Obra em Stand By. Podes voltar a dar entrada quando retomares.');
                     }
                 });
             }
@@ -34126,7 +34189,7 @@ window._relPrefill = function(msg){
             });
             _vincularPicagensFolha(dados.folhasObra[dados.folhasObra.length - 1], 'obra', _folhaObrigObraId, null, _foHorasCorrigidasManualmente);
             if (consumos.length) _aplicarConsumoFolha(folhaId, _folhaObrigObraId, consumos);
-            if (obra) { obra.estado = _terminouObra ? 'concluida' : 'suspensa'; if (_terminouObra) obra.dataConclusao = getDataHoje(); }
+            if (obra) { obra.estado = _terminouObra ? 'concluida' : 'ativa'; if (_terminouObra) obra.dataConclusao = getDataHoje(); }
             return _confirmarSubmissaoMateriais(chave, () => {
                 document.getElementById('modalFolhaObrigOverlay').classList.remove('open');
                 const _obraIdSaida = _folhaObrigObraId;
@@ -34140,7 +34203,7 @@ window._relPrefill = function(msg){
                     alert('Obra "' + (obra ? obra.nome : '') + '" marcada como Concluída ✓ A gerar relatório final...');
                     _descarregarRelatorioObra(_obraIdSaida);
                 } else {
-                    alert('Folha de obra guardada ✓ A obra "' + (obra ? obra.nome : '') + '" ficou em Stand By.');
+                    alert('Folha de obra guardada ✓ A obra "' + (obra ? obra.nome : '') + '" continua ativa.');
                 }
             });
         }
