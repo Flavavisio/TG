@@ -1,7 +1,6 @@
 (function () {
     'use strict';
 
-    const maxPdfBytes = 8 * 1024 * 1024;
     const filenameFor = label => (String(label).normalize('NFD').replace(/[\u0300-\u036f]/g, '')
         .replace(/[^a-z0-9_-]+/gi, '_').replace(/^_+|_+$/g, '').slice(0, 110) || 'relatorio') + '.pdf';
 
@@ -9,100 +8,18 @@
         return record?.clienteId && !record.rascunho && _podeGerirRegisto(record) && _licencaValidaTenant();
     }
 
-    function emailDialog(host, { kind, record, title, filename, createPdf }) {
+    function openEmail(host, record, title) {
         if (!canSend(record)) return;
         const client = dados.clientes?.find(c => c.id === record.clienteId && c.adminId === record.adminId);
         const recipient = String(client?.email || '').trim();
-        if (!recipient) {
-            host.alert('Adicione um endereço de e-mail à ficha deste cliente para enviar o relatório.');
+        if (!/^[^\s@,;<>?&#]+@[^\s@,;<>?&#]+\.[^\s@,;<>?&#]+$/.test(recipient)) {
+            host.alert('Confirme o endereço de e-mail na ficha deste cliente.');
             return;
         }
-
-        const doc = host.document;
-        if (doc.getElementById('tgReportEmail')) return;
-        const dialog = doc.createElement('dialog');
-        dialog.id = 'tgReportEmail';
-        dialog.setAttribute('aria-labelledby', 'tgReportEmailTitle');
-        dialog.style.cssText = 'box-sizing:border-box;width:min(540px,calc(100% - 24px));max-height:calc(100% - 24px);overflow:auto;border:1px solid #cbd5e1;border-radius:14px;padding:22px;color:#152a52;background:white;font:16px system-ui;';
-        dialog.innerHTML = `
-            <form style="display:grid;gap:14px;margin:0">
-                <h2 id="tgReportEmailTitle" style="font-size:20px;margin:0">Enviar relatório por e-mail</h2>
-                <label style="display:grid;gap:4px">Para <input name="recipient" type="email" readonly></label>
-                <label style="display:grid;gap:4px">Assunto <input name="subject" required maxlength="160" autofocus></label>
-                <label style="display:grid;gap:4px">Mensagem <textarea name="message" rows="4" required maxlength="4000"></textarea></label>
-                <div data-attachment style="background:#f1f5f9;padding:12px;border-radius:6px;overflow-wrap:anywhere"></div>
-                <div data-status role="status" aria-live="polite"></div>
-                <div style="display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap">
-                    <button type="button" data-close>Cancelar</button>
-                    <button type="submit" style="background:#155bc7;color:white;border-color:#155bc7">Enviar e-mail</button>
-                </div>
-            </form>`;
-        dialog.querySelectorAll('input,textarea,button').forEach(el => {
-            el.style.cssText += ';font:inherit;box-sizing:border-box;border:1px solid #aebdd0;border-radius:6px;padding:9px;';
-        });
-        const form = dialog.querySelector('form');
-        const { subject, message } = form.elements;
-        form.elements.recipient.value = recipient;
-        subject.value = title.replace(/\s+/g, ' ').slice(0, 160);
-        message.value = 'Bom dia,\n\nSegue em anexo o relatório da intervenção.\n\nCom os melhores cumprimentos.';
-        dialog.querySelector('[data-attachment]').textContent = filename;
-        const status = dialog.querySelector('[data-status]');
-        const close = dialog.querySelector('[data-close]');
-        const submit = dialog.querySelector('[type=submit]');
-        let busy = false;
-        close.onclick = () => dialog.close();
-        dialog.addEventListener('cancel', event => { if (busy) event.preventDefault(); });
-        dialog.addEventListener('close', () => dialog.remove(), { once: true });
-        const identity = usuarioLogado?.id;
-        function checkAccess() {
-            if (usuarioLogado?.id !== identity || !canSend(record) || !dialog.isConnected || host.closed) {
-                throw Error('A sessão ou as permissões mudaram. Reabra o relatório.');
-            }
-        }
-        form.onsubmit = async event => {
-            event.preventDefault();
-            if (busy || submit.disabled) return;
-            if (!subject.value.trim() || !message.value.trim()) {
-                status.textContent = 'Preencha o assunto e a mensagem.';
-                return;
-            }
-            const details = { subject: subject.value.trim(), message: message.value.trim() };
-            busy = true;
-            submit.disabled = close.disabled = subject.readOnly = message.readOnly = true;
-            status.textContent = 'A preparar o PDF…';
-            try {
-                checkAccess();
-                const pdf = await createPdf();
-                checkAccess();
-                if (!pdf?.size) throw Error('Não foi possível gerar o PDF.');
-                if (pdf.size > maxPdfBytes) throw Error('O PDF excede o limite de 8 MB para envio por e-mail.');
-                const dataUrl = await new Promise((resolve, reject) => {
-                    const reader = new FileReader();
-                    reader.onload = () => resolve(reader.result);
-                    reader.onerror = () => reject(Error('Não foi possível ler o PDF.'));
-                    reader.readAsDataURL(pdf);
-                });
-                checkAccess();
-                status.textContent = 'A enviar o e-mail…';
-                const { data, error } = await supa.functions.invoke('enviar-relatorio-cliente', {
-                    body: { kind, id: record.id, recipient, ...details, filename, pdf: dataUrl.split(',')[1] }
-                });
-                if (error || data?.ok !== true) {
-                    const failure = await error?.context?.json?.().catch(() => null);
-                    throw Error(failure?.erro || data?.erro || 'O servidor não confirmou o envio.');
-                }
-                status.textContent = 'Relatório enviado para ' + recipient + '.';
-                close.textContent = 'Fechar';
-                submit.hidden = true;
-            } catch (error) {
-                status.textContent = error.message || 'Não foi possível enviar o relatório.';
-                submit.disabled = subject.readOnly = message.readOnly = false;
-            } finally {
-                busy = close.disabled = false;
-            }
-        };
-        doc.body.append(dialog);
-        dialog.showModal();
+        const greeting = client.nome ? 'Exmo(a). ' + client.nome + ',' : 'Bom dia,';
+        const message = greeting + '\n\nSegue o relatório da intervenção.\n\nCom os melhores cumprimentos.';
+        const address = encodeURIComponent(recipient).replace('%40', '@');
+        host.location.href = 'mailto:' + address + '?subject=' + encodeURIComponent(title) + '&body=' + encodeURIComponent(message);
     }
 
     function download(host, blob, filename) {
@@ -206,7 +123,7 @@
         send.hidden = !canSend(record);
         send.onclick = () => {
             controls.open = false;
-            emailDialog(host, { kind: 'especialidade', record, title, filename, createPdf });
+            openEmail(host, record, title);
         };
         controls.querySelector('[data-print]').onclick = () => {
             controls.open = false;
@@ -216,5 +133,5 @@
         return controls;
     }
 
-    window.TGReportDelivery = { canSend, emailDialog, filenameFor, specialtyMenu };
+    window.TGReportDelivery = { canSend, openEmail, specialtyMenu };
 })();

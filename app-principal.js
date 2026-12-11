@@ -7233,18 +7233,16 @@ function _assistEstado(value) {
             _verOsMostrar(osId, 'materiais');
             renderizarAlertas();
         }
-        function gerarRelatorioOSIndividual(osId, paraCliente, devolverPdf = false) {
+        function gerarRelatorioOSIndividual(osId, paraCliente) {
             const os = dados.servicos?.find(s => s.id === osId); if (!os) return;
             const rascunhosPorAssinar = (dados.relatoriosEspecialidade || []).filter(r => r.servicoId === osId && r.rascunho);
             if (rascunhosPorAssinar.length) {
-                const mensagem = 'Esta OS tem ' + rascunhosPorAssinar.length + ' relatório(s) por assinar/concluir (' + rascunhosPorAssinar.map(r => r.tipo).join(', ') + '). Não é possível gerar o relatório geral enquanto houver relatórios por assinar.';
-                if (devolverPdf) throw Error(mensagem);
-                alert('⚠️ ' + mensagem);
+                alert('⚠️ Esta OS tem ' + rascunhosPorAssinar.length + ' relatório(s) por assinar/concluir (' + rascunhosPorAssinar.map(r => r.tipo).join(', ') + '). Não é possível gerar o relatório geral enquanto houver relatórios por assinar.');
                 return;
             }
-            return _gerarPDFRelatorioOS(osId, paraCliente, devolverPdf);
+            _gerarPDFRelatorioOS(osId, paraCliente);
         }
-        function _gerarPDFRelatorioOS(osId, paraCliente, devolverPdf = false) {
+        function _gerarPDFRelatorioOS(osId, paraCliente) {
             const os = dados.servicos?.find(s => s.id === osId); if (!os) return;
             const doc = _novoPdf(false); if (!doc) return;
             let y = _pdfArmHeader(doc, paraCliente ? 'Relatório de Ordem de Serviço' : 'Relatório de Ordem de Serviço (interno)', 'OS #' + (os.numeroRegisto || os.id));
@@ -7425,7 +7423,6 @@ function _assistEstado(value) {
                 y = (doc.lastAutoTable ? doc.lastAutoTable.finalY : y) + 10;
             }
 
-            if (devolverPdf) return doc.output('blob');
             _tgGuardarPdf(doc, `relatorio_${paraCliente ? 'cliente' : 'interno'}_OS_${(os.numeroRegisto || os.id)}_${_hoje10()}.pdf`);
         }
         // Pequeno popup para escolher qual dos dois relatórios gerar da OS — o interno (com
@@ -7459,12 +7456,7 @@ function _assistEstado(value) {
                 const titulo = tipo === 'os'
                     ? 'Relatório de Ordem de Serviço — ' + (registo.numeroRegisto || registo.id)
                     : 'Relatório de Obra — ' + (registo.nome || registo.id);
-                delivery.emailDialog(window, {
-                    kind: tipo, record: registo, title: titulo, filename: delivery.filenameFor(titulo),
-                    createPdf: () => tipo === 'os'
-                        ? gerarRelatorioOSIndividual(registo.id, true, true)
-                        : gerarReportFinalObra(registo.id, true, [], true)
-                });
+                delivery.openEmail(window, registo, titulo);
             };
             const botoes = menu.querySelectorAll('button');
             botoes[botoes.length - 1].before(btn);
@@ -15557,7 +15549,7 @@ function _assistEstado(value) {
                 tgAlert('Não foi possível gerar o relatório interno. ' + (err?.message || ''), { tipo: 'erro' });
             }
         }
-        function gerarReportFinalObra(obraId, paraCliente, gastos = [], devolverPdf = false) {
+        function gerarReportFinalObra(obraId, paraCliente, gastos = []) {
             const obra = (dados.obras || []).find(o => o.id === obraId); if (!obra) return;
             paraCliente = paraCliente || !_podeGerirRegisto(obra);
             if (paraCliente) gastos = [];
@@ -15739,7 +15731,6 @@ function _assistEstado(value) {
                 y = (doc.lastAutoTable ? doc.lastAutoTable.finalY : y) + 10;
             }
 
-            if (devolverPdf) return doc.output('blob');
             _tgGuardarPdf(doc, `relatorio_${paraCliente ? 'cliente' : 'interno'}_obra_${(obra.nome || 'obra').replace(/[^a-z0-9]+/gi, '_')}_${_hoje10()}.pdf`);
             return true;
         }
@@ -31752,7 +31743,7 @@ window._relPrefill = function(msg){
             frame.srcdoc = status;
             overlay.appendChild(frame);
             const closeButton = overlay.querySelector('button');
-            const onKey = event => { if (event.key === 'Escape' && !document.getElementById('tgReportEmail')) fechar(); };
+            const onKey = event => { if (event.key === 'Escape') fechar(); };
             function fechar() {
                 overlay.remove();
                 document.body.style.overflow = overflow;
