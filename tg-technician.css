@@ -47,7 +47,7 @@ body.dark-mode.tgt-active{--tgt-surface:#19283d;--tgt-soft:#203d43;--tgt-ink:#ed
 .tgt-focus-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:13px;font-size:12px;color:var(--tgt-muted);flex-wrap:wrap}
 .tgt-badge{background:var(--tgt-soft);color:var(--tgt-blue);border-radius:5px;padding:5px 7px;font-size:10px;font-weight:700;letter-spacing:.5px}
 .tgt-focus>h3{font-size:19px;line-height:1.35;margin:0 0 5px;color:var(--tgt-ink);overflow-wrap:anywhere}
-.tgt-client{margin:0 0 8px;font-size:14px;color:var(--tgt-muted)}
+.tgt-client{margin:0 0 8px;font-size:14px;color:var(--tgt-muted);overflow-wrap:anywhere}
 .tgt-day-summary,.tgt-section-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:14px 0 10px;color:var(--tgt-muted);font-size:12px}
 .tgt-day-summary strong{color:var(--tgt-ink)}
 .tgt-section-head h3{font-size:16px;margin:0;color:var(--tgt-ink)}
