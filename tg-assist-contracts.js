@@ -48,11 +48,12 @@ function syncContract(prompt=false,prefix='assist'){
  const {clientId,localId,chosen}=selected(prefix);if(!clientId||!chosen){box.textContent='Escolhe o cliente e a instalação para verificar o contrato.';return;}
  const matches=contracts(clientId,localId),previous=document.getElementById(prefix+'_contrato')?.value;
  const saved=box.dataset.contract;
+ const summary=typeof _contratosInstalacaoHTML==='function'?_contratosInstalacaoHTML({clienteId:clientId,localId,contratoId:previous||saved}):'';
  if(matches.length){
-  box.innerHTML='<label for="'+prefix+'_contrato">Contrato de manutenção</label><select id="'+prefix+'_contrato">'+matches.map(c=>'<option value="'+esc(c.id)+'">'+esc(c.numero||c.id)+'</option>').join('')+'</select><p class="help-text">A visita só é descontada quando a OS desta assistência for concluída. Criar ou guardar a assistência não desconta visitas.</p>';
+  box.innerHTML=summary+'<label for="'+prefix+'_contrato">Contrato de manutenção</label><select id="'+prefix+'_contrato">'+matches.map(c=>'<option value="'+esc(c.id)+'">'+esc(c.numero||c.id)+(typeof _contratoSistemasLabel==='function'?' · '+esc(_contratoSistemasLabel(c,localId)):'')+'</option>').join('')+'</select><p class="help-text">A visita só é descontada quando a OS desta assistência for concluída. Criar ou guardar a assistência não desconta visitas.</p>';
   const select=document.getElementById(prefix+'_contrato');if(matches.some(c=>c.id===(previous||saved)))select.value=previous||saved;
  }else{
-  box.innerHTML='<strong>Potencial para contrato</strong><p class="help-text">Esta instalação não tem contrato de manutenção ativo.</p><button type="button" class="btn btn-sm btn-outline" id="'+prefix+'CreateContract">Criar contrato de manutenção</button>';
+  box.innerHTML=summary+'<strong>Potencial para contrato</strong><p class="help-text">Esta instalação não tem contrato de manutenção ativo.</p><button type="button" class="btn btn-sm btn-outline" id="'+prefix+'CreateContract">Criar contrato de manutenção</button>';
   document.getElementById(prefix+'CreateContract').onclick=()=>openContract(clientId,localId);
   const key=JSON.stringify([clientId,localId]);
   if(prompt&&box.dataset.warned!==key){box.dataset.warned=key;askForContract(clientId,localId,prefix,box);}

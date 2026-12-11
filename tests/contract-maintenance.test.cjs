@@ -2,6 +2,7 @@ const {test}=require('node:test'),assert=require('node:assert/strict'),fs=requir
 const {JSDOM}=require(process.env.JSDOM_PATH || 'jsdom');
 const main=fs.readFileSync('app-principal.js','utf8'),moduleSource=fs.readFileSync('tg-contract-maintenance.js','utf8');
 const fn=name=>main.match(new RegExp('        (?:async )?function '+name+'\\([^]*?\\n        \\}'))[0],plain=v=>JSON.parse(JSON.stringify(v));
+const referenceFunctions = ['_contratosDaInstalacao', '_contratoSistemasLabel', '_contratosInstalacaoHTML'];
 function setup(){
  const w=new JSDOM('<div id="modalContratoTitulo"></div><div id="modalContratoCampos"></div><div id="modalContratoOverlay"></div><div id="modalGerarOSCampos"></div><div id="modalGerarOSOverlay"></div><div id="modalRegistoCampos"></div><div id="modalRegistoOverlay"></div><div id="modalHistoricoConteudo"></div>',{runScripts:'outside-only'}).window;
  w.usuarioLogado={id:'a',role:'admin'};w.admin={id:'a',contratosPlano:'anual',contratosExpiracao:Date.now()+86400000,areasNegocio:['seguranca']};
@@ -9,7 +10,7 @@ function setup(){
  w.c={id:'ct',numero:'CT-1',adminId:'a',clienteId:'c',localId:'l',locaisIds:['l','b'],equipamentosIds:['e1','e2','e3'],periodicidade:'anual',tipoIntervencao:'presencial',dataInicio:'2026-01-01',valor:100,gestaoManutencao:{extension:{keep:true},plano:[{id:'cctv-plan',tipo:'cctv',periodicidade:'trimestral',intervencao:'remota',tarefas:[{id:'t1',texto:'Verificar gravações'}]},{id:'alarm-plan',tipo:'alarme',periodicidade:'anual',intervencao:'presencial',tarefas:[{id:'t2',texto:'Testar sensores'}]}],servicos:{maoObra:'incluida'},comercial:{faturacao:'anual',avisoDias:45}}};w.dados.contratos.push(w.c);
  w.PERIODICIDADE_MESES={trimestral:3,semestral:6,anual:12};w.PERIODICIDADE_DIAS={mensal:30,quinzenal:15,semanal:7};w.PERIODICIDADE_LABEL={mensal:'Mensal',trimestral:'Trimestral',semestral:'Semestral',anual:'Anual'};w.EQUIP_TIPOS={cctv:'CCTV',alarme:'Alarme',fire:'Incêndio'};w.adminAtual=()=>w.admin;w.moduloContratosAtivo=()=>w.license!==false;w.tipoExigePresencialAnual=t=>t==='fire';w._clienteLabel=c=>c.nome;w.escapeHtmlSimples=v=>String(v??'').replaceAll('&','&amp;').replaceAll('"','&quot;').replaceAll('<','&lt;');w._preencherDatalistClientes=()=>{};w._ctRenderTiposTrabalho=()=>{};w.aplicarRegrasContrato=()=>{};w._renderGerirTiposEquipCustom=()=>{};w.getDataHoje=()=> '2026-10-10';
  let i=0;w.gerarId=()=> 'new-'+(++i);w.alerts=[];w.alert=x=>w.alerts.push(x);w.confirm=()=>true;w.guardarDados=async()=>{w.saved=true};w.renderizarTudo=()=>{};w.abrirSecao=()=>{};w.fecharModalContrato=()=>{};w.gerarNumeroContrato=()=> 'CT-2';w._algumEquipExigePresencialAnual=()=>false;w._ctTiposTrabalhoSelecionados=()=>[];w._snap={};
- w.eval('var contratoEditandoId=null,_ctEquipamentosAtuais=[],gerarOSContratoId=null,registoContratoId=null;'+['_contratoLocalIds','_contratoAbrangeLocal','_contratoInstalacoes','_contratoInstalacoesLabel','_contratoEquipamentos','_ctEquipamentosDisponiveis','_ctAdicionarTodosEquipamentos','_contratoOpcoesInstalacao','_ctRenderCobertura','_ctCoberturaChange','onClienteContratoChange','onLocalContratoChange','_atualizarSelectEquipDisponivel','onEquipAddContratoChange','_renderListaEquipContrato','_equipStrContrato','abrirModalContrato','salvarContrato','addDias','addMeses','avancarPeriodicidade','calcularProximaManutencao','ultimoRegistoContrato','abrirGerarOSContrato','abrirModalRegisto','salvarRegisto'].map(fn).join('\n'));
+ w.eval('var contratoEditandoId=null,contratoNovoId=null,_ctEquipamentosAtuais=[],gerarOSContratoId=null,registoContratoId=null;'+['_contratoLocalIds','_contratoAbrangeLocal','_contratoInstalacoes','_contratoInstalacoesLabel','_contratoEquipamentos','_ctEquipamentosDisponiveis','_ctAdicionarTodosEquipamentos','_contratoOpcoesInstalacao','_ctRenderCobertura','_ctCoberturaChange','onClienteContratoChange','onLocalContratoChange','_atualizarSelectEquipDisponivel','onEquipAddContratoChange','_renderListaEquipContrato','_equipStrContrato','abrirModalContrato','salvarContrato','addDias','addMeses','avancarPeriodicidade','calcularProximaManutencao','ultimoRegistoContrato','abrirGerarOSContrato','abrirModalRegisto','salvarRegisto'].map(fn).join('\n'));
  w.eval(moduleSource);return w;
 }
 test('complete contract form restores plans, included services and commercial terms across four tabs',async()=>{const w=setup();try{
@@ -218,5 +219,97 @@ test('OS selection is independent of system deadline and an existing order',asyn
   assert.equal(current.parentElement.style.backgroundColor,'');
   current.click();
   assert.deepEqual(plain(w.TGContractMaintenance.selectedOS(w.c,'l')),[alarm.id]);
+ }finally{w.close();}
+});
+
+test('editable contract number is prefilled on creation and persists on edit without changing IDs or links', async () => {
+ const w=setup();try {
+  w.abrirModalContrato(null);
+  const field=w.document.getElementById('ct_numero');
+  assert.equal(field.value,'CT-2');assert.equal(field.readOnly,false);
+  field.value='INTERNO/2026-42';
+  w.document.getElementById('ct_cliente').value='c';w.onClienteContratoChange();
+  assert.equal(field.value,'INTERNO/2026-42');
+  w.document.getElementById('ct_local').value='b';w.onLocalContratoChange();
+  w._ctAdicionarTodosEquipamentos();w.document.getElementById('ct_inicio').value='2026-01-01';w.document.getElementById('ct_valor').value='100';
+  w.c.validadeContrato='2025-12-31';
+  await w.salvarContrato();
+  const created=w.dados.contratos.find(c=>c.id!==w.c.id);
+  assert(created);assert.equal(created.numero,'INTERNO/2026-42');
+  w.dados.servicos.push({id:'os',contratoId:created.id});w.dados.folhasObra.push({id:'folha',contratoId:created.id});
+  w.abrirModalContrato(created.id);assert.equal(w.document.getElementById('ct_numero').value,created.numero);
+  w.document.getElementById('ct_numero').value='INTERNO/2026-43';await w.salvarContrato();
+  assert.equal(created.numero,'INTERNO/2026-43');assert.equal(w.dados.contratos.length,2);
+  assert.equal(w.dados.servicos[0].contratoId,created.id);assert.equal(w.dados.folhasObra[0].contratoId,created.id);
+ }finally{w.close();}
+});
+
+test('number validation trims spaces, rejects duplicates, blanks and control characters, and permits another tenant', async () => {
+ const w=setup();try {
+  w.c.locaisIds=['l'];w.c.equipamentosIds=['e1','e3'];w.abrirModalContrato('ct');
+  w.dados.contratos.push({id:'other',adminId:'a',numero:'INTERNO-01',clienteId:'c',localId:'b'});
+  const field=w.document.getElementById('ct_numero');
+  for(const value of [' interno-01 ','','   ','A\tB','X'.repeat(81)]){
+   field.value=value;w.saved=false;await w.salvarContrato();assert.equal(w.saved,false);assert.equal(w.c.numero,'CT-1');
+  }
+  w.dados.contratos[1].adminId='z';field.value=' interno-01 ';await w.salvarContrato();
+  assert.equal(w.saved,true);assert.equal(w.c.numero,'interno-01');
+  w.saved=false;await w.salvarContrato();assert.equal(w.saved,true);
+ }finally{w.close();}
+});
+
+test('automatic numbering uses the tenant and highest remaining suffix after deletions or manual renumbering', () => {
+ const w=setup();try {
+  w._empresaIniciais=()=> 'TG';w.eval(fn('gerarNumeroContrato'));
+  const first=w.gerarNumeroContrato(),base=first.slice(0,-1);
+  w.dados.contratos.push({id:'1',adminId:'a',numero:base+'1'},{id:'3',adminId:'a',numero:base+'3'},{id:'foreign',adminId:'z',numero:base+'9999'},{id:'manual',adminId:'a',numero:'INTERNO/42'});
+  assert.equal(w.gerarNumeroContrato(),base+'4');
+  w.dados.contratos[1].numero='INTERNO/43';assert.equal(w.gerarNumeroContrato(),base+'4');
+ }finally{w.close();}
+});
+
+test('technicians can read contract references but cannot open or save the contract editor', async () => {
+ const w=setup();try {
+  w.c.locaisIds=['l'];w.c.equipamentosIds=['e1','e3'];w.eval(referenceFunctions.map(fn).join('\n'));
+  w.usuarioLogado={id:'f',adminId:'a',role:'funcionario'};
+  assert.match(w._contratosInstalacaoHTML({adminId:'a',clienteId:'c',localId:'l'}),/CT-1/);
+  w.abrirModalContrato('ct');assert.equal(w.document.getElementById('ct_numero'),null);
+  await w.salvarContrato();assert(!w.saved);assert.match(w.alerts.at(-1),/Só o admin/);
+  w.usuarioLogado={id:'sub',adminId:'a',role:'subadmin'};w.abrirModalContrato('ct');
+  w.document.getElementById('ct_numero').value='SUB-42';await w.salvarContrato();assert.equal(w.c.numero,'SUB-42');
+ }finally{w.close();}
+});
+
+test('references show all active systems at the exact installation, preserve an explicitly linked expired contract and escape numbers', () => {
+ const w=setup();try {
+  w.eval(referenceFunctions.map(fn).join('\n'));w.c.locaisIds=['l'];w.c.equipamentosIds=['e1'];w.c.numero='CCTV-42';
+  w.dados.contratos.push(
+   {id:'alarm',numero:'ALM-42',adminId:'a',clienteId:'c',localId:'l',tipo:'alarme'},
+   {id:'old',numero:'OLD-42',adminId:'a',clienteId:'c',localId:'l',validadeContrato:'2025-01-01'},
+   {id:'future',numero:'FUTURE',adminId:'a',clienteId:'c',localId:'l',dataInicio:'2027-01-01'},
+   {id:'other-site',numero:'OTHER-SITE',adminId:'a',clienteId:'c',localId:'b'},
+   {id:'sede',numero:'SEDE',adminId:'a',clienteId:'c'},
+   {id:'foreign',numero:'SECRET',adminId:'z',clienteId:'c',localId:'l'},
+   {id:'removed',numero:'REMOVED',adminId:'a',clienteId:'c',localId:'l',apagadoSuperAdmin:true});
+  const html=w._contratosInstalacaoHTML({adminId:'a',clienteId:'c',localId:'l',contratoId:'old'});
+  for(const term of ['CCTV-42','CCTV','ALM-42','Alarme','OLD-42','fora de vigência'])assert(html.includes(term),term);
+  for(const term of ['FUTURE','OTHER-SITE','SEDE','SECRET','REMOVED'])assert(!html.includes(term),term);
+  assert.equal(w._contratosInstalacaoHTML({adminId:'z',clienteId:'c',localId:'l'}),'');
+  assert.equal(w._contratosInstalacaoHTML({clienteId:'c',localId:'foreign'}),'');
+  w.c.numero='<img src=x onerror=alert(1)>';const safe=w._contratosInstalacaoHTML({clienteId:'c',localId:'l'});assert(!safe.includes('<img'));assert(safe.includes('&lt;img'));
+  w.c.numero='RENAMED';assert(w._contratosInstalacaoHTML({clienteId:'c',localId:'l'}).includes('RENAMED'));
+ }finally{w.close();}
+});
+
+test('assistance references and selection follow installation changes without changing the saved contract', () => {
+ const w=setup();try {
+  w.eval(referenceFunctions.map(fn).join('\n'));w._tenantId=()=> 'a';w.c.locaisIds=['l'];
+  w.dados.contratos.push({id:'b-contract',numero:'ARM-9',adminId:'a',clienteId:'c',localId:'b',tipo:'cctv'});
+  w.document.body.insertAdjacentHTML('beforeend','<input id="assist_cliente" value="c"><select id="assist_local"><option value="l">Loja</option><option value="b">Armazém</option></select><div id="assistContractSummary"></div>');
+  w.eval(fs.readFileSync('tg-assist-contracts.js','utf8'));w.TGAssistContracts.syncContract();
+  let box=w.document.getElementById('assistContractSummary');assert.match(box.textContent,/CT-1/);assert.doesNotMatch(box.textContent,/ARM-9/);
+  w.document.getElementById('assist_local').value='b';w.TGAssistContracts.syncContract();
+  assert.match(box.textContent,/ARM-9/);assert.doesNotMatch(box.textContent,/CT-1/);assert.equal(w.document.getElementById('assist_contrato').value,'b-contract');
+  assert.equal(w.c.localId,'l');assert(!w.saved);
  }finally{w.close();}
 });
