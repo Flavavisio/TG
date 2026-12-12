@@ -63,38 +63,80 @@ const near=(actual,expected,label)=>assert(Math.abs(actual-expected)<3,label+': 
   assert(mobile.width<390&&mobile.height<844,'mobile layout is retained');
   console.log('PASS fullscreen at desktop widths and 80/90/100% app zoom; mobile retained');
 
-  await page.setContent('<main></main>');
+  await page.setViewportSize({width:1440,height:900});
+  await page.setContent('<button onclick="window.reportWindow=window.open()">Ver relatório</button>');
   await page.addScriptTag({content:fs.readFileSync('tg-report-delivery.js','utf8')});
   const official=fs.readFileSync('templates/dgeg/relatorio-exploracao-31-2026.pdf');
+  const popup=page.waitForEvent('popup');
+  await page.getByRole('button',{name:'Ver relatório'}).click();
+  const desktopReport=await popup;
   await page.evaluate(base64=>{
    window.dados={clientes:[{id:'client',adminId:'tenant',nome:'Cliente de teste',email:'cliente@example.test'}]};
    window._licencaValidaTenant=()=>true;
    window._podeGerirRegisto=record=>record.adminId==='tenant';
-   window.emailTestHost={document,URL,location:{href:''},alert:message=>{throw Error(message);}};
+   reportWindow.document.body.innerHTML='<main></main>';
    const report={id:'1',tipo:'REX',clienteId:'client',adminId:'tenant'};
    const html='<a data-native-official-pdf href="data:application/pdf;base64,'+base64+'">PDF</a>';
-   TGReportDelivery.specialtyMenu(emailTestHost,document.querySelector('main'),report,html,()=>{});
+   TGReportDelivery.specialtyMenu(reportWindow,reportWindow.document.querySelector('main'),report,html,()=>{});
+   reportWindow.document.addEventListener('click',event=>{
+    if (!event.target.matches('[data-open-email]')) return;
+    reportWindow.emailClick={href:event.target.getAttribute('href'),trusted:event.isTrusted,cancelled:event.defaultPrevented};
+    event.preventDefault();
+   });
   },official.toString('base64'));
-  await page.getByText('Exportar',{exact:true}).click();
-  const openEmail=page.getByRole('button',{name:'Abrir e-mail',exact:true});
+  await desktopReport.getByText('Exportar',{exact:true}).click();
+  const openEmail=desktopReport.getByRole('link',{name:'Abrir e-mail',exact:true});
   assert.equal(await openEmail.count(),0,'the email action is hidden before preparing the PDF');
-  const downloaded=page.waitForEvent('download');
-  await page.getByRole('button',{name:'Preparar e-mail ao cliente'}).click();
+  const downloaded=desktopReport.waitForEvent('download');
+  await desktopReport.getByRole('button',{name:'Preparar e-mail ao cliente'}).click();
   const download=await downloaded;
   assert.equal(download.suggestedFilename(),'Relatorio_REX_1.pdf');
   assert.deepEqual(fs.readFileSync(await download.path()),official);
-  assert.equal(await page.evaluate(()=>emailTestHost.location.href),'');
-  assert.match(await page.getByRole('status').innerText(),/Anexe «Relatorio_REX_1.pdf»/);
-  await openEmail.click();
-  const message=new URL(await page.evaluate(()=>emailTestHost.location.href));
+  assert.match(await desktopReport.getByRole('status').innerText(),/Anexe «Relatorio_REX_1.pdf»/);
+  await openEmail.focus();
+  await openEmail.press('Enter');
+  const click=await desktopReport.evaluate(()=>window.emailClick);
+  assert(click.trusted&&!click.cancelled,'the browser can follow a user-activated email link');
+  const message=new URL(click.href);
   assert.equal(message.protocol,'mailto:');
   assert.equal(message.pathname,'cliente@example.test');
   assert.match(message.searchParams.get('body'),/Relatorio_REX_1.pdf/);
-  await page.evaluate(()=>{dados.clientes[0].email='';emailTestHost.location.href='';});
+  const emlDownload=desktopReport.waitForEvent('download');
+  await desktopReport.getByRole('button',{name:'Descarregar e-mail com PDF'}).click();
+  const eml=await emlDownload;
+  assert.equal(eml.suggestedFilename(),'Relatorio_REX_1.eml');
+  const draft=fs.readFileSync(await eml.path(),'utf8');
+  assert.match(draft,/^X-Unsent: 1\r\nTo: cliente@example\.test\r\n/);
+  const subject=[...draft.matchAll(/=\?UTF-8\?B\?([A-Za-z0-9+/=]+)\?=/g)].map(match=>Buffer.from(match[1],'base64').toString()).join('');
+  assert.equal(subject,'Relatório REX — 1');
+  assert.match(draft,/Content-Disposition: attachment; filename="Relatorio_REX_1.pdf"/);
+  const attachment=draft.match(/Content-Disposition: attachment[^\r]+\r\nContent-Transfer-Encoding: base64\r\n\r\n([\s\S]+?)\r\n--totalgest_relatorio_pdf--/)[1];
+  assert.deepEqual(Buffer.from(attachment,'base64'),official);
+  await page.evaluate(()=>{dados.clientes[0].email='';});
   await openEmail.click();
-  assert.equal(await page.evaluate(()=>emailTestHost.location.href),'');
-  assert.match(await page.getByRole('status').innerText(),/Confirme o endereço/);
-  console.log('PASS PDF guardado descarregado antes de abrir o rascunho de e-mail');
+  assert.deepEqual(await desktopReport.evaluate(()=>window.emailClick),{href:null,trusted:true,cancelled:true});
+  assert.match(await desktopReport.getByRole('status').innerText(),/Confirme o endereço/);
+  await page.evaluate(()=>{
+   dados.clientes[0].email='cliente@example.test';
+   window.html2canvas=async ()=>({toDataURL:()=>'',width:800,height:120});
+   window.jspdf={jsPDF:class {
+    setProperties(properties){window.snapshotPdfProperties=properties;}
+    addImage(){}
+    output(){return new Blob(['%PDF-1.4'],{type:'application/pdf'});}
+   }};
+   const container=reportWindow.document.querySelector('main');
+   container.replaceChildren();
+   const report={id:'2',tipo:'AVAC',clienteId:'client',adminId:'tenant'};
+   TGReportDelivery.specialtyMenu(reportWindow,container,report,'<main style="height:120px">Relatório técnico</main>',()=>{});
+  });
+  await desktopReport.getByText('Exportar',{exact:true}).click();
+  const renderedPdf=desktopReport.waitForEvent('download');
+  await desktopReport.getByRole('button',{name:'Preparar e-mail ao cliente'}).click();
+  assert.equal((await renderedPdf).suggestedFilename(),'Relatorio_AVAC_2.pdf');
+  assert.deepEqual(await page.evaluate(()=>window.snapshotPdfProperties),{title:'Relatório AVAC — 2'});
+  assert(await openEmail.isVisible());
+  console.log('PASS PDF, ligação de e-mail na janela de PC e mensagem .eml com anexo original');
+  await desktopReport.close();
   await page.close();
  }finally{await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});
