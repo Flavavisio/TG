@@ -1810,28 +1810,25 @@
             <h2><i class="fas fa-clipboard-list"></i> Folhas de Obra</h2>
             <button class="btn btn-primary" onclick="abrirModal('folha', null)"><i class="fas fa-plus"></i> Nova Folha</button>
         </div>
-        <div id="folhasGrupos" class="folhas-grupos" aria-label="Organização das folhas de obra">
+        <div id="folhasGrupos" class="folhas-grupos" role="group" aria-label="Validação das folhas de obra">
             <button type="button" id="folhasGrupo_obras" class="folhas-grupo" aria-pressed="true" onclick="tgFolhasGrupo('obras')">
-                <span class="folhas-grupo-titulo"><i class="fas fa-hard-hat" aria-hidden="true"></i> Obras em curso</span>
-                <span class="folhas-grupo-valor"><strong id="folhasGrupoNumero_obras">0</strong> <small>folhas de obra</small></span>
+                <span class="folhas-grupo-titulo"><i class="fas fa-hard-hat" aria-hidden="true"></i> Obras por validar</span>
+                <span class="folhas-grupo-valor"><strong id="folhasGrupoNumero_obras">0</strong></span>
                 <span class="folhas-grupo-info" id="folhasGrupoInfo_obras">0 obras · 0 h registadas</span>
-                <span class="folhas-grupo-abrir">Folhas de obras por validar <i class="fas fa-arrow-right" aria-hidden="true"></i></span>
             </button>
             <button type="button" id="folhasGrupo_os" class="folhas-grupo" aria-pressed="false" onclick="tgFolhasGrupo('os')">
-                <span class="folhas-grupo-titulo"><i class="fas fa-screwdriver-wrench" aria-hidden="true"></i> OS em curso</span>
-                <span class="folhas-grupo-valor"><strong id="folhasGrupoNumero_os">0</strong> <small>folhas de obra</small></span>
+                <span class="folhas-grupo-titulo"><i class="fas fa-screwdriver-wrench" aria-hidden="true"></i> OS por validar</span>
+                <span class="folhas-grupo-valor"><strong id="folhasGrupoNumero_os">0</strong></span>
                 <span class="folhas-grupo-info" id="folhasGrupoInfo_os">0 OS · 0 h registadas</span>
-                <span class="folhas-grupo-abrir">Folhas de OS por validar <i class="fas fa-arrow-right" aria-hidden="true"></i></span>
             </button>
             <button type="button" id="folhasGrupo_concluidas" class="folhas-grupo" aria-pressed="false" onclick="tgFolhasGrupo('concluidas')">
-                <span class="folhas-grupo-titulo"><i class="fas fa-box-archive" aria-hidden="true"></i> Concluídas / terminadas</span>
-                <span class="folhas-grupo-valor"><strong id="folhasGrupoNumero_concluidas">0</strong> <small>folhas de obra</small></span>
+                <span class="folhas-grupo-titulo"><i class="fas fa-box-archive" aria-hidden="true"></i> Validadas</span>
+                <span class="folhas-grupo-valor"><strong id="folhasGrupoNumero_concluidas">0</strong></span>
                 <span class="folhas-grupo-info" id="folhasGrupoInfo_concluidas">Faturação por confirmar</span>
-                <span class="folhas-grupo-abrir">Folhas validadas · Gerir faturação <i class="fas fa-arrow-right" aria-hidden="true"></i></span>
             </button>
         </div>
         <div class="folhas-indicadores-nota">Indicadores das folhas carregadas e visíveis para o teu utilizador.</div>
-        <div class="folhas-lista-cabecalho"><h3 id="folhasListaTitulo">Obras em curso</h3><button type="button" class="btn btn-sm btn-outline" id="folhasAtualizar" onclick="tgFolhasAtualizar()"><i class="fas fa-rotate" aria-hidden="true"></i> Atualizar</button></div>
+        <div class="folhas-lista-cabecalho"><h3 id="folhasListaTitulo">Obras por validar</h3><button type="button" class="btn btn-sm btn-outline" id="folhasAtualizar" onclick="tgFolhasAtualizar()"><i class="fas fa-rotate" aria-hidden="true"></i> Atualizar</button></div>
         <div id="folhasFaturacaoTabs" class="folhas-faturacao-tabs" role="tablist" aria-label="Estado de faturação" hidden>
             <button type="button" id="folhasTab_por_faturar" class="btn btn-outline active" role="tab" aria-selected="true" aria-controls="folhasListaPainel" onclick="tgFolhasFaturacao('por_faturar')">Por faturar <span id="folhasFaturacaoNumero_por_faturar">—</span></button>
             <button type="button" id="folhasTab_faturadas" class="btn btn-outline" role="tab" aria-selected="false" aria-controls="folhasListaPainel" onclick="tgFolhasFaturacao('faturadas')">Faturadas <span id="folhasFaturacaoNumero_faturadas">—</span></button>
@@ -2849,7 +2846,7 @@
 <script src="tg-unsuccessful-visits.js?v=1.2.0-reschedule-notify"></script>
 <script src="tg-materiais-partilhados.js?v=20261122-excedentes-os"></script>
 <script src="tg-anexos.js?v=20261127-triagem-superadmin"></script>
-<script src="app-principal.js?v=20261211-folha-assistencia-encarregado"></script>
+<script src="app-principal.js?v=20261212-folhas-relatorios"></script>
 <link rel="stylesheet" href="tg-superadmin.css?v=1.3.0">
 <link rel="stylesheet" href="tg-admin-create.css?v=1.0.0">
 <script src="tg-admin-create.js?v=1.0.0"></script>
@@ -2859,8 +2856,8 @@
 <link rel="stylesheet" href="tg-supervisor-home.css?v=1.0.0">
 <script src="tg-supervisor-home.js?v=1.0.1-absences"></script>
 <script src="tg-push.js?v=1.2.3"></script>
-<link rel="stylesheet" href="tg-work-sheets.css?v=20261130">
-<script src="tg-work-sheets.js?v=team-time-20261103"></script>
+<link rel="stylesheet" href="tg-work-sheets.css?v=20261212-estados">
+<script src="tg-work-sheets.js?v=20261212-estados"></script>
 <link rel="stylesheet" href="tg-integrated-modules.css?v=1.1.0">
 <script src="tg-assist-contracts.js?v=1.3.0-numero-contrato"></script>
 <script src="tg-assist-native.js?v=1.8.0-coluna-contrato"></script>
@@ -2882,7 +2879,7 @@
     <script src="tg-reports-engine.js?v=1.0.2"></script>
     <script src="tg-reports-ui.js?v=1.0.0"></script>
     <script defer src="vendor/html2canvas-1.4.1.min.js"></script>
-    <script defer src="tg-report-delivery.js?v=1.1.0"></script>
+    <script defer src="tg-report-delivery.js?v=1.2.0-preparar-email"></script>
     <script src="tg-specialty-templates.js?v=3.1.4-scie-address-manual-name"></script>
     <script src="tg-nexus.js?v=1.1.3-teste"></script>
 <script src="tg-navigation.js?v=1.0.9-prestacao-servicos"></script>

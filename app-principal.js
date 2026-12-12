@@ -7250,16 +7250,16 @@ function _assistEstado(value) {
             _verOsMostrar(osId, 'materiais');
             renderizarAlertas();
         }
-        function gerarRelatorioOSIndividual(osId, paraCliente) {
+        function gerarRelatorioOSIndividual(osId, paraCliente, guardar = _tgGuardarPdf) {
             const os = dados.servicos?.find(s => s.id === osId); if (!os) return;
             const rascunhosPorAssinar = (dados.relatoriosEspecialidade || []).filter(r => r.servicoId === osId && r.rascunho);
             if (rascunhosPorAssinar.length) {
                 alert('⚠️ Esta OS tem ' + rascunhosPorAssinar.length + ' relatório(s) por assinar/concluir (' + rascunhosPorAssinar.map(r => r.tipo).join(', ') + '). Não é possível gerar o relatório geral enquanto houver relatórios por assinar.');
                 return;
             }
-            _gerarPDFRelatorioOS(osId, paraCliente);
+            return _gerarPDFRelatorioOS(osId, paraCliente, guardar);
         }
-        function _gerarPDFRelatorioOS(osId, paraCliente) {
+        function _gerarPDFRelatorioOS(osId, paraCliente, guardar = _tgGuardarPdf) {
             const os = dados.servicos?.find(s => s.id === osId); if (!os) return;
             const doc = _novoPdf(false); if (!doc) return;
             let y = _pdfArmHeader(doc, paraCliente ? 'Relatório de Ordem de Serviço' : 'Relatório de Ordem de Serviço (interno)', 'OS #' + (os.numeroRegisto || os.id));
@@ -7440,7 +7440,7 @@ function _assistEstado(value) {
                 y = (doc.lastAutoTable ? doc.lastAutoTable.finalY : y) + 10;
             }
 
-            _tgGuardarPdf(doc, `relatorio_${paraCliente ? 'cliente' : 'interno'}_OS_${(os.numeroRegisto || os.id)}_${_hoje10()}.pdf`);
+            return guardar(doc, `relatorio_${paraCliente ? 'cliente' : 'interno'}_OS_${(os.numeroRegisto || os.id)}_${_hoje10()}.pdf`);
         }
         // Pequeno popup para escolher qual dos dois relatórios gerar da OS — o interno (com
         // valores/margens) ou o do cliente (sem nenhum valor) — mesmo padrão já usado nas Obras.
@@ -7449,11 +7449,11 @@ function _assistEstado(value) {
             wrap.id = 'osRelatorioEscolhaOverlay';
             wrap.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,.6);z-index:100000;display:flex;align-items:center;justify-content:center;padding:16px;';
             wrap.innerHTML = `
-                <div style="background:#fff;border-radius:16px;padding:22px;max-width:340px;width:100%;">
+                <div style="background:#fff;border-radius:16px;padding:22px;max-width:340px;width:100%;max-height:calc(100dvh - 32px);overflow:auto;">
                     <div style="font-weight:800;font-size:1.05rem;margin-bottom:4px;"><i class="fas fa-file-lines" style="color:#0f766e;"></i> Relatório da OS</div>
                     <div class="help-text" style="margin-bottom:16px;">Qual versão precisas?</div>
                     <button type="button" class="btn" style="width:100%;margin-bottom:8px;background:#f1f5f9;" onclick="document.getElementById('osRelatorioEscolhaOverlay').remove(); gerarRelatorioOSIndividual('${osId}', false);"><i class="fas fa-lock"></i> Interno (com custos e margens)</button>
-                    <button type="button" class="btn btn-primary" style="width:100%;margin-bottom:8px;" onclick="document.getElementById('osRelatorioEscolhaOverlay').remove(); gerarRelatorioOSIndividual('${osId}', true);"><i class="fas fa-user-tie"></i> Para o Cliente (sem valores)</button>
+                    <button type="button" class="btn btn-primary" style="width:100%;margin-bottom:8px;" onclick="document.getElementById('osRelatorioEscolhaOverlay').remove(); gerarRelatorioOSIndividual('${osId}', true);"><i class="fas fa-file-pdf"></i> Descarregar PDF para o cliente</button>
                     <button type="button" class="btn" style="width:100%;background:#f1f5f9;" onclick="document.getElementById('osRelatorioEscolhaOverlay').remove();">Cancelar</button>
                 </div>
             `;
@@ -7463,20 +7463,18 @@ function _assistEstado(value) {
         function _adicionarEnvioRelatorioTrabalho(menu, tipo, registo) {
             const delivery = window.TGReportDelivery;
             if (!delivery?.canSend(registo)) return;
-            const btn = document.createElement('button');
-            btn.type = 'button';
-            btn.className = 'btn btn-outline';
-            btn.style.cssText = 'width:100%;margin-bottom:8px';
-            btn.textContent = 'Enviar por e-mail ao cliente';
-            btn.onclick = () => {
-                menu.remove();
-                const titulo = tipo === 'os'
-                    ? 'Relatório de Ordem de Serviço — ' + (registo.numeroRegisto || registo.id)
-                    : 'Relatório de Obra — ' + (registo.nome || registo.id);
-                delivery.openEmail(window, registo, titulo);
-            };
+            const titulo = tipo === 'os'
+                ? 'Relatório de Ordem de Serviço — ' + (registo.numeroRegisto || registo.id)
+                : 'Relatório de Obra — ' + (registo.nome || registo.id);
+            const captura = (doc, filename) => ({ blob: doc.output('blob'), filename });
+            const preparar = () => tipo === 'os'
+                ? gerarRelatorioOSIndividual(registo.id, true, captura)
+                : gerarReportFinalObra(registo.id, true, [], captura);
+            const envio = delivery.emailControls(window, registo, titulo, preparar);
+            envio.querySelectorAll('button').forEach(btn => { btn.style.cssText = 'width:100%;margin-bottom:8px'; });
+            envio.querySelector('[role="status"]').style.overflowWrap = 'anywhere';
             const botoes = menu.querySelectorAll('button');
-            botoes[botoes.length - 1].before(btn);
+            botoes[botoes.length - 1].before(envio);
         }
         function aprovarAssistencia(id) {
             const s = (dados.servicos || []).find(x => x.id === id); if (!s) return;
@@ -15601,11 +15599,11 @@ function _assistEstado(value) {
             wrap.id = 'obraRelatorioEscolhaOverlay';
             wrap.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,.6);z-index:100000;display:flex;align-items:center;justify-content:center;padding:16px;';
             wrap.innerHTML = `
-                <div style="background:#fff;border-radius:16px;padding:22px;max-width:340px;width:100%;">
+                <div style="background:#fff;border-radius:16px;padding:22px;max-width:340px;width:100%;max-height:calc(100dvh - 32px);overflow:auto;">
                     <div style="font-weight:800;font-size:1.05rem;margin-bottom:4px;"><i class="fas fa-file-lines" style="color:#0f766e;"></i> Relatório da Obra</div>
                     <div class="help-text" style="margin-bottom:16px;">Qual versão precisas?</div>
                     <button type="button" class="btn" style="width:100%;margin-bottom:8px;background:#f1f5f9;" onclick="document.getElementById('obraRelatorioEscolhaOverlay').remove(); _descarregarRelatorioObra('${obraId}', false);"><i class="fas fa-lock"></i> Interno (com custos e margens)</button>
-                    <button type="button" class="btn btn-primary" style="width:100%;margin-bottom:8px;" onclick="document.getElementById('obraRelatorioEscolhaOverlay').remove(); _descarregarRelatorioObra('${obraId}', true);"><i class="fas fa-user-tie"></i> Para o Cliente (sem valores)</button>
+                    <button type="button" class="btn btn-primary" style="width:100%;margin-bottom:8px;" onclick="document.getElementById('obraRelatorioEscolhaOverlay').remove(); _descarregarRelatorioObra('${obraId}', true);"><i class="fas fa-file-pdf"></i> Descarregar PDF para o cliente</button>
                     <button type="button" class="btn" style="width:100%;background:#f1f5f9;" onclick="document.getElementById('obraRelatorioEscolhaOverlay').remove();">Cancelar</button>
                 </div>
             `;
@@ -15624,7 +15622,7 @@ function _assistEstado(value) {
                 tgAlert('Não foi possível gerar o relatório interno. ' + (err?.message || ''), { tipo: 'erro' });
             }
         }
-        function gerarReportFinalObra(obraId, paraCliente, gastos = []) {
+        function gerarReportFinalObra(obraId, paraCliente, gastos = [], guardar = _tgGuardarPdf) {
             const obra = (dados.obras || []).find(o => o.id === obraId); if (!obra) return;
             paraCliente = paraCliente || !_podeGerirRegisto(obra);
             if (paraCliente) gastos = [];
@@ -15806,8 +15804,8 @@ function _assistEstado(value) {
                 y = (doc.lastAutoTable ? doc.lastAutoTable.finalY : y) + 10;
             }
 
-            _tgGuardarPdf(doc, `relatorio_${paraCliente ? 'cliente' : 'interno'}_obra_${(obra.nome || 'obra').replace(/[^a-z0-9]+/gi, '_')}_${_hoje10()}.pdf`);
-            return true;
+            const resultado = guardar(doc, `relatorio_${paraCliente ? 'cliente' : 'interno'}_obra_${(obra.nome || 'obra').replace(/[^a-z0-9]+/gi, '_')}_${_hoje10()}.pdf`);
+            return resultado ?? true;
         }
         let _picandoEntradaObraLonga = false;
         async function obraLongaPicarEntrada(obraId) {

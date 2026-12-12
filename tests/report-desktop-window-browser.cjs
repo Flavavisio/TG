@@ -62,6 +62,39 @@ const near=(actual,expected,label)=>assert(Math.abs(actual-expected)<3,label+': 
   const mobile=await page.locator('#overlayRelEspec > .modal').boundingBox();
   assert(mobile.width<390&&mobile.height<844,'mobile layout is retained');
   console.log('PASS fullscreen at desktop widths and 80/90/100% app zoom; mobile retained');
+
+  await page.setContent('<main></main>');
+  await page.addScriptTag({content:fs.readFileSync('tg-report-delivery.js','utf8')});
+  const official=fs.readFileSync('templates/dgeg/relatorio-exploracao-31-2026.pdf');
+  await page.evaluate(base64=>{
+   window.dados={clientes:[{id:'client',adminId:'tenant',nome:'Cliente de teste',email:'cliente@example.test'}]};
+   window._licencaValidaTenant=()=>true;
+   window._podeGerirRegisto=record=>record.adminId==='tenant';
+   window.emailTestHost={document,URL,location:{href:''},alert:message=>{throw Error(message);}};
+   const report={id:'1',tipo:'REX',clienteId:'client',adminId:'tenant'};
+   const html='<a data-native-official-pdf href="data:application/pdf;base64,'+base64+'">PDF</a>';
+   TGReportDelivery.specialtyMenu(emailTestHost,document.querySelector('main'),report,html,()=>{});
+  },official.toString('base64'));
+  await page.getByText('Exportar',{exact:true}).click();
+  const openEmail=page.getByRole('button',{name:'Abrir e-mail',exact:true});
+  assert.equal(await openEmail.count(),0,'the email action is hidden before preparing the PDF');
+  const downloaded=page.waitForEvent('download');
+  await page.getByRole('button',{name:'Preparar e-mail ao cliente'}).click();
+  const download=await downloaded;
+  assert.equal(download.suggestedFilename(),'Relatorio_REX_1.pdf');
+  assert.deepEqual(fs.readFileSync(await download.path()),official);
+  assert.equal(await page.evaluate(()=>emailTestHost.location.href),'');
+  assert.match(await page.getByRole('status').innerText(),/Anexe «Relatorio_REX_1.pdf»/);
+  await openEmail.click();
+  const message=new URL(await page.evaluate(()=>emailTestHost.location.href));
+  assert.equal(message.protocol,'mailto:');
+  assert.equal(message.pathname,'cliente@example.test');
+  assert.match(message.searchParams.get('body'),/Relatorio_REX_1.pdf/);
+  await page.evaluate(()=>{dados.clientes[0].email='';emailTestHost.location.href='';});
+  await openEmail.click();
+  assert.equal(await page.evaluate(()=>emailTestHost.location.href),'');
+  assert.match(await page.getByRole('status').innerText(),/Confirme o endereço/);
+  console.log('PASS PDF guardado descarregado antes de abrir o rascunho de e-mail');
   await page.close();
  }finally{await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});

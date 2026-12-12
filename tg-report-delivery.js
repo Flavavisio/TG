@@ -8,18 +8,70 @@
         return record?.clienteId && !record.rascunho && _podeGerirRegisto(record) && _licencaValidaTenant();
     }
 
-    function openEmail(host, record, title) {
-        if (!canSend(record)) return;
+    function recipientFor(record) {
+        if (!canSend(record)) throw Error('Já não tem acesso ao envio deste relatório.');
         const client = dados.clientes?.find(c => c.id === record.clienteId && c.adminId === record.adminId);
         const recipient = String(client?.email || '').trim();
         if (!/^[^\s@,;<>?&#]+@[^\s@,;<>?&#]+\.[^\s@,;<>?&#]+$/.test(recipient)) {
-            host.alert('Confirme o endereço de e-mail na ficha deste cliente.');
-            return;
+            throw Error('Confirme o endereço de e-mail na ficha deste cliente.');
         }
+        return { client, recipient };
+    }
+
+    function emailLink(record, title, filename) {
+        const { client, recipient } = recipientFor(record);
         const greeting = client.nome ? 'Exmo(a). ' + client.nome + ',' : 'Bom dia,';
-        const message = greeting + '\n\nSegue o relatório da intervenção.\n\nCom os melhores cumprimentos.';
+        const message = greeting + '\n\nSegue o relatório da intervenção (' + filename + ').\n\nCom os melhores cumprimentos.';
         const address = encodeURIComponent(recipient).replace('%40', '@');
-        host.location.href = 'mailto:' + address + '?subject=' + encodeURIComponent(title) + '&body=' + encodeURIComponent(message);
+        return 'mailto:' + address + '?subject=' + encodeURIComponent(title) + '&body=' + encodeURIComponent(message);
+    }
+
+    function emailControls(host, record, title, createPdf) {
+        const controls = host.document.createElement('div');
+        controls.className = 'tg-report-email-controls';
+        controls.innerHTML = `
+            <button type="button" class="btn btn-outline" data-prepare-email>Preparar e-mail ao cliente</button>
+            <p role="status" data-email-status hidden></p>
+            <span data-email-ready hidden><button type="button" class="btn btn-primary" data-open-email>Abrir e-mail</button></span>`;
+        const prepare = controls.querySelector('[data-prepare-email]');
+        const status = controls.querySelector('[data-email-status]');
+        const open = controls.querySelector('[data-open-email]');
+        const ready = controls.querySelector('[data-email-ready]');
+        let filename;
+        function show(message) {
+            status.hidden = false;
+            status.textContent = message;
+        }
+        prepare.onclick = async () => {
+            prepare.disabled = true;
+            ready.hidden = true;
+            filename = undefined;
+            show('A preparar o PDF para o cliente…');
+            try {
+                // Check the recipient before generating the file and again before offering the draft.
+                recipientFor(record);
+                const pdf = await createPdf();
+                if (!controls.isConnected) return;
+                if (!pdf?.blob?.size || !pdf.filename) throw Error('Não foi possível preparar o PDF do relatório.');
+                recipientFor(record);
+                filename = filenameFor(pdf.filename.replace(/\.pdf$/i, ''));
+                download(host, pdf.blob, filename);
+                show('PDF preparado para descarregar. Anexe «' + filename + '» à mensagem antes de a enviar.');
+                ready.hidden = false;
+                open.focus();
+            } catch (error) {
+                filename = undefined;
+                show(error.message || 'Não foi possível preparar o relatório.');
+            } finally {
+                prepare.disabled = false;
+            }
+        };
+        open.onclick = () => {
+            if (!filename) return;
+            try { host.location.href = emailLink(record, title, filename); }
+            catch (error) { show(error.message); }
+        };
+        return controls;
     }
 
     function download(host, blob, filename) {
@@ -33,7 +85,7 @@
         setTimeout(() => host.URL.revokeObjectURL(url), 60_000);
     }
 
-    async function snapshotPdf(html, filename) {
+    async function snapshotPdf(html) {
         const snapshot = new DOMParser().parseFromString(html, 'text/html');
         const official = snapshot.querySelector('a[data-native-official-pdf]')?.getAttribute('href');
         if (/^data:application\/pdf(?:;filename=[^;,]*)?;base64,JVBER/i.test(official || '')) {
@@ -94,7 +146,6 @@
             <summary style="cursor:pointer;background:#155bc7;color:white;border-radius:7px;padding:10px">Exportar</summary>
             <div style="position:absolute;z-index:10;right:0;min-width:215px;background:white;border:1px solid #cbd5e1;border-radius:7px;box-shadow:0 6px 20px #0002;padding:4px;display:grid">
                 <button type="button" data-download>Descarregar PDF</button>
-                <button type="button" data-send>Enviar por e-mail ao cliente</button>
                 <button type="button" data-print>Imprimir</button>
             </div>`;
         controls.querySelectorAll('button').forEach(el => {
@@ -104,13 +155,18 @@
         const reference = record.numeroDocumento || os?.numeroRegisto || record.id;
         const title = 'Relatório ' + (record.tipo || 'de especialidade') + ' — ' + reference;
         const filename = filenameFor(title);
-        const createPdf = () => snapshotPdf(html, filename);
+        let pendingPdf;
+        const createPdf = () => {
+            pendingPdf ??= snapshotPdf(html).then(blob => ({ blob, filename })).finally(() => { pendingPdf = undefined; });
+            return pendingPdf;
+        };
         const save = controls.querySelector('[data-download]');
         save.onclick = async () => {
             save.disabled = true;
             save.textContent = 'A preparar o PDF…';
             try {
-                download(host, await createPdf(), filename);
+                const pdf = await createPdf();
+                download(host, pdf.blob, pdf.filename);
                 controls.open = false;
             } catch (error) {
                 host.alert(error.message);
@@ -119,12 +175,13 @@
                 save.textContent = 'Descarregar PDF';
             }
         };
-        const send = controls.querySelector('[data-send]');
-        send.hidden = !canSend(record);
-        send.onclick = () => {
-            controls.open = false;
-            openEmail(host, record, title);
-        };
+        if (canSend(record)) {
+            const email = emailControls(host, record, title, createPdf);
+            email.style.cssText = 'border-top:1px solid #cbd5e1;padding:4px;overflow-wrap:anywhere';
+            email.querySelector('[role="status"]').style.cssText = 'padding:0 8px;font-size:.85rem;font-weight:400';
+            email.querySelectorAll('button').forEach(el => { el.style.cssText = save.style.cssText; });
+            save.parentElement.append(email);
+        }
         controls.querySelector('[data-print]').onclick = () => {
             controls.open = false;
             print();
@@ -133,5 +190,5 @@
         return controls;
     }
 
-    window.TGReportDelivery = { canSend, openEmail, specialtyMenu };
+    window.TGReportDelivery = { canSend, emailControls, specialtyMenu };
 })();
