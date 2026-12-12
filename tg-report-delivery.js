@@ -79,75 +79,61 @@
     function emailControls(host, record, title, createPdf) {
         const controls = host.document.createElement('div');
         controls.className = 'tg-report-email-controls';
-        controls.innerHTML = `
-            <button type="button" class="btn btn-outline" data-prepare-email>Preparar e-mail ao cliente</button>
-            <p role="status" data-email-status hidden></p>
-            <span data-email-ready hidden>
-                <a class="btn btn-primary" data-open-email>Abrir e-mail</a>
-                <button type="button" class="btn btn-outline" data-download-email>Descarregar e-mail com PDF</button>
-            </span>`;
+        controls.innerHTML = '<button type="button" class="btn btn-outline" data-prepare-email>Enviar ao cliente</button><p role="status" hidden></p><button type="button" data-share-email hidden>Partilhar PDF por e-mail</button><button type="button" data-download-email hidden>Descarregar e-mail com PDF</button>';
         const prepare = controls.querySelector('[data-prepare-email]');
-        const status = controls.querySelector('[data-email-status]');
-        const open = controls.querySelector('[data-open-email]');
-        const downloadEmail = controls.querySelector('[data-download-email]');
-        const ready = controls.querySelector('[data-email-ready]');
+        const status = controls.querySelector('[role="status"]');
+        const share = controls.querySelector('[data-share-email]');
+        const fallback = controls.querySelector('[data-download-email]');
         let prepared;
-        function show(message) {
-            status.hidden = false;
-            status.textContent = message;
-        }
+        const show = message => { status.hidden = false; status.textContent = message; };
         prepare.onclick = async () => {
             prepare.disabled = true;
-            ready.hidden = true;
-            open.removeAttribute('href');
+            share.hidden = fallback.hidden = true;
             prepared = undefined;
             show('A preparar o PDF para o cliente…');
             try {
-                // Check the recipient before generating the file and again before offering the draft.
                 recipientFor(record);
                 const pdf = await createPdf();
                 if (!controls.isConnected) return;
                 if (!pdf?.blob?.size || !pdf.filename) throw Error('Não foi possível preparar o PDF do relatório.');
                 const filename = filenameFor(pdf.filename.replace(/\.pdf$/i, ''));
                 const { recipient, message } = emailDetails(record, filename);
-                download(host, pdf.blob, filename);
-                prepared = { filename, blob: pdf.blob };
-                open.href = emailUri(recipient, title, message);
-                show('Anexe «' + filename + '» ao abrir o e-mail. Se a aplicação não abrir, descarregue o e-mail com o PDF já incluído.');
-                ready.hidden = false;
-                open.focus();
+                const draft = await draftFile(recipient, title, message, filename, pdf.blob);
+                if (!controls.isConnected || recipientFor(record).recipient !== recipient) return;
+                prepared = { filename, blob: pdf.blob, draft, recipient };
+                const file = new host.File([pdf.blob], filename, {type:'application/pdf'});
+                const nav = host.navigator;
+                fallback.hidden = false;
+                if (nav.share && nav.canShare?.({files:[file]})) {
+                    share.hidden = false;
+                    show('PDF pronto. Selecione Partilhar PDF por e-mail e escolha a aplicação de e-mail.');
+                    if (nav.userActivation?.isActive) await share.onclick();
+                } else {
+                    fallback.onclick();
+                }
             } catch (error) {
                 show(error.message || 'Não foi possível preparar o relatório.');
-            } finally {
-                prepare.disabled = false;
-            }
+            } finally { prepare.disabled = false; }
         };
-        open.onclick = event => {
+        share.onclick = async () => {
             try {
+                if (!prepared) return;
                 const { recipient, message } = emailDetails(record, prepared.filename);
-                open.href = emailUri(recipient, title, message);
-            } catch (error) {
-                event.preventDefault();
-                open.removeAttribute('href');
-                show(error.message);
+                if (recipient !== prepared.recipient) throw Error('O endereço mudou. Prepare novamente o e-mail.');
+                const file = new host.File([prepared.blob], prepared.filename, {type:'application/pdf'});
+                await host.navigator.share({files:[file], title, text:message});
+                show('Confirme o destinatário: ' + recipient);
+            } catch(error) {
+                if (error.name !== 'AbortError') show('Não foi possível partilhar. Pode descarregar o e-mail com PDF.');
             }
         };
-        downloadEmail.onclick = async () => {
-            if (!prepared) return;
-            const pdf = prepared;
-            downloadEmail.disabled = true;
+        fallback.onclick = () => {
             try {
-                const { recipient, message } = emailDetails(record, pdf.filename);
-                const draft = await draftFile(recipient, title, message, pdf.filename, pdf.blob);
-                if (!controls.isConnected || prepared !== pdf) return;
-                if (recipientFor(record).recipient !== recipient) throw Error('O endereço do cliente mudou. Volte a descarregar o e-mail.');
-                download(host, draft, pdf.filename.replace(/\.pdf$/i, '.eml'));
-                show('Abra o ficheiro .eml descarregado na sua aplicação de e-mail.');
-            } catch (error) {
-                show(error.message || 'Não foi possível descarregar o e-mail.');
-            } finally {
-                downloadEmail.disabled = false;
-            }
+                if (!prepared) return;
+                if (recipientFor(record).recipient !== prepared.recipient) throw Error('O endereço mudou. Prepare novamente o e-mail.');
+                download(host, prepared.draft, prepared.filename.replace(/\.pdf$/i, '.eml'));
+                show('Abra o e-mail descarregado na sua aplicação de e-mail. O PDF já está anexado.');
+            } catch(error) { show(error.message); }
         };
         return controls;
     }
