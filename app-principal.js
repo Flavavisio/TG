@@ -8450,7 +8450,7 @@ function _assistEstado(value) {
             return null;
         }
 
-        function enviarFolhaCliente() {
+        async function enviarFolhaCliente() {
             const f = dados.folhasObra?.find(x => x.id === folhaAtualId);
             if (!f) return;
             const cli = obterClienteDaFolha(f);
@@ -8463,7 +8463,13 @@ function _assistEstado(value) {
                 `Materiais: ${f.materiais || '-'}\n` +
                 `Tempo total da equipa: ${_formatarTempoTrabalhado(_resumoTempoFolha(f).horas)}\n\n` +
                 `Com os melhores cumprimentos.`;
-            window.location.href = `mailto:${cli.email}?subject=${encodeURIComponent(assunto)}&body=${encodeURIComponent(corpo)}`;
+            const button = document.getElementById('btnEnviarFolhaCliente');
+            if (button?.disabled) return;
+            if (button) button.disabled = true;
+            try {
+                await window.TGReportDelivery.sendWorksheet(f, cli, assunto, corpo, () => gerarPDFFolha(f.id, 'cliente', true));
+            } catch (error) { alert(error.message || 'Não foi possível preparar o e-mail.'); }
+            finally { if (button) button.disabled = false; }
         }
 
         function obterLogoEmpresa(adminId) {
@@ -8473,8 +8479,8 @@ function _assistEstado(value) {
             return { logo: cfg?.logo || null, nome: cfg?.nome || 'Totalgest' };
         }
 
-        async function gerarPDFFolha(id, tipo) {
-            tipo = tipo === 'empresa' ? 'empresa' : 'cliente';
+        async function gerarPDFFolha(id, tipo, devolverPdf = false) {
+            tipo = !devolverPdf && tipo === 'empresa' ? 'empresa' : 'cliente';
             const f = dados.folhasObra?.find(x => x.id === id);
             if (!f) { alert('Folha não encontrada.'); return; }
             if (!window.jspdf || !window.jspdf.jsPDF) { alert('Biblioteca de PDF não carregada. Verifique a ligação à internet.'); return; }
@@ -8678,20 +8684,32 @@ function _assistEstado(value) {
                 if (ultAtual) doc.text('Última atualização: ' + ultAtual, 15, 289);
                 doc.text('Gerado por ' + (emp.nome || 'Totalgest') + ' em ' + new Date().toLocaleDateString('pt-PT'), 195, 289, { align: 'right' });
                 const sufixo = tipo === 'empresa' ? '_interno' : '_cliente';
-                _tgGuardarPdf(doc, 'folha_' + (obraNome || 'obra').replace(/[^a-z0-9]/gi, '_').slice(0, 40) + sufixo + '.pdf');
+                const filename = 'folha_' + (obraNome || 'obra').replace(/[^a-z0-9]/gi, '_').slice(0, 40) + sufixo + '.pdf';
+                if (devolverPdf) return {blob: doc.output('blob'), filename};
+                _tgGuardarPdf(doc, filename);
             };
             if (emp.logo) {
-                const img = new Image();
-                img.onload = () => {
-                    const w = 35, h = Math.min(35, w * (img.height / img.width));
-                    try { doc.addImage(emp.logo, emp.logo.includes('image/png') ? 'PNG' : 'JPEG', 15, 8, w, h); } catch (e) {}
-                    corpo(8 + h + 6);
-                };
-                img.onerror = () => corpo(20);
-                img.src = emp.logo;
-            } else {
-                corpo(20);
+                return new Promise((resolve, reject) => {
+                    const img = new Image();
+                    let finished = false;
+                    const render = y => {
+                        if (finished) return;
+                        finished = true;
+                        clearTimeout(timer);
+                        try { resolve(corpo(y)); } catch(error) { reject(error); }
+                    };
+                    const timer = setTimeout(() => render(20), 10000);
+                    img.onload = () => {
+                        if (finished) return;
+                        const w = 35, h = Math.min(35, w * (img.height / img.width));
+                        try { doc.addImage(emp.logo, emp.logo.includes('image/png') ? 'PNG' : 'JPEG', 15, 8, w, h); } catch (e) {}
+                        render(8 + h + 6);
+                    };
+                    img.onerror = () => render(20);
+                    img.src = emp.logo;
+                });
             }
+            return corpo(20);
         }
 
         // ===================== CONTRATOS DE MANUTENÇÃO =====================
