@@ -17,6 +17,12 @@
     const finalizado = estado => ['concluido', 'concluida', 'terminado', 'terminada'].includes(normalizarEstado(estado));
     const osDaFolha = f => tenantItem(dados.servicos, f.servicoId, f.adminId) || osHistoricas.get(f.servicoId);
     const obraDaFolha = f => tenantItem(dados.obras, f.obraId || osDaFolha(f)?.obraId, f.adminId) || obrasHistoricas.get(f.obraId || osDaFolha(f)?.obraId);
+    const estadoObra = { preparacao: 'Obra em preparação', ativa: 'Obra ativa', suspensa: 'Obra suspensa', concluida: 'Obra concluída' };
+    const estadoOS = { pendente: 'OS pendente', 'em andamento': 'OS em curso', standby: 'OS em espera', 'stand by': 'OS em espera', 'por reagendar': 'OS por reagendar' };
+    const legendaEstado = (estados, estado, prefixo) => {
+        const chave = normalizarEstado(estado);
+        return Object.hasOwn(estados, chave) ? estados[chave] : `${prefixo} · ${estado}`;
+    };
     function situacao(f) {
         const os = osDaFolha(f), obra = obraDaFolha(f);
         const temObra = !!(f.obraId || os?.obraId);
@@ -27,14 +33,16 @@
         const terminada = !incerta && !cancelada && (temObra ? obraTerminada && (!f.servicoId || osTerminada) : osTerminada);
         const bloqueioValidacao = incerta ? 'Ligação à Obra/OS por confirmar.' :
             f.servicoId && !osTerminada && cancelada ? 'A OS está cancelada.' : '';
-        const nota = f.servicoId && temObra && !incerta && !cancelada
-            ? `${osTerminada ? 'OS terminada' : 'OS em curso'} · ${obraTerminada ? 'Obra concluída' : 'Obra em curso'}` : '';
+        const estadoTrabalho = [
+            os?.status && (osTerminada ? 'OS terminada' : legendaEstado(estadoOS, os.status, 'OS')),
+            obra?.estado && (obraTerminada ? 'Obra concluída' : legendaEstado(estadoObra, obra.estado, 'Obra'))
+        ].filter(Boolean).join(' · ');
         const bloqueioFaturacao = incerta ? 'Ligação à Obra/OS por confirmar.' : cancelada ? 'Obra/OS cancelada.' :
             temObra && !obraTerminada ? 'Faturação disponível após concluir a obra.' :
             f.servicoId && !osTerminada ? 'Faturação disponível após terminar a OS.' :
             !temObra && !f.servicoId ? 'Associa uma obra ou OS para disponibilizar a faturação.' : '';
         return { grupo: f.validada === true ? 'concluidas' : temObra ? 'obras' : f.servicoId ? 'os' : 'obras', os, obra,
-            terminada, incerta, cancelada, bloqueioValidacao, bloqueioFaturacao, nota, semLigacao: !f.servicoId && !f.obraId };
+            terminada, incerta, cancelada, bloqueioValidacao, bloqueioFaturacao, estadoTrabalho, semLigacao: !f.servicoId && !f.obraId };
     }
     const estadoFolha = f => estados.get(f.id) || { faturada: false, versao: 0 };
     const assinaturaEstado = folhas => JSON.stringify([identidade(), folhas.map(f => [f.id, f.servicoId, f.obraId])]);
@@ -229,34 +237,47 @@
             const fat = estadoFolha(f);
             const botaoFaturacao = grupo === 'concluidas' && faturacaoPronta && !sit.incerta && !sit.cancelada && podeValidar() && (fat.faturada || sit.terminada)
                 ? (fat.faturada && usuarioLogado.role !== 'admin' ? '<span class="folhas-so-admin">Só o administrador pode voltar a Por faturar</span>' : `<button type="button" class="btn btn-sm btn-outline" data-folha-faturacao="${idAttr}" ${pendentes.has(f.id) ? 'disabled' : ''} onclick="${acao('tgFolhasFaturar')}"><i class="fas ${fat.faturada ? 'fa-rotate-left' : 'fa-file-invoice'}"></i> ${pendentes.has(f.id) ? 'A guardar…' : fat.faturada ? 'Voltar a por faturar' : 'Marcar como faturada'}</button>`)
-                : grupo === 'concluidas' && !fat.faturada && sit.bloqueioFaturacao ? `<small class="folhas-ligacao">${escapeHtmlSimples(sit.bloqueioFaturacao)}</small>` : '';
-            const nota = sit.cancelada ? 'Obra/OS cancelada' : sit.incerta ? 'Ligação por confirmar' : sit.semLigacao ? 'Sem Obra/OS associada' : sit.nota;
-            const origem = sit.os ? `OS ${sit.os.numeroRegisto || sit.os.id}` : sit.obra ? 'Obra' : '';
+                : '';
+            let estadoFaturacao = '';
+            if (validada && faturacaoPronta) {
+                const indisponivel = sit.incerta || sit.semLigacao || sit.cancelada;
+                const estado = fat.faturada ? 'faturada' : sit.terminada ? 'pronta' : 'pendente';
+                const legenda = { faturada: 'Faturada', pronta: 'Pronta para faturar', pendente: indisponivel ? 'Faturação indisponível' : 'A aguardar conclusão' };
+                estadoFaturacao = `<small class="folhas-estado-faturacao" data-estado="${estado}">${legenda[estado]}</small>`;
+                if (estado === 'pendente' && sit.bloqueioFaturacao) estadoFaturacao += `<small class="folhas-ligacao">${escapeHtmlSimples(sit.bloqueioFaturacao)}</small>`;
+            }
+            const nota = sit.cancelada ? 'Obra/OS cancelada' : sit.incerta ? 'Ligação por confirmar' : sit.semLigacao ? 'Sem obra ou OS associada' : sit.estadoTrabalho;
+            const origem = sit.os ? 'OS ' + (sit.os.numeroRegisto || sit.os.id) : '';
             return `<tr data-folha-id="${idAttr}">
-                ${['cliente', 'instalacao', 'obra', 'tecnico'].map(k => `<td>${escapeHtmlSimples(ctx[k].nome)}${k === 'obra' ? `<small class="folhas-ligacao">${escapeHtmlSimples(nota || origem)}</small>` : ''}</td>`).join('')}
+                ${['cliente', 'instalacao', 'obra', 'tecnico'].map(k => `<td>${escapeHtmlSimples(ctx[k].nome)}${k === 'obra' && (origem || nota) ? `<small class="folhas-ligacao">${escapeHtmlSimples([origem, nota].filter(Boolean).join(' — '))}</small>` : ''}</td>`).join('')}
                 <td>${escapeHtmlSimples(f.descricao || '—')}</td><td>${escapeHtmlSimples(f.materiais || '—')}</td>
                 <td>${formatarTempo(horasEquipaFolha(f))}</td><td>${escapeHtmlSimples(f.data || '—')}</td>
                 <td><div class="acoes" style="flex-wrap:wrap;">
                     <button type="button" class="btn btn-sm" style="background:#0ea5e9;color:#fff;" onclick="${acao('abrirFolhaDetalhe')}" title="Abrir e gerar PDF" aria-label="Abrir folha"><i class="fas fa-eye"></i></button>
                     ${podeValidar() ? `<span class="folhas-validacao"><button type="button" class="btn btn-sm ${validada ? 'btn-success' : 'btn-outline'}" data-folha-validacao="${idAttr}" aria-pressed="${validada}" ${pendentes.has(f.id) || bloqueio ? 'disabled' : ''} onclick="${acao('tgFolhasValidar')}" title="${escapeHtmlSimples(tituloValidacao)}"><i class="fas ${validada ? 'fa-circle-check' : 'fa-circle'}"></i> ${pendentes.has(f.id) ? 'A guardar…' : estado}</button>${bloqueio ? `<small class="folhas-ligacao">${escapeHtmlSimples(bloqueio)}</small>` : ''}</span>` : `<span class="badge">${estado}</span>`}
-                    ${botaoFaturacao}
+                    ${estadoFaturacao ? `<span class="folhas-validacao">${estadoFaturacao}</span>` : ''}${botaoFaturacao}
                     ${usuarioLogado?.role !== 'funcionario' ? `<button type="button" class="btn btn-sm btn-danger" onclick="${escapeHtmlSimples(`excluirEntidade('folha',${JSON.stringify(f.id)})`)}" title="Eliminar folha"><i class="fas fa-trash"></i></button>` : ''}
                 </div></td></tr>`;
         }).join('');
     }
 
     function renderizarGrupos(linhas) {
-        const titulo = { obras: 'Obras em curso', os: 'OS em curso', concluidas: 'Concluídas / terminadas' };
+        const titulo = { obras: 'Obras por validar', os: 'OS por validar', concluidas: 'Validadas' };
         for (const nome of Object.keys(titulo)) {
             const lista = linhas.filter(l => l.sit.grupo === nome);
             const numero = document.getElementById('folhasGrupoNumero_' + nome);
             if (numero) numero.textContent = lista.length;
             const info = document.getElementById('folhasGrupoInfo_' + nome);
             if (info) {
-                const nFat = lista.filter(l => estadoFolha(l.f).faturada).length;
                 const h = formatarTempo(typeof _totalTempoFolhasEquipa === 'function' ? _totalTempoFolhasEquipa(lista.map(l => l.f)) : lista.reduce((s,l) => s + (Number(l.f.horasTrabalhadas) || 0), 0));
                 const n = new Set(lista.map(l => nome === 'os' ? l.f.servicoId : l.sit.obra?.id).filter(Boolean)).size;
-                info.textContent = nome === 'concluidas' ? (faturacaoPronta ? `${lista.length - nFat} por faturar · ${nFat} faturadas` : 'Faturação por confirmar') : `${n} ${nome === 'os' ? 'OS' : 'obras'} · ${h} registados`;
+                if (nome === 'concluidas' && faturacaoPronta) {
+                    const porFaturar = lista.filter(l => !estadoFolha(l.f).faturada);
+                    const prontas = porFaturar.filter(l => l.sit.terminada).length;
+                    info.textContent = `${prontas} prontas · ${porFaturar.length - prontas} pendentes · ${lista.length - porFaturar.length} faturadas`;
+                } else {
+                    info.textContent = nome === 'concluidas' ? 'Faturação por confirmar' : `${n} ${nome === 'os' ? 'OS' : 'obras'} · ${h} registados`;
+                }
             }
             const b = document.getElementById('folhasGrupo_' + nome);
             if (b) b.setAttribute('aria-pressed', String(nome === grupo));
@@ -336,7 +357,7 @@
             if (atual) Object.assign(atual, { validada: data.validada, validadaPor: data.validada_por, validadaEm: data.validada_em });
             _guardarCacheLocal();
             const feedback = document.getElementById('folhasFaturacaoFeedback');
-            if (feedback) feedback.textContent = data.validada ? 'Folha validada e movida para Concluídas / terminadas.' : 'Folha reposta no separador de origem como Não validada.';
+            if (feedback) feedback.textContent = data.validada ? 'Folha movida para Validadas.' : 'Folha reposta no separador de origem como Não validada.';
         } catch (e) {
             if (conta === identidade()) mostrarErro('Não foi possível confirmar a validação. Atualiza a lista e volta a tentar.');
         } finally {

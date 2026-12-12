@@ -77,7 +77,7 @@ const fixture=`
    await page.locator('dialog input[name="numero"]').fill('CLIENTE/77');
    await page.evaluate(()=>TGCraContracts.refresh());assert.equal(await page.locator('dialog input[name="numero"]').inputValue(),'CLIENTE/77');
    await page.locator('dialog [data-answer="contact"] textarea').fill('210000000');
-   await page.locator('dialog button[type="submit"]').click();
+   await page.getByRole('dialog').getByRole('button',{name:'Guardar contrato',exact:true}).click();
    await page.waitForFunction(()=>!document.querySelector('dialog[open]'));
    await page.waitForFunction(()=>document.getElementById('installation').textContent.includes('CLIENTE/77'));
    assert.equal(await page.evaluate(()=>writes[0].mode),'update');
@@ -87,13 +87,13 @@ const fixture=`
    assert.equal(await page.locator('dialog select[name="cliente"] option').count(),2);
    await page.locator('dialog select[name="cliente"]').selectOption('c');
    assert.equal(await page.locator('dialog select[name="local"] option').count(),2);
-   await page.locator('dialog select[name="local"]').selectOption('l');await page.locator('dialog button[type="submit"]').click();
+   await page.locator('dialog select[name="local"]').selectOption('l');await page.getByRole('dialog').getByRole('button',{name:'Continuar',exact:true}).click();
    await page.locator('dialog input[name="numero"]').waitFor();assert.match(await page.locator('dialog input[name="numero"]').inputValue(),/^CPS-2026-/);
    await page.locator('dialog input[name="numero"]').fill('INTERNO-EDITADO');await page.locator('dialog select[name="modelo"]').selectOption('m');
-   await page.evaluate(()=>failDuplicate=true);await page.locator('dialog button[type="submit"]').click();
+   await page.evaluate(()=>failDuplicate=true);await page.getByRole('dialog').getByRole('button',{name:'Guardar contrato',exact:true}).click();
    await page.waitForFunction(()=>document.querySelector('dialog [data-status]')?.textContent.includes('Já existe um contrato'));
    assert.equal(await page.locator('dialog input[name="numero"]').inputValue(),'INTERNO-EDITADO');
-   await page.evaluate(()=>failDuplicate=false);await page.locator('dialog button[type="submit"]').click();
+   await page.evaluate(()=>failDuplicate=false);await page.getByRole('dialog').getByRole('button',{name:'Guardar contrato',exact:true}).click();
    await page.waitForFunction(()=>!document.querySelector('dialog[open]'));
    await page.waitForFunction(()=>document.querySelector('[data-cps-count]').textContent==='3 de 3 contratos');
    const inserted=await page.evaluate(()=>writes.at(-1));assert.equal(inserted.mode,'insert');assert.equal(inserted.values.numero,'INTERNO-EDITADO');assert.equal(inserted.values.local_id,'l');assert.equal(inserted.values.admin_id,'a');

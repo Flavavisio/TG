@@ -43,7 +43,7 @@ assert(!map.split('to:')[1].includes('validada')); // ordinary writes cannot ove
  await page.selectOption('#folhasFiltro_instalacao','l1');assert.equal(await rows.count(),2);
  await page.selectOption('#folhasFiltro_obra','o1');assert.equal(await rows.count(),2);
  await page.selectOption('#folhasFiltro_tecnico','t1');assert.equal(await rows.count(),1);
- await page.selectOption('#folhasFiltro_validacao','validada');assert.equal(await rows.count(),0);
+ assert.deepEqual(await page.locator('#folhasFiltro_validacao option').evaluateAll(options=>options.map(option=>option.value)), ['', 'nao_validada']);
  await page.getByRole('button',{name:'Limpar filtros'}).click();assert.equal(await rows.count(),4);
  const validate=()=>page.locator('[data-folha-validacao="f1"]');
  assert.equal(await validate().innerText(),'Não validada');await validate().click();
