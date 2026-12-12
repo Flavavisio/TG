@@ -254,19 +254,5 @@
         return controls;
     }
 
-    async function sendWorksheet(record, client, title, message, createPdf) {
-        const recipient = String(client?.email || '').trim();
-        if (!/^[^\s@,;<>?&#]+@[^\s@,;<>?&#]+\.[^\s@,;<>?&#]+$/.test(recipient)) throw Error('Confirme o endereço de e-mail na ficha deste cliente.');
-        if (!record || !_podeGerirRegisto(record) || !_licencaValidaTenant() || client.adminId !== record.adminId) throw Error('Sem acesso ao envio desta folha.');
-        const pdf = await createPdf();
-        if (!pdf?.blob?.size || !pdf.filename) throw Error('Não foi possível gerar a folha de obra.');
-        if (!_podeGerirRegisto(record) || !_licencaValidaTenant() || String(client.email || '').trim() !== recipient) throw Error('Os dados do envio mudaram. Tente novamente.');
-        const filename = filenameFor(pdf.filename.replace(/\.pdf$/i, ''));
-        const draft = await draftFile(recipient, title, message, filename, pdf.blob);
-        if (!_podeGerirRegisto(record) || !_licencaValidaTenant() || String(client.email || '').trim() !== recipient) throw Error('Os dados do envio mudaram. Tente novamente.');
-        download(window, draft, filename.replace(/\.pdf$/i, '.eml'));
-        alert('Abra o e-mail descarregado na sua aplicação de e-mail. O PDF do cliente já está anexado.');
-    }
-
-    window.TGReportDelivery = { canSend, emailControls, specialtyMenu, sendWorksheet };
+    window.TGReportDelivery = { canSend, emailControls, specialtyMenu };
 })();
