@@ -25,20 +25,21 @@ const fixture=`
  var rows=[{id:'existing',admin_id:'a',cliente_id:'c',local_id:'l',numero:'INTERNO/42',nome:'Contrato Jaime',modelo_nome:model.nome,modelo_id:'m',modelo_versao:2,checklists:model.checklists,estado:'vigente',documento:null,respostas:{},revisao:1},
  {id:'complete',admin_id:'a',cliente_id:'c',local_id:null,numero:'CPS-2026-0001',nome:'Contrato completo',modelo_nome:model.nome,modelo_id:'m',modelo_versao:2,checklists:[],estado:'preparacao',documento:'ok',respostas:{},revisao:1},
  {id:'foreign-contract',admin_id:'b',cliente_id:'foreign',local_id:'foreign-site',numero:'SECRET',nome:'Não mostrar',checklists:[],estado:'vigente'}];
- var writes=[],numberCalls=0,failDuplicate=false;
+ var writes=[],numberCalls=0,failDuplicate=false,failPendencias=true;
  function missing(row){return [...(!row.documento?['Documento do contrato']:[]),...(row.checklists||[]).flatMap(g=>g.itens.filter(i=>i.obrigatorio&&!row.respostas[i.id]).map(i=>g.nome+' · '+i.nome))]}
  var supa={rpc:async name=>({data:name==='tg_cra_proximo_numero'?'CPS-2026-'+String(++numberCalls+1).padStart(4,'0'):true}),from(table){
   let filters=[],mode,values,from=0,to=99;
   const q={select(){return q},eq(k,v){filters.push([k,v]);return q},is(k,v){filters.push([k,v]);return q},order(){return q},range(a,b){from=a;to=b;return q},update(v){mode='update';values=v;return q},insert(v){mode='insert';values=v;return q},single(){return run(true)},maybeSingle(){return run(true)},then(ok,bad){return run(false).then(ok,bad)}};
   async function run(single){
    if(table==='cra_configuracoes')return {data:{...stored}};
+   if(table==='cra_pendencias'&&failPendencias)return {error:{code:'42P01',message:'relation perfis does not exist'}};
    let data=table==='cra_modelos'?[model]:table==='cra_pendencias'?rows.filter(r=>r.estado==='vigente'&&missing(r).length).map(r=>({...r,itens:missing(r)})):rows;
    data=data.filter(r=>filters.every(([k,v])=>r[k]===v));
    if(mode){
     if(failDuplicate)return {error:{code:'23505'}};
     writes.push({mode,values:{...values},filters:[...filters]});
     if(mode==='insert'){rows.push({...values,modelo_nome:model.nome,checklists:model.checklists,revisao:1});data=[rows.at(-1)]}
-    else {data.forEach(r=>Object.assign(r,values,{revisao:r.revisao+1}))}
+    else {data.forEach(r=>Object.assign(r,values,table==='cra_modelos'?{versao:r.versao+1}:{revisao:r.revisao+1}))}
    }
    return {data:single?(data[0]||null):data.slice(from,to+1)};
   }
@@ -64,6 +65,15 @@ const fixture=`
    await page.evaluate(()=>abrirSecao('contratos-prestacao'));
    await page.locator('.tg-cps-table tbody tr').first().waitFor();
    assert.equal(await page.locator('.tg-cps-table tbody tr').count(),2);
+   assert.match(await page.locator('[data-cps-status]').innerText(),/Não foi possível verificar os ficheiros/);
+   assert.match(await page.locator('.tg-cps-table').innerText(),/Documentação por verificar/);
+   assert.doesNotMatch(await page.locator('.tg-cps-table').innerText(),/Documentação e informação completas/);
+   await page.locator('[data-cps-missing]').selectOption('complete');
+   assert.equal(await page.locator('.tg-cps-table tbody tr').count(),0);
+   await page.locator('[data-cps-missing]').selectOption('');
+   await page.evaluate(()=>{failPendencias=false;return TGCraContracts.refresh()});
+   await page.locator('[data-cps-refresh]').click();
+   await page.waitForFunction(()=>document.querySelector('[data-cps-status]').textContent==='');
    assert.match(await page.locator('.tg-cps-table').innerText(),/INTERNO\/42/);
    for(const text of ['Documento do contrato','Documentação · Contacto','Documentação · Termo assinado'])assert((await page.locator('.tg-cps-table').innerText()).includes(text));
    assert(!(await page.locator('.tg-cps-table').innerText()).includes('SECRET'));
@@ -98,6 +108,24 @@ const fixture=`
    await page.waitForFunction(()=>document.querySelector('[data-cps-count]').textContent==='3 de 3 contratos');
    const inserted=await page.evaluate(()=>writes.at(-1));assert.equal(inserted.mode,'insert');assert.equal(inserted.values.numero,'INTERNO-EDITADO');assert.equal(inserted.values.local_id,'l');assert.equal(inserted.values.admin_id,'a');
    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'no body overflow at '+width);
+   await page.evaluate(()=>failPendencias=true);
+   if(role==='admin'){
+    await page.locator('[data-cps-models]').click();
+    await page.getByRole('button',{name:'Configurar',exact:true}).click();
+    await page.locator('dialog input[name="nome"]').fill('Modelo alterado');
+    await page.getByRole('button',{name:'Guardar modelo',exact:true}).click();
+    await page.waitForFunction(()=>model.versao===3 && document.querySelector('dialog[open] [data-model]'));
+    assert.equal(await page.evaluate(()=>model.nome),'Modelo alterado');
+    await page.getByRole('button',{name:'Fechar',exact:true}).click();
+   }
+   await page.evaluate(()=>TGCraContracts.refresh());
+   assert.equal(await page.evaluate(()=>TGCraContracts.canOpenList()),true,'failed pending query must not hide menu after model edit');
+   await page.locator('[data-cps-refresh]').click();
+   await page.waitForFunction(()=>document.querySelector('[data-cps-status]').textContent.includes('Não foi possível verificar os ficheiros'));
+   assert.equal(await page.locator('.tg-cps-table tbody tr').count(),3);
+   await page.evaluate(()=>{failPendencias=false;return TGCraContracts.refresh()});
+   await page.locator('[data-cps-refresh]').click();
+   await page.waitForFunction(()=>document.querySelector('[data-cps-status]').textContent==='');
    await page.locator('[data-cps-index="0"]').click();await page.locator('dialog input[name="numero"]').waitFor();
    assert.equal(await page.evaluate(()=>{usuarioLogado={id:'another',adminId:'b',role:'subadmin'};document.dispatchEvent(new Event('tg:interface-updated'));return TGCraContracts.prepareList()}),false);
    assert.equal(await page.locator('dialog[open]').count(),0);assert.equal(await page.locator('#secao-contratos-prestacao').innerText(),'');

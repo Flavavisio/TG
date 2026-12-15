@@ -71,7 +71,7 @@
             root.className = 'section-container tg-cps-section'; document.body.append(root);
         }
         if (listState?.key !== session() || !root.querySelector('[data-cps-results]')) {
-            listState = { key: session(), root, rows: [], pending: new Map(), loading: null };
+            listState = { key: session(), root, rows: [], pending: new Map(), pendingUnavailable: false, loading: null };
             root.innerHTML = `<div class="section-header"><h2><i class="fas fa-file-contract"></i> Contratos de prestação de serviços</h2>
                 <div class="tg-cra-actions">${isAdmin() ? button('Modelos', 'data-cps-models') : ''}${button('Novo contrato', 'data-cps-new', 'primary')}</div></div>
                 <div class="tg-cps-filters"><label>Pesquisar<input type="search" data-cps-search placeholder="Número, contrato, cliente ou instalação"></label>
@@ -106,11 +106,12 @@
         const wantedMissing = root.querySelector('[data-cps-missing]').value;
         const rows = state.rows.map((row, index) => ({ row, index, missing: state.pending.get(row.id) || missingItems(row) }))
             .filter(({ row, missing }) => (!wantedState || row.estado === wantedState)
-                && (!wantedMissing || (wantedMissing === 'missing' ? missing.length > 0 : missing.length === 0))
+                && (!wantedMissing || (wantedMissing === 'missing' ? missing.length > 0 : !state.pendingUnavailable && missing.length === 0))
                 && (!query || norm(contractLabel(row) + ' ' + installationLabel(row.cliente_id, row.local_id)).includes(query)));
         root.querySelector('[data-cps-count]').textContent = `${rows.length} de ${state.rows.length} contratos`;
         const missingHTML = missing => missing.length
             ? `<span class="tg-cps-missing">${missing.length} ${missing.length === 1 ? 'item em falta' : 'itens em falta'}</span><ul>${missing.map(item => `<li>${esc(item)}</li>`).join('')}</ul>`
+            : state.pendingUnavailable ? '<span>Documentação por verificar</span>'
             : '<span class="tg-cps-complete">Documentação e informação completas</span>';
         root.querySelector('[data-cps-results]').innerHTML = rows.length ? `<div class="table-wrapper"><table class="tg-cps-table"><thead><tr><th>N.º do contrato</th><th>Contrato</th><th>Cliente / Instalação</th><th>Estado</th><th>Documentação e informação</th><th>Ações</th></tr></thead><tbody>${rows.map(({ row, index, missing }) => `<tr><td>${esc(row.numero || '—')}</td><td><strong>${esc(row.nome)}</strong><small>${esc(row.modelo_nome)}</small></td><td>${esc(installationLabel(row.cliente_id, row.local_id))}</td><td>${esc(statuses[row.estado] || row.estado)}</td><td>${missingHTML(missing)}</td><td>${button('Abrir contrato', `data-cps-index="${index}"`)}</td></tr>`).join('')}</tbody></table></div>`
             : '<p class="help-text">Sem contratos para os filtros selecionados.</p>';
@@ -124,14 +125,20 @@
         message(state.root.querySelector('[data-cps-status]'), 'A carregar contratos…');
         state.loading = (async () => {
             try {
-                const [rows, pending] = await Promise.all([
-                    readPages((from, to) => supa.from('cra_contratos').select('*').eq('admin_id', company()).order('numero').order('id').range(from, to)),
-                    readPages((from, to) => supa.from('cra_pendencias').select('id,itens').eq('admin_id', company()).order('id').range(from, to))
+                const tenant = company();
+                const [rows, pendingResult] = await Promise.all([
+                    readPages((from, to) => supa.from('cra_contratos').select('*').eq('admin_id', tenant).order('numero').order('id').range(from, to)),
+                    readPages((from, to) => supa.from('cra_pendencias').select('id,itens').eq('admin_id', tenant).order('id').range(from, to))
+                        .then(data => ({ data }), error => ({ error }))
                 ]);
                 if (!current()) return;
-                state.rows = rows.filter(row => row.admin_id === company());
-                state.pending = new Map(pending.map(row => [row.id, row.itens]));
-                renderList(); message(state.root.querySelector('[data-cps-status]'), '');
+                state.rows = rows.filter(row => row.admin_id === tenant);
+                state.pendingUnavailable = Boolean(pendingResult.error);
+                state.pending = new Map((pendingResult.data || []).map(row => [row.id, row.itens]));
+                renderList();
+                message(state.root.querySelector('[data-cps-status]'), state.pendingUnavailable
+                    ? 'Não foi possível verificar os ficheiros. Os contratos continuam disponíveis; a informação em falta é provisória. Clique em Atualizar para tentar novamente.'
+                    : '');
             } catch {
                 if (current()) message(state.root.querySelector('[data-cps-status]'), 'Não foi possível carregar os contratos. Clica em Atualizar para tentar novamente.');
             }
@@ -752,20 +759,27 @@
         const job = (async () => {
             try {
                 const config = await configFor(tenant);
-                const rows = config?.ativo ? await readPages((from, to) =>
-                    supa.from('cra_pendencias').select('id,numero,cliente_id,local_id,nome,itens')
-                        .eq('admin_id', tenant).order('nome').order('id').range(from, to)) : [];
                 if (key !== session()) return;
                 const previous = snapshot?.key === key ? snapshot : null;
                 const activationChanged = previous?.config?.ativo !== config?.ativo;
-                const countChanged = previous?.rows.length !== rows.length;
-                snapshot = { key, config, rows, checked: previous?.checked };
+                // Menu access depends only on the confirmed CRA configuration, not the optional pending-items query.
+                snapshot = { key, config, rows: config?.ativo ? (previous?.rows || []) : [], checked: previous?.checked };
                 syncMenu();
                 if (listState?.root.classList.contains('active')) void loadList();
                 if (activationChanged) {
                     for (const entry of installations) void readInstallation(entry);
                     if (!config?.ativo) document.querySelectorAll('dialog.tg-cra-dialog[open]').forEach(closeDialog);
                 }
+                if (!config?.ativo) {
+                    if (previous?.rows.length) renderizarAlertas();
+                    return;
+                }
+                const rows = await readPages((from, to) =>
+                    supa.from('cra_pendencias').select('id,numero,cliente_id,local_id,nome,itens')
+                        .eq('admin_id', tenant).order('nome').order('id').range(from, to));
+                if (key !== session() || snapshot?.key !== key) return;
+                const countChanged = snapshot.rows.length !== rows.length;
+                snapshot = { ...snapshot, rows };
                 if (countChanged) renderizarAlertas();
                 const period = scheduledPeriod(config);
                 if (!period || !rows.length || snapshot.checked === period || document.visibilityState !== 'visible') return;
