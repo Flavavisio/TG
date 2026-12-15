@@ -211,8 +211,14 @@ test('OS mostra excedente a vermelho abaixo do saldo e impede devolver material 
     assert.equal(saldo.querySelector('.tg-material-excedente').textContent, 'Excedente: 1 m');
     assert(!root.textContent.includes('Devolver material ao armazém'));
     [...root.querySelectorAll('button')].find(b => b.textContent === 'Registar consumo direto').click();
-    const detalhe = t.w.document.querySelector('#qsa_planeados .qsa_material_saldo:last-child');
-    assert.equal(detalhe.textContent, 'Excedente: 1 m');
-    assert.equal(detalhe.style.color, 'rgb(220, 38, 38)');
+    assert.equal(t.w.document.querySelector('#qsa_planeados .qsa_material_saldo'),null);
+    assert.match(t.w.document.getElementById('qsa_planeados').textContent,/Todo o material programado já foi consumido/);
+    const artigo=t.ctx.dados.artigos.find(a=>a.id==='cabo');
+    t.w.document.getElementById('qsa_extra_nome').value=artigo.referencia;
+    t.w.document.getElementById('qsa_extra_qtd').value='1';
+    t.w.document.getElementById('qsa_extra_adicionar').click();
+    assert.match(t.w.document.getElementById('qsa_extras').textContent,/consumo adicional/);
+    t.w.document.getElementById('qsa_mat_confirmar').click();
+    assert.equal(t.api._saldosPlanoOS(t.os)[0].qtdConsumida,7);
   } finally { t.close(); }
 });
