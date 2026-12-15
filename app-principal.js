@@ -13331,7 +13331,7 @@ function _assistEstado(value) {
         function _aplicarFiltrosAgenda(oss) {
             const resp = document.getElementById('ag_filtro_resp')?.value || '__todos';
             const est = document.getElementById('ag_filtro_estado')?.value || '__todos';
-            return oss.filter(s => (resp === '__todos' || s.funcionarioId === resp) && (est === '__todos' || (s.status || 'pendente') === est));
+            return oss.filter(s => (resp === '__todos' || s.funcionarioId === resp || (s.funcionariosIds || []).includes(resp)) && (est === '__todos' || (s.status || 'pendente') === est));
         }
         let _agendaDragId = null;
         function agendaDragStart(e, id) { if (usuarioLogado?.role === 'funcionario' || document.getElementById('tgPainelTVOverlay')?.classList.contains('aberto')) return; _agendaDragId = id; try { e.dataTransfer.setData('text/plain', id); e.dataTransfer.effectAllowed = 'move'; } catch (_) {} }
@@ -29157,6 +29157,10 @@ async function salvarAdmin(e) {
                 obj._eraAprovacaoAssistencia = !!(_aprovandoAssistenciaId && idRegistoEmEdicao === _aprovandoAssistenciaId && (obj.status === 'por aprovar' || !obj.status));
                 if (obj._eraAprovacaoAssistencia) { obj.status = 'pendente'; }
                 if (_bloquearSeAusenteEmOS([...(obj.funcionariosIds || []), obj.funcionarioId].filter(Boolean), obj.data)) return;
+                if (obj.obraId && obj.data && obj.duracaoDias > 1) {
+                    const ids = [...new Set([...(obj.funcionariosIds || []),obj.funcionarioId].filter(Boolean))];
+                    for(let i=2;i<=obj.duracaoDias;i++) if(_bloquearSeAusenteEmOS(ids,_osFimPlaneado(obj.data,i))) return;
+                }
                 if (!obj.clienteId) { alert('Selecione um cliente.'); return; }
                 // Aviso (não bloqueia) se já existir outra OS do mesmo cliente + mesmo local + mesmo
                 // tipo de relatório de especialidade, no mesmo dia — evita gerar sem querer dois
@@ -29554,13 +29558,14 @@ async function salvarAdmin(e) {
                     const _idsAntes = [...new Set([...(_servicoAntigo.funcionariosIds || []), _servicoAntigo.funcionarioId].filter(Boolean))];
                     const _idsDepois = [...new Set([...(obj.funcionariosIds || []), obj.funcionarioId].filter(Boolean))];
                     const _dataMudou = ('data' in obj) && obj.data !== _servicoAntigo.data;
+                    const _duracaoMudou = !!obj.obraId && Number(obj.duracaoDias || 1) !== Number(_servicoAntigo.duracaoDias || 1);
                     const _horaMudou = ('hora' in obj) && obj.hora !== _servicoAntigo.hora;
                     const _removidos = _idsAntes.filter(id => !_idsDepois.includes(id));
                     const _mantidos = _idsDepois.filter(id => _idsAntes.includes(id));
                     const _numeroOS = obj.numeroRegisto || _servicoAntigo.numeroRegisto || '';
-                    if (_dataMudou || _horaMudou) {
+                    if (_dataMudou || _horaMudou || _duracaoMudou) {
                         const _quandoTxt = obj.data ? ('agendada agora para ' + obj.data + (obj.hora ? ', ' + obj.hora : '')) : 'ficou sem data definida';
-                        _mantidos.forEach(fid => _notificarFuncionario(fid, '📅 OS ' + (_numeroOS ? '#' + _numeroOS + ' ' : '') + 'alterada', 'A data/hora foi alterada — ' + _quandoTxt + '.', obj.adminId || _servicoAntigo.adminId));
+                        _mantidos.forEach(fid => _notificarFuncionario(fid, '📅 OS ' + (_numeroOS ? '#' + _numeroOS + ' ' : '') + 'alterada', 'O planeamento foi alterado — ' + _quandoTxt + (obj.obraId ? ' · ' + (obj.duracaoDias || 1) + ' dia(s), até ' + _osFimPlaneado(obj.data,obj.duracaoDias) : '') + '.', obj.adminId || _servicoAntigo.adminId));
                     }
                     if (_removidos.length) {
                         _removidos.forEach(fid => _notificarFuncionario(fid, '🚫 Retirado de uma OS', 'Já não estás atribuído à OS ' + (_numeroOS ? '#' + _numeroOS : '') + '.', obj.adminId || _servicoAntigo.adminId));
