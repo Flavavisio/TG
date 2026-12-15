@@ -1,7 +1,7 @@
 /* Native Assist workspace. Uses the TG session, shared data, forms and sync queue. */
 (function(){
 'use strict';
-let identity='', modalIdentity='', tab='assistencias', assistBucket='';
+let identity='', modalIdentity='', tab='assistencias', assistBucket='', assistSortKey='date', assistSortDirection=-1;
 const actor=()=>typeof usuarioLogado==='undefined'||!usuarioLogado?'':JSON.stringify([_tenantId(),usuarioLogado.id]);
 const allowed=()=>!!window.TGModules?.allowed('assistencias');
 function assertAccess(expected){if(!allowed()||(expected&&expected!==actor()))throw Error('A sessão ou o acesso às Assistências mudou. Volta a abrir o módulo.');}
@@ -598,6 +598,30 @@ function assistContractNumbers(a){
   : typeof _contratosDaInstalacao==='function'?_contratosDaInstalacao(clienteId,a.localId||os?.localId||null):[];
  return [...new Set(contracts.map(c=>String(c.numero||'').trim()).filter(Boolean))].join(', ')||'—';
 }
+const assistSortColumns=[['request','Pedido / Cliente / Instalação'],['contract','N.º do contrato'],['priority','Prioridade'],['state','Estado'],['technician','Técnico'],['locality','Localidade'],['date','Criada em']];
+const assistCollator=new Intl.Collator('pt-PT',{numeric:true,sensitivity:'base'});
+function assistSortValue(a,key){
+ switch(key){
+  case 'request': {const d=_assistResumoDados(a);return [a.assunto||a.numero||'Assistência',d.cliente,d.local].join(' ');}
+  case 'contract':return assistContractNumbers(a);
+  case 'priority':return ({baixa:0,normal:1,alta:2,urgente:3})[a.prioridade]??1;
+  case 'state':return ASSIST_ESTADOS[_assistEstado(a.estado)].label;
+  case 'technician':return assistTechnicians(a);
+  case 'locality':return assistLocality(a).name;
+  case 'date':return new Date(a.dataCriacao||0).getTime()||0;
+ }
+}
+function compareAssist(a,b){
+ const x=assistSortValue(a,assistSortKey),y=assistSortValue(b,assistSortKey);
+ const cmp=typeof x==='number'&&typeof y==='number'?x-y:assistCollator.compare(String(x),String(y));
+ return assistSortDirection*cmp||assistCollator.compare(String(a.id),String(b.id));
+}
+function assistSortHeaders(){
+ return assistSortColumns.map(([key,label])=>{
+  const active=assistSortKey===key, direction=active?(assistSortDirection===1?'ascending':'descending'):'none';
+  return `<th scope="col" aria-sort="${direction}"><button type="button" data-assist-action="sort" data-sort-key="${key}" style="display:inline-flex;align-items:center;gap:6px;border:0;background:transparent;color:inherit;font:inherit;text-align:left;padding:0;cursor:pointer;" aria-label="Ordenar por ${label} ${active&&assistSortDirection===1?'em ordem decrescente':'em ordem crescente'}">${label}<span aria-hidden="true" style="display:inline-block;width:10px;height:12px;opacity:${active?1:.45};background:currentColor;clip-path:${active?(assistSortDirection===1?'polygon(50% 10%,100% 80%,0 80%)':'polygon(0 20%,100% 20%,50% 90%)'):'polygon(50% 0,100% 40%,0 40%,50% 0,50% 100%,0 60%,100% 60%,50% 100%)'}"></span></button></th>`;
+ }).join('');
+}
 function renderizarAssistencias(){
  const root=document.getElementById('secao-assistencias');if(!root)return;
  const state=document.getElementById('assistFiltroEstado').value,priority=document.getElementById('assistFiltroPrioridade').value;
@@ -607,14 +631,14 @@ function renderizarAssistencias(){
  const list=all.filter(a=>{
   const d=_assistResumoDados(a);const text=[a.numero,a.assunto,d.cliente,d.local,assistLocality(a).name,assistTechnicians(a)].join(' ').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
   return (!locality||assistLocality(a).key===locality)&&(!state||_assistEstado(a.estado)===state)&&(!assistBucket||assistGroup(a)===assistBucket)&&(!priority||(a.prioridade||'normal')===priority)&&(!query||text.includes(query));
- }).sort((a,b)=>(b.dataCriacao||0)-(a.dataCriacao||0));
+ }).sort(compareAssist);
  document.getElementById('tgAssistCount').textContent=`${list.length} de ${all.length} assistências`;
  document.getElementById('tgAssistMetrics').innerHTML=[['sem_atribuicao','Abertas sem atribuição'],['atribuidas','Abertas atribuídas a técnico'],['resolvida','Resolvidas'],['','Todas']].map(([value,label])=>{
   const n=value?all.filter(a=>assistGroup(a)===value).length:all.length;
   const active=tab!=='potential'&&(value?assistBucket===value:!assistBucket&&!state);
   return `<button type="button" class="obras-estado-contador tg-assist-metric" data-assist-action="filter" data-state="${value}" aria-pressed="${active}"><strong>${n}</strong><span>${label}</span></button>`;
  }).join('')+(window.TGAssistContracts?`<button type="button" class="obras-estado-contador tg-assist-metric" data-assist-action="potential" aria-pressed="${tab==='potential'}"><strong>${TGAssistContracts.potential().length}</strong><span>Potencial para contrato</span></button>`:'');
- document.getElementById('tgAssistResults').innerHTML=list.length?`<div class="table-wrapper tg-assist-table"><table><thead><tr><th>Pedido / Cliente / Instalação</th><th>N.º do contrato</th><th>Prioridade</th><th>Estado</th><th>Técnico</th><th>Localidade</th><th>Criada em</th><th>Ações</th></tr></thead><tbody>${list.map(a=>`<tr><td>${_assistResumoHtml(a)}</td><td class="tg-assist-contract-number" style="overflow-wrap:anywhere;max-width:180px;">${escapeHtmlSimples(assistContractNumbers(a))}</td><td>${priorityBadge(a)}</td><td>${stateBadge(a)}</td><td>${escapeHtmlSimples(assistTechnicians(a))}</td><td>${escapeHtmlSimples(assistLocality(a).name)}</td><td>${a.dataCriacao?new Date(a.dataCriacao).toLocaleDateString('pt-PT'):'—'}</td><td>${actions(a)}</td></tr>`).join('')}</tbody></table></div><div class="tg-assist-cards">${list.map(a=>`<article class="tg-assist-card"><div class="tg-assist-card-top"><span>${escapeHtmlSimples(a.numero||'Assistência')}</span>${priorityBadge(a)}</div>${_assistResumoHtml(a)}<p class="tg-assist-contract-number" style="font-size:13px;overflow-wrap:anywhere;"><strong>N.º do contrato:</strong> ${escapeHtmlSimples(assistContractNumbers(a))}</p><div class="tg-assist-card-state">${stateBadge(a)}<span>${escapeHtmlSimples(assistTechnicians(a))}</span></div><p class="tg-assist-card-locality"><strong>Localidade:</strong> ${escapeHtmlSimples(assistLocality(a).name)}</p><div class="tg-assist-card-actions">${actions(a)}</div></article>`).join('')}</div>`:'<p class="help-text tg-assist-empty">Sem assistências para os filtros selecionados.</p>';
+ document.getElementById('tgAssistResults').innerHTML=list.length?`<div class="table-wrapper tg-assist-table"><table><thead><tr>${assistSortHeaders()}<th>Ações</th></tr></thead><tbody>${list.map(a=>`<tr><td>${_assistResumoHtml(a)}</td><td class="tg-assist-contract-number" style="overflow-wrap:anywhere;max-width:180px;">${escapeHtmlSimples(assistContractNumbers(a))}</td><td>${priorityBadge(a)}</td><td>${stateBadge(a)}</td><td>${escapeHtmlSimples(assistTechnicians(a))}</td><td>${escapeHtmlSimples(assistLocality(a).name)}</td><td>${a.dataCriacao?new Date(a.dataCriacao).toLocaleDateString('pt-PT'):'—'}</td><td>${actions(a)}</td></tr>`).join('')}</tbody></table></div><div class="tg-assist-cards">${list.map(a=>`<article class="tg-assist-card"><div class="tg-assist-card-top"><span>${escapeHtmlSimples(a.numero||'Assistência')}</span>${priorityBadge(a)}</div>${_assistResumoHtml(a)}<p class="tg-assist-contract-number" style="font-size:13px;overflow-wrap:anywhere;"><strong>N.º do contrato:</strong> ${escapeHtmlSimples(assistContractNumbers(a))}</p><div class="tg-assist-card-state">${stateBadge(a)}<span>${escapeHtmlSimples(assistTechnicians(a))}</span></div><p class="tg-assist-card-locality"><strong>Localidade:</strong> ${escapeHtmlSimples(assistLocality(a).name)}</p><div class="tg-assist-card-actions">${actions(a)}</div></article>`).join('')}</div>`:'<p class="help-text tg-assist-empty">Sem assistências para os filtros selecionados.</p>';
 }
 function stateBadge(a){const s=ASSIST_ESTADOS[_assistEstado(a.estado)]||ASSIST_ESTADOS.aberta;return `<span class="tg-assist-badge" style="--assist-color:${s.cor}">${s.label}</span>`;}
 function priorityBadge(a){const p=ASSIST_PRIORIDADES[a.prioridade]||ASSIST_PRIORIDADES.normal;return `<span class="tg-assist-badge" style="--assist-color:${p.cor}">${p.label}</span>`;}
@@ -624,11 +648,19 @@ function render(){if(!allowed())return;const section=document.getElementById('se
 function prepare(id){
  if(!allowed())return false;
  const identityNow=actor();let section=document.getElementById('secao-assistencias');
- if(identity!==identityNow){section?.remove();identity=identityNow;modalIdentity='';assistBucket='';}
+ if(identity!==identityNow){section?.remove();identity=identityNow;modalIdentity='';assistBucket='';assistSortKey='date';assistSortDirection=-1;}
  section=document.getElementById('secao-assistencias');
  if(!section){section=document.createElement('section');section.id='secao-assistencias';section.className='section-container tg-assist-native';section.setAttribute('aria-label','Assistências');section.innerHTML=SHELL;document.body.appendChild(section);
   section.addEventListener('click',event=>{
    const b=event.target.closest('[data-assist-action],[data-assist-tab]');if(!b)return;
+   if(b.dataset.assistAction==='sort'){
+    assertAccess(identity);
+    const key=b.dataset.sortKey;
+    if(!assistSortColumns.some(([k])=>k===key))return;
+    assistSortDirection=assistSortKey===key?-assistSortDirection:1;
+    assistSortKey=key;renderizarAssistencias();
+    section.querySelector('[data-sort-key="'+key+'"]')?.focus();return;
+   }
    if(b.dataset.assistAction==='potential'){mudarTabCRM('potential');return;}
    if(b.dataset.assistTab){mudarTabCRM(b.dataset.assistTab);return;}
    if(b.dataset.assistAction==='filter'){assistBucket=b.dataset.state;document.getElementById('assistFiltroEstado').value=assistBucket==='resolvida'?'resolvida':assistBucket?'aberta':'';mudarTabCRM('assistencias');return;}
