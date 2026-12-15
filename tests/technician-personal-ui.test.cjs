@@ -61,7 +61,8 @@ test('worksheet fields are at least 16px before focus and restoration preserves 
 });
 test('avatar, wizard scale correction and refreshed CSS are included in both app entry points',()=>{
  const css=fs.readFileSync('tg-technician.css','utf8');assert(css.includes('.tgt-avatar'));assert(css.includes('animation:none!important;transform:none!important'));assert(source.includes('${avatarHTML()}</header>'));
- for(const file of ['index.html','login.html']){const html=fs.readFileSync(file,'utf8');assert(html.includes('tg-technician.js?v=1.12.0-contrato-instalacao'));assert(html.includes('tg-technician.css?v=1.10.0-contrato-instalacao'));const responsive=html.match(/responsive-device\.css\?v=\d+/)?.[0];assert(responsive&&fs.readFileSync('sw.js','utf8').includes(responsive));assert(!html.includes('user-scalable=no'));}
+ const entry=fs.readFileSync('index.html','utf8');const js=entry.match(/tg-technician\.js\?v=[a-zA-Z0-9._-]+/)?.[0],style=entry.match(/tg-technician\.css\?v=[a-zA-Z0-9._-]+/)?.[0];assert(js&&style,'Versioned technician assets required');
+ for(const file of ['index.html','login.html','sw.js']){const html=fs.readFileSync(file,'utf8');assert(html.includes(js),file);assert(html.includes(style),file);const responsive=html.match(/responsive-device\.css\?v=\d+/)?.[0];assert(responsive&&fs.readFileSync('sw.js','utf8').includes(responsive));assert(!html.includes('user-scalable=no'));}
 });
 
 test('the intervention toolbar opens the installation passport directly without a notes dialog',()=>{
