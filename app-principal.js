@@ -13449,6 +13449,13 @@ function _assistEstado(value) {
             if (pontos.some(p => !p.saida)) return false;
             return !!(pontos[0]?.saida && !pontos[0].pausaAlmoco);
         }
+        function _agendaNomeInstalacao(s) {
+            const obra = s.obraId ? (dados.obras || []).find(o => o.id === s.obraId && o.adminId === s.adminId && o.clienteId === s.clienteId) : null;
+            const localId = s.localId || obra?.localId;
+            if (!localId) return 'Sede';
+            const local = (dados.locais || []).find(l => l.id === localId && l.adminId === s.adminId && l.clienteId === s.clienteId && !l.apagadoSuperAdmin);
+            return local?.nome || 'Instalação indisponível';
+        }
         function _cardOSAgenda(s, optPessoas, conflitos, readOnly) {
             const cliente = _nomeClienteOS(s.clienteId);
             const estado = usuarioLogado?.role === 'funcionario' && _osConcluidaParaFuncionario(s, usuarioLogado.id) ? 'concluído' : s.status || 'pendente';
@@ -13484,6 +13491,7 @@ function _assistEstado(value) {
                     <div style="margin-top:5px;">${_estadoEditavel}</div>
                     ${emConf ? '<div class="ag-conflito-badge"><i class="fas fa-exclamation-triangle"></i> Conflito no planeamento</div>' : ''}
                     <div style="font-weight:600;font-size:.85rem;margin-top:3px;">${s.numeroRegisto ? ('#' + s.numeroRegisto + ' ') : ''}${cliente}</div>
+                <div class="agenda-os-instalacao" style="font-size:.78rem;color:#475569;overflow-wrap:anywhere;">Local da instalação: ${escapeHtmlSimples(_agendaNomeInstalacao(s))}</div>
                     ${_tiposTrabalhoBadgesHTML(s)}
                     <div style="font-size:.8rem;color:#475569;margin:2px 0;" title="${escapeHtmlSimples(s.descricao || '')}">${escapeHtmlSimples((s.descricao || '').slice(0, 110))}</div>
                     ${_origemInfoHTML(s)}
@@ -13513,6 +13521,7 @@ function _assistEstado(value) {
                 ${emConf ? '<div class="ag-conflito-badge"><i class="fas fa-exclamation-triangle"></i> Conflito no planeamento</div>' : ''}
                 <div style="font-weight:700;font-size:.82rem;margin-top:4px;">OS #${s.numeroRegisto || '—'}</div>
                 <div style="font-size:.78rem;color:#475569;">${escapeHtmlSimples(numClienteTxt)}</div>
+                <div class="agenda-os-instalacao" style="font-size:.78rem;color:#475569;overflow-wrap:anywhere;">Local da instalação: ${escapeHtmlSimples(_agendaNomeInstalacao(s))}</div>
                 <div style="font-size:.74rem;color:#0f172a;font-weight:600;margin-top:1px;">${escapeHtmlSimples(_tipoOSResumoDetalhado(s))}</div>
                 <div class="ag-atribuidos" style="font-size:.78rem;color:#334155;margin-top:5px;padding:5px 7px;background:#f8fafc;border-radius:6px;${bloqueada ? '' : 'cursor:pointer;'}" ${bloqueada ? '' : `onclick="event.stopPropagation();abrirEditarAtribuidosOS('${s.id}')"`} title="${bloqueada ? '' : 'Clica para mudar quem está atribuído'}">
                     <i class="fas fa-users"></i> ${_nomesAtribuidosOSColorido(s)} ${bloqueada ? '' : '<i class="fas fa-pen" style="opacity:.5;font-size:.75em;margin-left:4px;"></i>'}
