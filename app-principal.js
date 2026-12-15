@@ -13449,6 +13449,19 @@ function _assistEstado(value) {
             if (pontos.some(p => !p.saida)) return false;
             return !!(pontos[0]?.saida && !pontos[0].pausaAlmoco);
         }
+        function _agendaInstalacaoOS(s) {
+            const obra = s.obraId ? (dados.obras || []).find(o => o.id === s.obraId && o.adminId === s.adminId) : null;
+            const clienteId = s.clienteId || obra?.clienteId;
+            const cliente = (dados.clientes || []).find(c => c.id === clienteId && c.adminId === s.adminId && !c.apagadoSuperAdmin);
+            if (!cliente) return 'Instalação indisponível';
+            const localId = s.localId !== undefined ? s.localId : (obra?.clienteId === clienteId ? obra.localId : null);
+            if (!localId) return 'Sede';
+            const local = (dados.locais || []).find(l => l.id === localId && l.clienteId === clienteId && l.adminId === s.adminId && !l.apagadoSuperAdmin);
+            return local?.nome || 'Instalação indisponível';
+        }
+        function _agendaInstalacaoHTML(s) {
+            return '<div class="ag-instalacao" style="font-size:.78rem;color:#475569;white-space:normal;overflow-wrap:anywhere;">Instalação — ' + escapeHtmlSimples(_agendaInstalacaoOS(s)) + '</div>';
+        }
         function _cardOSAgenda(s, optPessoas, conflitos, readOnly) {
             const cliente = _nomeClienteOS(s.clienteId);
             const estado = usuarioLogado?.role === 'funcionario' && _osConcluidaParaFuncionario(s, usuarioLogado.id) ? 'concluído' : s.status || 'pendente';
@@ -13484,6 +13497,7 @@ function _assistEstado(value) {
                     <div style="margin-top:5px;">${_estadoEditavel}</div>
                     ${emConf ? '<div class="ag-conflito-badge"><i class="fas fa-exclamation-triangle"></i> Conflito no planeamento</div>' : ''}
                     <div style="font-weight:600;font-size:.85rem;margin-top:3px;">${s.numeroRegisto ? ('#' + s.numeroRegisto + ' ') : ''}${cliente}</div>
+                    ${_agendaInstalacaoHTML(s)}
                     ${_tiposTrabalhoBadgesHTML(s)}
                     <div style="font-size:.8rem;color:#475569;margin:2px 0;" title="${escapeHtmlSimples(s.descricao || '')}">${escapeHtmlSimples((s.descricao || '').slice(0, 110))}</div>
                     ${_origemInfoHTML(s)}
@@ -13513,6 +13527,7 @@ function _assistEstado(value) {
                 ${emConf ? '<div class="ag-conflito-badge"><i class="fas fa-exclamation-triangle"></i> Conflito no planeamento</div>' : ''}
                 <div style="font-weight:700;font-size:.82rem;margin-top:4px;">OS #${s.numeroRegisto || '—'}</div>
                 <div style="font-size:.78rem;color:#475569;">${escapeHtmlSimples(numClienteTxt)}</div>
+                ${_agendaInstalacaoHTML(s)}
                 <div style="font-size:.74rem;color:#0f172a;font-weight:600;margin-top:1px;">${escapeHtmlSimples(_tipoOSResumoDetalhado(s))}</div>
                 <div class="ag-atribuidos" style="font-size:.78rem;color:#334155;margin-top:5px;padding:5px 7px;background:#f8fafc;border-radius:6px;${bloqueada ? '' : 'cursor:pointer;'}" ${bloqueada ? '' : `onclick="event.stopPropagation();abrirEditarAtribuidosOS('${s.id}')"`} title="${bloqueada ? '' : 'Clica para mudar quem está atribuído'}">
                     <i class="fas fa-users"></i> ${_nomesAtribuidosOSColorido(s)} ${bloqueada ? '' : '<i class="fas fa-pen" style="opacity:.5;font-size:.75em;margin-left:4px;"></i>'}
@@ -13570,7 +13585,7 @@ function _assistEstado(value) {
             const fullHtml = _cardOSAgenda(s, optPessoas, conflitos, readOnly);
             return `<div class="agenda-os-mini-wrap">
                 <div class="agenda-os-mini ag-est-${cls}" onclick="_agendaAlternarMini(this)" title="Clica para ver os detalhes">
-                    <span class="agenda-os-hora">${s.hora || '--:--'}</span> <b>${tecnico}</b> — ${cliente} <span class="mini-tipo">(${tipo})</span>
+                    <span class="agenda-os-hora">${s.hora || '--:--'}</span> <b>${tecnico}</b> — ${cliente} <span class="mini-tipo">(${tipo})</span>${_agendaInstalacaoHTML(s)}
                 </div>
                 <div class="agenda-os-full-escondido" style="display:none;">${fullHtml}<div class="agenda-os-recolher" onclick="_agendaAlternarMini(this)"><i class="fas fa-chevron-up"></i> Recolher</div></div>
             </div>`;
