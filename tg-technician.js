@@ -131,7 +131,7 @@
         if (job.recoveryOnly) return button('Regularizar saída da obra','exit',job);
         const [state,text]=jobState(job);
         const context=jobSiteDetails(job);
-        return `<button type="button" class="tgt-job tgt-job--${state}" data-tgt-action="${action|| (completed(job)?'details':'choose')}" data-tgt-kind="${job.kind}" data-tgt-id="${esc(job.id)}"><span class="tgt-job-time">${esc(job.hour|| (job.kind==='obra'?'Obra':'Sem hora'))}</span><span><strong>${esc(job.title)}</strong><small>${esc(job.client)} · ${esc(label(job))}</small><small class="tgt-contract">Contrato: ${esc(context.contract)}</small><small class="tgt-installation">Instalação: ${esc(context.installation)}</small></span><span class="tgt-job-state">${esc(text)}</span></button>`;
+        return `<button type="button" class="tgt-job tgt-job--${state}" data-tgt-action="${action|| (completed(job)?'details':'choose')}" data-tgt-kind="${job.kind}" data-tgt-id="${esc(job.id)}"><span class="tgt-job-time">${esc(job.hour|| (job.kind==='obra'?'Obra':'Sem hora'))}</span><span><strong>${esc(job.title)}</strong><small>${esc(job.client)} · ${esc(label(job))}</small><small class="tgt-contract">Contrato: ${esc(context.contract)}</small><small class="tgt-installation">Local da instalação: ${esc(context.installation)}</small></span><span class="tgt-job-state">${esc(text)}</span></button>`;
     }
     function jobSiteDetails(job) {
         const row=job.row || {};
@@ -171,7 +171,7 @@
         const context=jobSiteDetails(job);
         return `<section class="tgt-focus" aria-label="Intervenção em destaque"><div class="tgt-focus-head"><span class="tgt-badge">${status}${job.hour?' · '+esc(job.hour):''}</span><span>${esc(label(job))}</span></div><h3>${esc(job.title)}</h3><p class="tgt-client">${esc(job.client)}</p>
             <p class="tgt-client tgt-contract">Contrato: ${esc(context.contract)}</p>
-            <p class="tgt-client tgt-installation">Instalação: ${esc(context.installation)}</p>
+            <p class="tgt-client tgt-installation">Local da instalação: ${esc(context.installation)}</p>
             ${job.address?`<div class="tgt-location">${icon('location-dot')}<span>${esc(job.address)}</span></div>`:''}
             ${job.row.observacoes?`<div class="tgt-access">${icon('circle-info')}<p>${esc(job.row.observacoes)}</p></div>`:''}
             ${info?`<p class="tgt-focus-info">${esc(info)}</p>`:''}
