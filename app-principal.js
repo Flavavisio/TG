@@ -13839,6 +13839,7 @@ function _assistEstado(value) {
                 const climaSpanChip = coordsChip ? ` <span id="clima-${s.id}" class="ag-clima"></span>` : '';
                 return `<div class="agenda-gantt-chip ag-est-${cls}${emConf ? ' conflito' : ''}${bloqueada ? ' bloqueada' : ''}" ${draggableAttr} onclick="_agendaClickOS('${s.id}')" title="${s.hora || '--:--'} ${cliente} — ${tipo}${emConf ? ' — conflito no planeamento' : ''}">
                     ${bloqueada ? '<i class="fas fa-lock"></i> ' : ''}${emConf ? '<i class="fas fa-triangle-exclamation"></i> ' : ''}<span style="font-weight:700;">${s.hora || '--:--'}</span> ${cliente} <span class="gantt-chip-tipo">(${tipo})</span>${climaSpanChip}
+                    <div class="agenda-os-installation" style="font-size:.72rem;line-height:1.3;white-space:normal;overflow-wrap:anywhere;opacity:.85;margin-top:2px;">Local da instalação: ${escapeHtmlSimples(_agendaLocalInstalacao(s))}</div>
                 </div>`;
             };
 
