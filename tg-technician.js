@@ -14,6 +14,7 @@
     const today = () => getDataHoje();
     const normal = value => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
     const done = value => /^(concluid|terminad|cancelad|fechad)/.test(normal(value));
+    const onDay = (os,day) => typeof _osDiaPlaneado==='function' ? _osDiaPlaneado(os,day,today()) : os.data===day;
     const assigned = (row, key, fallback) => (Array.isArray(row[key]) && row[key].length ? row[key] : [row[fallback]].filter(Boolean)).includes(u()?.id);
     const permitted = id => {
         const card = [...document.querySelectorAll('#cardsGrid .card-principal[data-card]')].find(el => el.dataset.card === id);
@@ -46,10 +47,10 @@
                 const state=kind==='os'?row.status:row.estado;
                 if(!open && /cancelad/.test(normal(state)))return;
                 const hasDraft = kind==='os' && rows('relatoriosEspecialidade').some(r=>r.servicoId===row.id && r.rascunho && r.tecnicoId===u().id);
-                if(kind==='os' && row.data!==today() && !open && !hasDraft)return;
+                if(kind==='os' && !onDay(row,today()) && !open && !hasDraft)return;
                 if(kind==='obra' && !open && (done(state)||row.dataInicioPrevista&&row.dataInicioPrevista>today()))return;
                 const client = rows('clientes').find(c => c.id === row.clienteId);
-                const date = kind==='os'?row.data:row.dataInicioPrevista;
+                const date = kind==='os'?(onDay(row,today())?today():row.data):row.dataInicioPrevista;
                 list.push({id:row.id,kind,row,open,date:date||'',hour:row.hora||'',client:client?.nome||client?.empresa||'Cliente não indicado',
                     title:kind==='os'?(row.descricao||'Ordem de serviço'):(row.nome||'Obra'),
                     address:row.morada || (client?[client.morada,client.codigoPostal,client.localidade].filter(Boolean).join(', '):'')});
@@ -243,10 +244,10 @@
     function weekJobs() {
         if(!enabled()||!tenant()||!_licencaValidaTenant()||!permitted('servicos'))return [];
         const days=weekDays().map(day=>day.date);
-        return rows('servicos').filter(os=>days.includes(os.data)&&assigned(os,'funcionariosIds','funcionarioId')&&!normal(os.status).includes('cancelad')).map(row=>{
+        return rows('servicos').filter(os=>assigned(os,'funcionariosIds','funcionarioId')&&!normal(os.status).includes('cancelad')).flatMap(row=>days.filter(day=>onDay(row,day)).map(day=>{
             const client=rows('clientes').find(c=>c.id===row.clienteId),open=rows('ponto').find(p=>p.servicoId===row.id&&p.funcionarioId===u().id&&p.entrada&&!p.saida);
-            return {id:row.id,kind:'os',row,date:row.data,hour:row.hora||'',title:row.descricao||'Ordem de serviço',client:client?.nome||client?.empresa||'Cliente não indicado',open};
-        }).sort((a,b)=>a.date.localeCompare(b.date)||(a.hour||'99:99').localeCompare(b.hour||'99:99'));
+            return {id:row.id,kind:'os',row,date:day,hour:row.hora||'',title:row.descricao||'Ordem de serviço',client:client?.nome||client?.empresa||'Cliente não indicado',open:day===today()?open:null};
+        })).sort((a,b)=>a.date.localeCompare(b.date)||(a.hour||'99:99').localeCompare(b.hour||'99:99'));
     }
     function workList() {
         view='jobs';const content=panel('Agenda da semana');if(!content)return;
