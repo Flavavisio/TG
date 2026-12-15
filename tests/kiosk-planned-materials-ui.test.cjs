@@ -100,15 +100,61 @@ test('material balance stays below the name, uses saved consumption and refreshe
         assert.deepEqual(read(),['Previsto: 10 m','Consumido: 4,5 m','Falta consumir: 5,5 m']);
     }finally{w.dom.window.close();}
 });
-test('balances handle zero, complete and excess consumption without negative remaining quantities',()=>{
-    for(const [consumido,expected] of [[0,'10'],[10,'0'],[12,'0'],[2.25,'7,75']]){
+test('only outstanding balances appear; completed and exceeded materials remain in the stored plan',()=>{
+    for(const [consumido,expected] of [[0,'10'],[10,null],[12,null],[2.25,'7,75']]){
         const w=screen();try{
             w.ctx.dados.obraMateriais[0].qtdConsumida=consumido;
+            const before=JSON.stringify(w.ctx.dados.obraMateriais);
             w._quiosqueAgendaToggleMateriais(true);
-            const rows=[...w.dom.window.document.querySelectorAll('.qsa_material_saldo')].map(el=>el.textContent);
-            const saldos=['Previsto: 10 m','Consumido: '+String(consumido).replace('.',',')+' m','Falta consumir: '+expected+' m'];
-            if(consumido>10)saldos.push('Excedente: '+(consumido-10)+' m');
-            assert.deepEqual(rows,saldos);
+            const doc=w.dom.window.document, rows=[...doc.querySelectorAll('.qsa_material_saldo')].map(el=>el.textContent);
+            if(expected===null){
+                assert.deepEqual(rows,[]);
+                assert.match(doc.getElementById('qsa_planeados').textContent,/Todo o material programado já foi consumido/);
+                assert.equal(doc.querySelector('#qsa_planeados input'),null);
+            }else assert.deepEqual(rows,['Previsto: 10 m','Consumido: '+String(consumido).replace('.',',')+' m','Falta consumir: '+expected+' m']);
+            assert.equal(JSON.stringify(w.ctx.dados.obraMateriais),before);
         }finally{w.dom.window.close();}
     }
+});
+test('mixed plan hides only complete references, and a later plan increase makes them visible again',()=>{
+    const w=screen();try{
+        const {dados}=w.ctx;
+        dados.artigos.push({id:'partial',adminId:'a',nome:'Câmara',unidade:'un'});
+        dados.obraMateriais[0].qtdConsumida=10;
+        dados.obraMateriais.push({id:'p2',adminId:'a',obraId:'w',artigoId:'partial',qtdPrevista:4,qtdConsumida:2});
+        const doc=w.dom.window.document;
+        w._quiosqueAgendaToggleMateriais(true);
+        assert.deepEqual([...doc.querySelectorAll('#qsa_planeados .qsa_material_nome')].map(x=>x.textContent),['Câmara']);
+        doc.getElementById('qsa_mat_cancelar').click();
+        dados.obraMateriais[0].qtdPrevista=11;
+        w._quiosqueAgendaToggleMateriais(true);
+        assert.deepEqual([...doc.querySelectorAll('#qsa_planeados .qsa_material_nome')].map(x=>x.textContent),['Cabo','Câmara']);
+    }finally{w.dom.window.close();}
+});
+test('completed references can be explicitly added as additional consumption, not unplanned materials',()=>{
+    const w=screen();try{
+        const doc=w.dom.window.document;
+        w.ctx.dados.obraMateriais[0].qtdConsumida=10;
+        w._quiosqueAgendaToggleMateriais(true);
+        doc.getElementById('qsa_extra_nome').value='Cabo';
+        doc.getElementById('qsa_extra_qtd').value='2';
+        doc.getElementById('qsa_extra_adicionar').click();
+        assert.match(doc.getElementById('qsa_extras').textContent,/Cabo × 2 m \(consumo adicional\)/);
+        doc.getElementById('qsa_mat_confirmar').click();
+        assert.deepEqual(w.ctx._quiosqueAgendaMateriaisTemp.map(m=>[m.artigoId,m.quantidade,m.extra]),[['planned',2,false]]);
+        w._quiosqueAgendaToggleMateriais(true);
+        assert.equal(doc.querySelectorAll('#qsa_planeados input[type=checkbox]').length,0);
+        assert.match(doc.getElementById('qsa_extras').textContent,/Cabo × 2 m/);
+        doc.getElementById('qsa_extras').querySelector('button').click();
+        assert.equal(doc.getElementById('qsa_extras').textContent,'');
+        doc.getElementById('qsa_mat_cancelar').click();
+        assert.equal(w.ctx._quiosqueAgendaMateriaisTemp[0].quantidade,2);
+    }finally{w.dom.window.close();}
+});
+test('fractional rounding artefacts do not display a completed reference as outstanding',()=>{
+    const w=screen();try{
+        const p=w.ctx.dados.obraMateriais[0];p.qtdPrevista=0.1+0.2;p.qtdConsumida=0.3;
+        w._quiosqueAgendaToggleMateriais(true);
+        assert.equal(w.dom.window.document.querySelectorAll('#qsa_planeados .tg-material-linha').length,0);
+    }finally{w.dom.window.close();}
 });
