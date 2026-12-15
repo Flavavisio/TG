@@ -619,7 +619,7 @@ function compareAssist(a,b){
 function assistSortHeaders(){
  return assistSortColumns.map(([key,label])=>{
   const active=assistSortKey===key, direction=active?(assistSortDirection===1?'ascending':'descending'):'none';
-  return `<th scope="col" aria-sort="${direction}"><button type="button" data-assist-action="sort" data-sort-key="${key}" style="display:inline-flex;align-items:center;gap:6px;border:0;background:transparent;color:inherit;font:inherit;text-align:left;padding:0;cursor:pointer;" aria-label="Ordenar por ${label} ${active&&assistSortDirection===1?'em ordem decrescente':'em ordem crescente'}">${label}<span aria-hidden="true" style="opacity:${active?1:.45}">${active?(assistSortDirection===1?'▲':'▼'):'↕'}</span></button></th>`;
+  return `<th scope="col" aria-sort="${direction}"><button type="button" data-assist-action="sort" data-sort-key="${key}" style="display:inline-flex;align-items:center;gap:6px;border:0;background:transparent;color:inherit;font:inherit;text-align:left;padding:0;cursor:pointer;" aria-label="Ordenar por ${label} ${active&&assistSortDirection===1?'em ordem decrescente':'em ordem crescente'}">${label}<span aria-hidden="true" style="display:inline-block;width:10px;height:12px;opacity:${active?1:.45};background:currentColor;clip-path:${active?(assistSortDirection===1?'polygon(50% 10%,100% 80%,0 80%)':'polygon(0 20%,100% 20%,50% 90%)'):'polygon(50% 0,100% 40%,0 40%,50% 0,50% 100%,0 60%,100% 60%,50% 100%)'}"></span></button></th>`;
  }).join('');
 }
 function renderizarAssistencias(){
