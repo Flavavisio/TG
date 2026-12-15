@@ -131,7 +131,7 @@
         if (job.recoveryOnly) return button('Regularizar saída da obra','exit',job);
         const [state,text]=jobState(job);
         const context=jobSiteDetails(job);
-        return `<button type="button" class="tgt-job tgt-job--${state}" data-tgt-action="${action|| (completed(job)?'details':'choose')}" data-tgt-kind="${job.kind}" data-tgt-id="${esc(job.id)}"><span class="tgt-job-time">${esc(job.hour|| (job.kind==='obra'?'Obra':'Sem hora'))}</span><span><strong>${esc(job.title)}</strong><small>${esc(job.client)} · ${esc(label(job))}</small><small class="tgt-contract">Contrato: ${esc(context.contract)}</small><small class="tgt-installation">Instalação: ${esc(context.installation)}</small></span><span class="tgt-job-state">${esc(text)}</span></button>`;
+        return `<button type="button" class="tgt-job tgt-job--${state}" data-tgt-action="${action|| (completed(job)?'details':'choose')}" data-tgt-kind="${job.kind}" data-tgt-id="${esc(job.id)}"><span class="tgt-job-time">${esc(job.hour|| (job.kind==='obra'?'Obra':'Sem hora'))}</span><span><strong>${esc(job.title)}</strong><small>${esc(job.client)} · ${esc(label(job))}</small><small class="tgt-contract">Contrato: ${esc(context.contract)}</small><small class="tgt-installation">Local da instalação: ${esc(context.installation)}</small></span><span class="tgt-job-state">${esc(text)}</span></button>`;
     }
     function jobSiteDetails(job) {
         const row=job.row || {};
