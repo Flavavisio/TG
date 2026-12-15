@@ -287,3 +287,61 @@ test('a non-responsible employee sees a completed OS with read-only details afte
   w.dados.ponto[0].pausaAlmoco=true;job=w.TGTechnician.jobs()[0];assert(!w.TGTechnician.completed(job));w.picarPontoOS(os.id,'entrada');assert.equal(w.entryCalls.length,1);
  }finally{w.close();}
 });
+
+test('personal pause and exit are consistent in the focus and daily list, without counting the pause',async()=>{
+ for(const kind of ['os','obra']) {
+  const w=setup();try{
+   w.pontoAssiduidadeAtivo=()=>true;
+   w.confirm=()=>true;
+   w.guardarDados=async()=>{};
+   w.renderizarTudo=()=>{};
+   const key=kind==='os'?'ponto':'obraPontoLonga';
+   const id=kind==='os'?'os':'ob';
+   if(kind==='obra'){
+    w.document.querySelector('#cardsGrid').insertAdjacentHTML('beforeend','<div class="card-principal" data-card="obras-longa"></div>');
+    w.dados.obras=[{id,adminId:'a',responsaveisIds:['f','other'],estado:'ativa',nome:'Obra'}];
+   }
+   const point={id:'p',adminId:'a',funcionarioId:'f',data:'2026-10-27',entrada:'08:00:00',saida:'09:00:00',motivoSaida:'pausa',[kind==='os'?'servicoId':'obraId']:id};
+   w.dados[key]=[point,{...point,id:'colleague',funcionarioId:'other',saida:null,motivoSaida:null},{...point,id:'old',data:'2026-10-26',entrada:'12:00:00'}];
+   let job=w.TGTechnician.jobs().find(j=>j.kind===kind);
+   assert.equal(w.TGTechnician.jobState(job)[1],'Em pausa');
+   assert.match(w.TGTechnician.rowHTML(job),/Em pausa/);
+   let html=w.TGTechnician.focusHTML(job);
+   assert.match(html,/Retomar intervenção/);assert.match(html,/data-tgt-action="paused-exit"/);
+   w.document.body.insertAdjacentHTML('beforeend',html);
+   w.confirm=()=>false;
+   w.document.querySelector('[data-tgt-action="paused-exit"]').click();
+   assert.equal(point.motivoSaida,'pausa');
+   w.confirm=()=>true;
+   w.document.querySelector('[data-tgt-action="paused-exit"]').click();
+   await new Promise(resolve=>setTimeout(resolve,10));
+   assert.equal(point.saida,'09:00:00');assert.equal(point.motivoSaida,'saida');
+   assert.equal(w.dados[key].length,3);assert.equal(w.dados[key][1].saida,null);
+   job=w.TGTechnician.jobs().find(j=>j.kind===kind);
+   assert.equal(w.TGTechnician.jobState(job)[1],'Saída registada');
+   html=w.TGTechnician.focusHTML(job);assert.match(html,/Retomar intervenção/);assert.doesNotMatch(html,/data-tgt-action="paused-exit"/);
+   w.dados[key].push({...point,id:'resumed',entrada:'10:00:00',saida:null,motivoSaida:null});
+   job=w.TGTechnician.jobs().find(j=>j.kind===kind);
+   assert.equal(w.TGTechnician.jobState(job)[1],'Em curso');assert.match(w.TGTechnician.focusHTML(job),/data-tgt-action="exit"/);
+  }finally{w.close();}
+ }
+});
+test('a teammate pause or yesterday exit is not a personal intervention today',()=>{
+ const w=setup();try{
+  const os=w.dados.servicos[0];os.status='em andamento';os.funcionariosIds=['f','other'];
+  w.dados.ponto=[{id:'p',adminId:'a',funcionarioId:'other',servicoId:os.id,data:os.data,entrada:'08:00',saida:'09:00',motivoSaida:'pausa'},{id:'old',adminId:'a',funcionarioId:'f',servicoId:os.id,data:'2026-10-26',entrada:'08:00',saida:'09:00',motivoSaida:'pausa'}];
+  let job=w.TGTechnician.jobs()[0];assert.equal(w.TGTechnician.jobState(job)[1],'Por iniciar');assert.match(w.TGTechnician.focusHTML(job),/Iniciar intervenção/);
+ }finally{w.close();}
+});
+test('a paused team member can resume or leave without completing the whole OS',()=>{
+ const w=setup();try{
+  const main=fs.readFileSync('app-principal.js','utf8');w.eval(main.match(/        function _osConcluidaParaFuncionario\([^]*?\n        \}/)[0]);
+  const os=w.dados.servicos[0];os.funcionariosIds=['f','responsavel'];os.relatorioResponsavelId='responsavel';os.status='em andamento';
+  const point={id:'p',adminId:'a',servicoId:os.id,funcionarioId:'f',data:os.data,entrada:'09:00',saida:'10:00',motivoSaida:'pausa'};
+  w.dados.ponto=[point];
+  for(const reason of ['pausa','saida']){
+   point.motivoSaida=reason;const job=w.TGTechnician.jobs()[0];assert(!w.TGTechnician.completed(job));assert.match(w.TGTechnician.focusHTML(job),/Retomar intervenção/);
+  }
+  os.status='concluído';assert(w.TGTechnician.completed(w.TGTechnician.jobs()[0]));assert.doesNotMatch(w.TGTechnician.focusHTML(w.TGTechnician.jobs()[0]),/data-tgt-action="start"/);
+ }finally{w.close();}
+});

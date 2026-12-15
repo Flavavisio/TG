@@ -85,12 +85,18 @@
         const pause=typeof _pausaAlmocoPendente==='function'?_pausaAlmocoPendente():null;
         return !!pause && (job.kind==='os'?pause.tipo==='os'&&pause.servicoId===job.id:pause.tipo==='obra'&&pause.obraId===job.id);
     }
+    function latestPersonalPoint(job, day=job?.date || today()) {
+        if(!job)return null;
+        return rows(job.kind==='os'?'ponto':'obraPontoLonga')
+            .filter(p=>p.funcionarioId===u()?.id&&p.data===day&&p.entrada
+                &&(job.kind==='os'?p.servicoId===job.id:p.obraId===job.id)
+                &&!(job.kind==='os'&&window.TGUnsuccessfulVisits?.failedPoint?.(job.row,p.id)))
+            .reduce((latest,p)=>!latest||p.entrada>=latest.entrada?p:latest,null);
+    }
     function pausedWork(job) {
         if(!job||job.open)return false;
-        const entries=rows(job.kind==='os'?'ponto':'obraPontoLonga')
-            .filter(p=>p.funcionarioId===u()?.id&&p.data===today()
-                &&(job.kind==='os'?p.servicoId===job.id:p.obraId===job.id)&&p.entrada);
-        return entries.length>0&&entries[entries.length-1].motivoSaida==='pausa';
+        const point=latestPersonalPoint(job,today());
+        return !!(point?.saida && point.motivoSaida==='pausa');
     }
     const express = () => expressAtivo(adminDoUtilizador());
     const attendance = () => pontoAssiduidadeAtivo();
@@ -123,9 +129,16 @@
             .sort((a,b)=>(a.hour||'99:99').localeCompare(b.hour||'99:99')||a.title.localeCompare(b.title,'pt'));
     }
     function jobState(job) {
-        const state=normal(job.row.status||job.row.estado);
-        if (job.kind==='os' && !job.open && window.TGUnsuccessfulVisits?.pending(job.row)) return ['paused','Por reagendar'];
-        return job.open?['live','Em curso']:completed(job)?['done','Concluído']:state.includes('almoco')?['paused','Almoço']:['stand by','suspensa'].includes(state)?['paused','Em pausa']:['pending','Por iniciar'];
+        if(job.open)return ['live','Em curso'];
+        if(completed(job))return ['done','Concluído'];
+        if(job.kind==='os' && window.TGUnsuccessfulVisits?.pending(job.row))return ['paused','Por reagendar'];
+        const point=latestPersonalPoint(job,job.kind==='obra'?today():job.date);
+        if(point?.saida){
+            if(point.pausaAlmoco)return ['paused','Almoço'];
+            if(point.motivoSaida==='pausa')return ['paused','Em pausa'];
+            return ['pending','Saída registada'];
+        }
+        return ['pending','Por iniciar'];
     }
     function rowHTML(job,action) {
         if (job.recoveryOnly) return button('Regularizar saída da obra','exit',job);
@@ -162,8 +175,10 @@
         // Keep navigation URLs supplied by the existing location resolver, never arbitrary schemes.
         const mapLink=map && /^https:\/\//i.test(map.url||'')?`<a class="tgt-button" href="${esc(map.url)}" target="_blank" rel="noopener"${job.kind==='os'?` data-tgt-travel="${esc(job.id)}"`:''}>${icon('route')} Navegar</a>`:'';
         const resume=resumingLunch(job),paused=pausedWork(job);
-        const status=open?'EM CURSO':paused?'EM PAUSA':resume?'REGRESSAR DO ALMOÇO':'A SEGUIR';
-        const startLabel=open?'Registar saída':paused?'Retomar intervenção':resume?'Regressar à intervenção':attendance()&&!clock?'Picar entrada no dia':'Iniciar intervenção';
+        const [,stateText]=jobState(job);
+        const exited=stateText==='Saída registada';
+        const status=resume&&!open?'REGRESSAR DO ALMOÇO':stateText==='Por iniciar'?'A SEGUIR':stateText.toLocaleUpperCase('pt-PT');
+        const startLabel=open?'Registar saída':resume?'Regressar à intervenção':paused||exited?'Retomar intervenção':attendance()&&!clock?'Picar entrada no dia':'Iniciar intervenção';
         const pendente=open && job.kind==='os' && typeof _entradaOSPendenteSincronizacao==='function'
             && _entradaOSPendenteSincronizacao(job.row,job.open);
         const info=open?'Entrada registada às '+job.open.entrada+(job.open.data!==today()?' · '+job.open.data.split('-').reverse().join('/'):'')
@@ -177,7 +192,7 @@
             ${info?`<p class="tgt-focus-info">${esc(info)}</p>`:''}
             ${open && typeof _tempoServicoHTML==='function'?_tempoServicoHTML(job.open,job.kind==='obra'?'Em serviço nesta obra há':'Em serviço neste cliente há'):''}
             ${open?`<div class="tgt-tools">${button(icon('camera')+' Fotografias (máx. 3)','photos',job)}${button(icon('boxes-stacked')+' Materiais','materials',job)}${passportTarget(job)?button(icon('id-card')+' Passaporte','passport',job):''}</div>`:''}
-            <div class="tgt-focus-actions">${button(startLabel+' '+icon('arrow-right'),open?'exit':'start',job,true)}<div class="tgt-detail-actions">${button('Ver '+(job.kind==='os'?'ordem de serviço':'obra'),'details',job)}${mapLink}</div></div></section>`;
+            <div class="tgt-focus-actions">${button(startLabel+' '+icon('arrow-right'),open?'exit':'start',job,true)}${paused&&(job.date===today()||job.kind==='obra')?button('Registar saída '+icon('arrow-right'),'paused-exit',job):''}<div class="tgt-detail-actions">${button('Ver '+(job.kind==='os'?'ordem de serviço':'obra'),'details',job)}${mapLink}</div></div></section>`;
     }
     function recordsHTML() {
         if(!permitted('folhas'))return '';
@@ -546,6 +561,28 @@
             if(typeof mostrarErro==='function')mostrarErro(message);else alert(message);
         }finally{pauseBusy=false;}
     }
+    let pausedExitBusy=false;
+    async function exitPausedWork(job) {
+        if(pausedExitBusy||!enabled()||completed(job)||!pausedWork(job))return;
+        if(job.kind==='os'&&job.date!==today())return;
+        const point=latestPersonalPoint(job,today());
+        if(!point?.saida||point.motivoSaida!=='pausa')return;
+        if(!window.confirm('Registar a saída desta intervenção? As horas ficam registadas até ao início da pausa. Podes regressar à intervenção mais tarde.'))return;
+        // The pause already closed the working interval. Only its reason changes;
+        // never reopen the clock or move the recorded end time to the present.
+        pausedExitBusy=true;
+        point.motivoSaida='saida';
+        try{
+            await guardarDados(dados);
+            renderizarTudo();
+            refresh();
+        }catch(error){
+            point.motivoSaida='pausa';
+            refresh();
+            const message='Não foi possível confirmar a saída. Tenta novamente: '+(error?.message||'falha de ligação');
+            if(typeof mostrarErro==='function')mostrarErro(message);else alert(message);
+        }finally{pausedExitBusy=false;}
+    }
     function pendingPersonalOS() {
         const relevant=rows('ponto').filter(p=>p.funcionarioId===u()?.id&&p.servicoId&&p.entrada);
         const latest=new Map();
@@ -668,7 +705,7 @@
     // This stays independent of the large dashboard render and of Realtime delivery.
     function reconcileClock(force=false) {
         if(!enabled() || document.hidden)return;
-        const personal=key=>rows(key).filter(p=>p.funcionarioId===u().id).map(p=>[p.id,p.servicoId,p.obraId,p.data,p.entrada,p.saida,p.pausaAlmoco]);
+        const personal=key=>rows(key).filter(p=>p.funcionarioId===u().id).map(p=>[p.id,p.servicoId,p.obraId,p.data,p.entrada,p.saida,p.pausaAlmoco,p.motivoSaida]);
         const key=JSON.stringify([u().id,tenant(),u().role,today(),personal('ponto'),personal('obraPontoLonga'),
             rows('servicos').map(s=>[s.id,s.status,s.data,s.funcionariosIds,s.funcionarioId]),
             rows('obras').map(o=>[o.id,o.estado,o.responsaveisIds,o.responsavelId])]);
@@ -756,6 +793,7 @@
                     if(typeof mostrarErro==='function')mostrarErro(message);else alert(message);return;
                 }
                 if(attendance()&&!personalClock()&&!resumingLunch(job))return picarPonto();return job.kind==='os'?picarPontoOS(job.id,'entrada'):obraLongaPicarEntrada(job.id);
+            case'paused-exit':return exitPausedWork(job);
             case'exit':if(!job.open||$('modalSimNaoOverlay')?.classList.contains('open'))return;
                 if(job.kind==='obra'&&job.open.data<today())return obraLongaPicarSaida(job.id);
                 pendingExitJob=job;

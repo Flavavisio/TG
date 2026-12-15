@@ -269,3 +269,6 @@ body.tgt-active .tgt-button.tgt-lunch-disabled:disabled {
     color:var(--tgt-muted)!important;
     border-color:var(--tgt-line)!important;
 }
+
+/* Saída a partir da pausa: ação secundária, sem retomar o relógio. */
+.tgt-focus-actions > [data-tgt-action="paused-exit"]{display:flex;width:100%;margin-top:8px;color:var(--tgt-blue);border-color:var(--tgt-blue);font-weight:600}
