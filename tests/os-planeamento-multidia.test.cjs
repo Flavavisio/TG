@@ -25,3 +25,14 @@ test('legacy independent orders retain single date and completed work is not sho
  assert.equal(on({data:'2026-12-16',obraId:'w',duracaoDias:3,status:'concluído'},'2026-12-18'),false);
  assert.equal(on({data:'2026-12-16',obraId:'w',duracaoDias:3,status:'stand by'},'2026-12-18'),true);
 });
+
+test('agenda displays the scoped installation of the OS or linked work',()=>{
+ const dados={obras:[{id:'w',adminId:'a',clienteId:'c',localId:'l'}],locais:[{id:'l',adminId:'a',clienteId:'c',nome:'Loja 30'},{id:'other',adminId:'b',clienteId:'c',nome:'Private'}]};
+ const name=new Function('dados',fn('_agendaNomeInstalacao')+';return _agendaNomeInstalacao;')(dados);
+ const os={adminId:'a',clienteId:'c'};
+ assert.equal(name({...os,localId:'l'}),'Loja 30');
+ assert.equal(name({...os,obraId:'w'}),'Loja 30');
+ assert.equal(name(os),'Sede');
+ assert.equal(name({...os,localId:'other'}),'Instalação indisponível');
+ const card=fn('_cardOSAgenda');assert.equal(card.split('Local da instalação:').length-1,2);
+});
