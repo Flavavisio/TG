@@ -3497,6 +3497,7 @@ function _assistEstado(value) {
                         const os = dados.servicos?.find(x => x.id === s.id);
                         if (os) {
                             os.status = 'concluído';
+                            _agendaMarcarConclusao(os);
                             _sincronizarAssistenciaAoConcluirOS(os);
                             _fecharPontosAbertosAoConcluirOS(os);
                             tiposEspecialidadePendentes = (os.tiposTrabalho || []).filter(t => (typeof TIPOS_ESPECIALIDADE !== 'undefined' ? TIPOS_ESPECIALIDADE : []).includes(t));
@@ -6609,6 +6610,7 @@ function _assistEstado(value) {
                 osv.descricao = desc.trim();
             }
             osv.status = 'concluído';
+            _agendaMarcarConclusao(osv);
             // Se esta OS veio de um pedido de Assistência, o estado tem de acompanhar sempre que
             // a OS é concluída — mesmo quando se chega até aqui sem passar pelo ecrã da folha
             // (ex.: mudar o estado diretamente no dropdown da lista de OS). Sem isto, o Total
@@ -13298,8 +13300,19 @@ function _assistEstado(value) {
             d.setUTCDate(d.getUTCDate() + Math.max(1, Math.min(3660, Math.floor(Number(dias) || 1))) - 1);
             return d.toISOString().slice(0,10);
         }
+        function _agendaDataConclusao(os, pontos = dados.ponto || []) {
+            if (os.status !== 'concluído') return '';
+            const marcada = os.checklist?.__tgAgendaConclusao;
+            if (typeof marcada === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(marcada)) return marcada;
+            const datas = pontos.filter(p => p.adminId === os.adminId && p.servicoId === os.id && p.entrada && p.saida && p.data && !globalThis.TGUnsuccessfulVisits?.failedPoint(os,p.id)).map(p => p.data);
+            return datas.sort().pop() || os.data || '';
+        }
+        function _agendaMarcarConclusao(os) {
+            if (os.obraId && Number(os.duracaoDias)>1) os.checklist = { ...(os.checklist || {}), __tgAgendaConclusao: getDataHoje() };
+        }
         function _osDiaPlaneado(os, dia, hoje = getDataHoje()) {
             if (!os?.data || !dia) return false;
+            if (os.obraId && Number(os.duracaoDias)>1 && os.status === 'concluído' && dia > _agendaDataConclusao(os)) return false;
             if (os.data === dia) return true;
             if (!os.obraId || dia < os.data || dia > _osFimPlaneado(os.data, os.duracaoDias)) return false;
             if (/^(concluid|cancelad|terminad)/.test(String(os.status || '').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()) && dia > hoje) return false;
@@ -13331,7 +13344,14 @@ function _assistEstado(value) {
         function _aplicarFiltrosAgenda(oss) {
             const resp = document.getElementById('ag_filtro_resp')?.value || '__todos';
             const est = document.getElementById('ag_filtro_estado')?.value || '__todos';
-            return oss.filter(s => (resp === '__todos' || s.funcionarioId === resp || (s.funcionariosIds || []).includes(resp)) && (est === '__todos' || (s.status || 'pendente') === est));
+            return oss.filter(s => (resp === '__todos' || s.funcionarioId === resp || (s.funcionariosIds || []).includes(resp)) && (est === '__todos' || (s.obraId && Number(s.duracaoDias)>1) || (s.status || 'pendente') === est));
+        }
+        function _agendaFiltroDia(s, dia, hoje) {
+            if (!_osDiaPlaneado(s,dia,hoje)) return false;
+            const est = document.getElementById('ag_filtro_estado')?.value || '__todos';
+            if (est === '__todos') return true;
+            const estado = _agendaEstadoDia(s,dia,dados.ponto || [],hoje);
+            return estado === est || (est === 'pendente' && ['planeada','não realizada'].includes(estado)) || (est === 'stand by' && estado === 'terminado por hoje');
         }
         let _agendaDragId = null;
         function agendaDragStart(e, id) { if (usuarioLogado?.role === 'funcionario' || document.getElementById('tgPainelTVOverlay')?.classList.contains('aberto')) return; _agendaDragId = id; try { e.dataTransfer.setData('text/plain', id); e.dataTransfer.effectAllowed = 'move'; } catch (_) {} }
@@ -13462,11 +13482,12 @@ function _assistEstado(value) {
         }
         function _agendaEstadoDia(s, dia, pontos = dados.ponto || [], hoje = getDataHoje()) {
             if (!dia || !s.obraId || Number(s.duracaoDias) <= 1) return s.status || 'pendente';
+            const conclusao = _agendaDataConclusao(s, pontos);
+            if (conclusao && dia === conclusao) return 'concluído';
             if (dia > hoje) return 'planeada';
             const ps = pontos.filter(p => p.adminId === s.adminId && p.servicoId === s.id && p.data === dia && p.entrada && !globalThis.TGUnsuccessfulVisits?.failedPoint(s,p.id));
             if (!ps.length) return dia < hoje ? 'não realizada' : 'planeada';
             if (ps.some(p => !p.saida)) return 'em andamento';
-            if (s.status === 'concluído' && dia === hoje) return 'concluído';
             const ultimos = new Map();
             for (const p of ps) if (!ultimos.has(p.funcionarioId) || p.entrada >= ultimos.get(p.funcionarioId).entrada) ultimos.set(p.funcionarioId,p);
             if (dia === hoje && [...ultimos.values()].some(p => p.pausaAlmoco)) return 'pausa para almoço';
@@ -13632,7 +13653,7 @@ function _assistEstado(value) {
             const diaSemanaIdx = (d.getDay() + 6) % 7; // getDay(): 0=domingo — passa a 0=segunda
             const label = document.getElementById('agendaObrasLabel');
             if (label) label.textContent = `${nomesSemana[diaSemanaIdx]}, ${d.getDate()}/${d.getMonth() + 1}/${d.getFullYear()}`;
-            const doDia = oss.filter(s => _osDiaPlaneado(s, ds, hojeStr)).sort(_ordenarPorHora);
+            const doDia = oss.filter(s => _agendaFiltroDia(s, ds, hojeStr)).sort(_ordenarPorHora);
             const dropAttrs = readOnly ? '' : `data-tg-agenda-drop ondragover="agendaDragOver(event)" ondragleave="agendaDragLeave(event)" ondrop="agendaDrop(event,'${ds}')"`;
             const addBtn = readOnly ? '' : `<button type="button" class="btn btn-sm btn-outline" onclick="novaOSNoDia('${ds}')"><i class="fas fa-plus"></i> Nova OS neste dia</button>`;
             let html = `<div class="agenda-dia-wrap" ${dropAttrs}>
@@ -13711,7 +13732,7 @@ function _assistEstado(value) {
                 let h = `<div class="agenda-semana-tit">Semana de ${dias[0].getDate()}/${dias[0].getMonth() + 1} a ${dias[6].getDate()}/${dias[6].getMonth() + 1}</div><div class="agenda-grid">`;
                 dias.forEach((d, idx) => {
                     const ds = _fmtDataAg(d);
-                    const doDia = oss.filter(s => _osDiaPlaneado(s, ds, hojeStr)).sort(_ordenarPorHora);
+                    const doDia = oss.filter(s => _agendaFiltroDia(s, ds, hojeStr)).sort(_ordenarPorHora);
                     const dropAttrs = readOnly ? '' : `data-tg-agenda-drop ondragover="agendaDragOver(event)" ondragleave="agendaDragLeave(event)" ondrop="agendaDrop(event,'${ds}')"`;
                     const addBtn = readOnly ? '' : `<span class="ag-add" title="Criar OS neste dia" onclick="novaOSNoDia('${ds}')">+</span>`;
                     h += `<div class="agenda-col${ds === hojeStr ? ' agenda-hoje' : ''}" ${dropAttrs}>
@@ -13769,7 +13790,7 @@ function _assistEstado(value) {
                 const d = new Date(inicio); d.setDate(inicio.getDate() + i);
                 const ds = _fmtDataAg(d);
                 const fora = d.getMonth() !== mes;
-                const doDia = oss.filter(s => _osDiaPlaneado(s, ds, hojeStr)).sort(_ordenarPorHora);
+                const doDia = oss.filter(s => _agendaFiltroDia(s, ds, hojeStr)).sort(_ordenarPorHora);
                 const dropAttrsM = readOnly ? '' : `data-tg-agenda-drop ondragover="agendaDragOver(event)" ondragleave="agendaDragLeave(event)" ondrop="agendaDrop(event,'${ds}')"`;
                 const addBtnM = readOnly ? '' : `<span class="ag-add" title="Criar OS" onclick="novaOSNoDia('${ds}')">+</span>`;
                 html += `<div class="agenda-mes-cel${fora ? ' fora' : ''}${ds === hojeStr ? ' hoje' : ''}" ${dropAttrsM}>
@@ -13832,7 +13853,7 @@ function _assistEstado(value) {
                 html += `<div class="agg-nome">${escapeHtmlSimples(nomeLabel)}</div>`;
                 dias.forEach(d => {
                     const ds = _fmtDataAg(d);
-                    const doDia = (pessoaId ? oss.filter(s => _osDiaPlaneado(s, ds, hojeStr) && atribuidosDe(s).includes(pessoaId)) : semResponsavel.filter(s => _osDiaPlaneado(s, ds, hojeStr))).sort(_ordenarPorHora);
+                    const doDia = (pessoaId ? oss.filter(s => _agendaFiltroDia(s, ds, hojeStr) && atribuidosDe(s).includes(pessoaId)) : semResponsavel.filter(s => _agendaFiltroDia(s, ds, hojeStr))).sort(_ordenarPorHora);
                     const dropAttrs = readOnly ? '' : `data-tg-agenda-drop ondragover="agendaDragOver(event)" ondragleave="agendaDragLeave(event)" ondrop="agendaDropGantt(event,'${ds}',${pessoaId ? `'${pessoaId}'` : 'null'})"`;
                     html += `<div class="agg-cel${ds === hojeStr ? ' agenda-hoje' : ''}" ${dropAttrs}>${pessoaId ? feriasDoDia(ds, pessoaId) : ''}${doDia.map(s => chip(s,ds)).join('')}</div>`;
                 });
@@ -16551,6 +16572,7 @@ function _assistEstado(value) {
                 if (!confirm('Concluir esta OS? Fica marcada como terminada.')) return;
                 const s = (dados.servicos || []).find(x => x.id === servicoId); if (!s) return;
                 s.status = 'concluído';
+                _agendaMarcarConclusao(s);
                 guardarDados(dados);
                 const cardEl = document.getElementById('tgm-os-' + servicoId);
                 const badgeEl = document.getElementById('tgm-atrasada-' + servicoId);
@@ -32852,6 +32874,7 @@ window._relPrefill = function(msg){
 
             // Para outros status, simplesmente alterar
             os.status = novoStatus;
+            if (os.checklist?.__tgAgendaConclusao) delete os.checklist.__tgAgendaConclusao;
             guardarDados(dados);
             renderizarTudo();
         }
@@ -32859,6 +32882,7 @@ window._relPrefill = function(msg){
         function _confirmarConclusaoOSComFolha(os, osId, novoStatus) {
             if (confirm('A OS foi concluída. Deseja criar uma folha de obra a partir desta OS?')) {
                 os.status = novoStatus;
+                _agendaMarcarConclusao(os);
                 _sincronizarAssistenciaAoConcluirOS(os);
                 _fecharPontosAbertosAoConcluirOS(os);
                 guardarDados(dados);
@@ -34204,6 +34228,7 @@ window._relPrefill = function(msg){
                         const _adminIdFin = usuarioLogado.adminId || usuarioLogado.id;
                         _checklistSaidaVerificar(_adminIdFin, async () => {
                             os.status = 'concluído';
+                            _agendaMarcarConclusao(os);
                             _sincronizarAssistenciaAoConcluirOS(os);
                             _fecharPontosAbertosAoConcluirOS(os);
                             // Garantia automática: se a descrição da OS indicar uma instalação nova,
