@@ -44,6 +44,8 @@ jobs:
             tests/kiosk-planned-materials.test.cjs tests/kiosk-planned-materials-ui.test.cjs \
             tests/contract-maintenance.test.cjs tests/contract-number-uniqueness.test.cjs tests/contract-installations.test.cjs tests/passport.test.cjs \
             tests/os-details-photos.test.cjs tests/os-photos.test.cjs tests/photo-cap-three.test.cjs tests/technician-personal-ui.test.cjs tests/technician-clock-refresh.test.cjs
+      - name: Validar planeamento multidia de obras
+        run: node --test tests/os-planeamento-multidia.test.cjs
       - name: Instalar Chromium
         run: npx --no-install playwright install --with-deps chromium
       - name: Validar o Portal e o formulário de obra no navegador

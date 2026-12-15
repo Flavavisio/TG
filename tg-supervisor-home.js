@@ -26,7 +26,7 @@
         return {label:state.label, color:state.cor, active:state.ativo};
     }
     function dailyOS(s, today) {
-        return (dados.servicos || []).filter(os => os.adminId === s.adminId && os.data === today && !normal(os.status).startsWith('cancelad') && assignments(os).some(id => s.ids.has(id)))
+        return (dados.servicos || []).filter(os => os.adminId === s.adminId && (typeof _osDiaPlaneado==='function'?_osDiaPlaneado(os,today,today):os.data === today) && !normal(os.status).startsWith('cancelad') && assignments(os).some(id => s.ids.has(id)))
             .sort((a,b) => String(a.hora || '99:99').localeCompare(String(b.hora || '99:99')));
     }
     function html(adminId, today) {

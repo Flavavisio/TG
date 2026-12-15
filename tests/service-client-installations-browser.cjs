@@ -24,7 +24,7 @@ const pick=name=>{
     var moduloContratosAtivo=()=>false,moduloArmazemAtivo=()=>false,obrasAvancadoAtivo=()=>false,expressAtivo=()=>false;
     var _sIniciarTagsDescricao=()=>{},_sRenderTiposTrabalho=()=>{};
     var guardarDados=()=>{throw Error('This regression test must not save records')};
-    ${['abrirModal','_clienteLabel','_preencherDatalistClientes','clienteBuscaInput','clienteBuscaFoco','clienteBuscaEsconder','_osPreencherMorada','_osPreencherMoradaDoLocal','escapeHtmlSimples','_tenantId'].map(pick).join('\n')}
+    ${['_osFimPlaneado','_osDiaPlaneado','abrirModal','_clienteLabel','_preencherDatalistClientes','clienteBuscaInput','clienteBuscaFoco','clienteBuscaEsconder','_osPreencherMorada','_osPreencherMoradaDoLocal','escapeHtmlSimples','_tenantId'].map(pick).join('\n')}
    `});
    await page.evaluate(role=>{
     usuarioLogado=role==='admin'?{id:'a',role}:role==='encarregado'?{id:'enc',adminId:'a',role,nome:'Encarregado'}:{id:'f',adminId:'a',role,nome:'Técnico'};
