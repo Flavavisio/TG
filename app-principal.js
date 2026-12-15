@@ -13467,7 +13467,7 @@ function _assistEstado(value) {
                 p.adminId === os.adminId && p.entrada && p.data === (os.obraId && Number(os.duracaoDias)>1 ? getDataHoje() : (os.data || getDataHoje())) && !globalThis.TGUnsuccessfulVisits?.failedPoint(os, p.id))
                 .sort((a, b) => b.entrada.localeCompare(a.entrada));
             if (pontos.some(p => !p.saida)) return false;
-            return !!(pontos[0]?.saida && !pontos[0].pausaAlmoco);
+            return !!(pontos[0]?.saida && !pontos[0].pausaAlmoco && !['pausa','saida'].includes(pontos[0].motivoSaida));
         }
         function _agendaLocalInstalacao(s) {
             const adminId = _tenantId();
