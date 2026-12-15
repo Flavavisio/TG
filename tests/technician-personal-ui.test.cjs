@@ -9,7 +9,7 @@ test('technician focus shows contract and installation below the client in the s
   const style=w.document.createElement('style');style.textContent=fs.readFileSync('tg-technician.css','utf8');w.document.head.append(style);
   const host=w.document.createElement('div');host.innerHTML=w.TGTechnician.focusHTML(w.TGTechnician.jobs()[0]);w.document.body.append(host);
   const lines=[...host.querySelectorAll('.tgt-focus > .tgt-client')];
-  assert.deepEqual(lines.map(p=>p.textContent),['Cliente','Contrato: INTERNO/42 <C>','Instalação: Loja <Centro>']);
+  assert.deepEqual(lines.map(p=>p.textContent),['Cliente','Contrato: INTERNO/42 <C>','Local da instalação:Loja <Centro>']);
   for(const p of lines.slice(1)){
    const actual=w.getComputedStyle(p),expected=w.getComputedStyle(lines[0]);
    assert.equal(actual.fontSize,expected.fontSize);assert.equal(actual.fontFamily,expected.fontFamily);assert.equal(actual.fontWeight,expected.fontWeight);
@@ -28,7 +28,7 @@ test('employee and supervisor see only contracts at their assigned installation,
   w.dados.contratos=[{id:'ct',adminId:'a',clienteId:'c',localId:'l',numero:'LOJA-42'},{id:'sede',adminId:'a',clienteId:'c',numero:'SEDE-1'},{id:'foreign',adminId:'b',clienteId:'c',localId:'l',numero:'SECRET'}];
   const main=fs.readFileSync('app-principal.js','utf8');w.eval(['_contratoLocalIds','_contratoAbrangeLocal','_contratosDaInstalacao'].map(name=>main.match(new RegExp('        (?:async )?function '+name+'\\([^]*?\\n        \\}'))[0]).join('\n'));
   let html=w.TGTechnician.focusHTML(w.TGTechnician.jobs()[0]);assert(html.includes('Contrato: LOJA-42'));assert(!html.includes('SEDE-1'));assert(!html.includes('SECRET'));
-  w.dados.servicos[0].localId=null;html=w.TGTechnician.focusHTML(w.TGTechnician.jobs()[0]);assert(html.includes('Instalação: Sede'));assert(html.includes('Contrato: SEDE-1'));
+  w.dados.servicos[0].localId=null;html=w.TGTechnician.focusHTML(w.TGTechnician.jobs()[0]);assert(html.includes('Local da instalação:Sede'));assert(html.includes('Contrato: SEDE-1'));
   w.dados.contratos=[];assert(w.TGTechnician.focusHTML(w.TGTechnician.jobs()[0]).includes('Contrato: —'));
   w.dados.servicos[0].localId='foreign';w.dados.locais.push({id:'foreign',adminId:'b',clienteId:'c',nome:'OTHER SITE'});html=w.TGTechnician.focusHTML(w.TGTechnician.jobs()[0]);assert(!html.includes('OTHER SITE'));assert(html.includes('Instalação indisponível'));
  }finally{w.close();}}
