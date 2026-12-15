@@ -171,7 +171,7 @@
         const context=jobSiteDetails(job);
         return `<section class="tgt-focus" aria-label="Intervenção em destaque"><div class="tgt-focus-head"><span class="tgt-badge">${status}${job.hour?' · '+esc(job.hour):''}</span><span>${esc(label(job))}</span></div><h3>${esc(job.title)}</h3><p class="tgt-client">${esc(job.client)}</p>
             <p class="tgt-client tgt-contract">Contrato: ${esc(context.contract)}</p>
-            <p class="tgt-client tgt-installation">Instalação: ${esc(context.installation)}</p>
+            <p class="tgt-client tgt-installation">Local da instalação: ${esc(context.installation)}</p>
             ${job.address?`<div class="tgt-location">${icon('location-dot')}<span>${esc(job.address)}</span></div>`:''}
             ${job.row.observacoes?`<div class="tgt-access">${icon('circle-info')}<p>${esc(job.row.observacoes)}</p></div>`:''}
             ${info?`<p class="tgt-focus-info">${esc(info)}</p>`:''}
