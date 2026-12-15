@@ -3632,10 +3632,10 @@ function _assistEstado(value) {
                     <h3 id="qsa_materiais_titulo" tabindex="-1" autofocus>Materiais usados</h3>
                 </header>
                 <div class="tg-material-scroll">
-                    <p>Assinala o material programado e indica a quantidade realmente usada.</p>
+                    <p>Assinala o material programado ainda por consumir e indica a quantidade realmente usada.</p>
                     <div id="qsa_planeados"></div>
-                    <h4>Material não planeado</h4>
-                    <p>Os extras ficam identificados para o administrador.</p>
+                    <h4>Material adicional ou não planeado</h4>
+                    <p>Os excedentes e materiais não planeados ficam identificados para o administrador.</p>
                     <label for="qsa_extra_nome">Material</label>
                     <input id="qsa_extra_nome" maxlength="200" list="qsa_catalogo" placeholder="Pesquisar por nome ou referência">
                     <datalist id="qsa_catalogo"></datalist>
@@ -3656,8 +3656,14 @@ function _assistEstado(value) {
             document.body.appendChild(dialog);
             const el = id => dialog.querySelector('#' + id);
             const erro = msg => { el('qsa_mat_erro').textContent = msg; };
-            const plano = _quiosqueAgendaPlanoMateriais(ctx).filter(x => Number(x.plano.qtdPrevista) > 0);
-            if (!plano.length) el('qsa_planeados').textContent = 'Sem materiais programados para esta obra/OS. Podes acrescentar os usados abaixo.';
+            const numero = valor => Number.isFinite(Number(valor)) ? Math.max(0, Number(valor)) : 0;
+            const falta = m => Math.max(0, Math.round((numero(m.qtdPrevista) - numero(m.qtdConsumida)) * 1e6) / 1e6);
+            const planoCompleto = _quiosqueAgendaPlanoMateriais(ctx).filter(x => numero(x.plano.qtdPrevista) > 0);
+            // Filtra apenas a lista de seleção, nunca o plano, histórico ou cálculo de excedentes.
+            const plano = planoCompleto.filter(x => falta(x.plano) > 0);
+            if (!plano.length) el('qsa_planeados').textContent = planoCompleto.length
+                ? 'Todo o material programado já foi consumido. Podes acrescentar material adicional abaixo.'
+                : 'Sem materiais programados para esta obra/OS. Podes acrescentar os usados abaixo.';
             plano.forEach(({ plano: m, artigo: a }) => {
                 const linha = document.createElement('div');
                 linha.className = 'tg-material-linha';
@@ -3671,16 +3677,13 @@ function _assistEstado(value) {
                 nome.className = 'qsa_material_nome';
                 nome.style.display = 'block'; nome.textContent = a.nome;
                 info.appendChild(nome);
-                const numero = valor => Number.isFinite(Number(valor)) ? Math.max(0, Number(valor)) : 0;
                 const previsto = numero(m.qtdPrevista), consumido = numero(m.qtdConsumida);
                 // Only persisted consumption belongs in the work balance; the draft is saved with the sheet.
-                const detalhes = [['Previsto', previsto], ['Consumido', consumido], ['Falta consumir', Math.max(0, previsto - consumido)]];
-                if (consumido > previsto) detalhes.push(['Excedente', consumido - previsto]);
+                const detalhes = [['Previsto', previsto], ['Consumido', consumido], ['Falta consumir', falta(m)]];
                 detalhes.forEach(([titulo, valor]) => {
                     const detalhe = document.createElement('span');
                     detalhe.className = 'qsa_material_saldo';
                     detalhe.style.cssText = 'display:block;font-size:.85rem;font-weight:400;color:#475569;';
-                    if (titulo === 'Excedente') detalhe.style.color = '#dc2626';
                     detalhe.textContent = titulo + ': ' + valor.toLocaleString('pt-PT', { maximumFractionDigits: 6 }) + ' ' + (a.unidade || 'un');
                     info.appendChild(detalhe);
                 });
@@ -3707,7 +3710,8 @@ function _assistEstado(value) {
                 el('qsa_extras').replaceChildren();
                 rascunho.filter(m => !plano.some(x => x.artigo.id === m.artigoId)).forEach(m => {
                     const row = document.createElement('div'), remover = document.createElement('button');
-                    row.textContent = m.nome + ' × ' + m.quantidade + ' ' + (m.unidade || 'un') + ' (não planeado) ';
+                    const adicional = planoCompleto.some(x => x.artigo.id === m.artigoId);
+                    row.textContent = m.nome + ' × ' + m.quantidade + ' ' + (m.unidade || 'un') + (adicional ? ' (consumo adicional)' : ' (não planeado)') + ' ';
                     remover.type = 'button'; remover.className = 'btn btn-sm btn-outline'; remover.textContent = 'Remover';
                     remover.onclick = () => { rascunho = rascunho.filter(x => x !== m); mostrarExtras(); };
                     row.appendChild(remover); el('qsa_extras').appendChild(row);
@@ -3723,7 +3727,7 @@ function _assistEstado(value) {
                         .some(valor => valor && String(valor).trim().toLocaleLowerCase('pt') === termo));
                     if (encontrados.length > 1) throw new Error('Há vários artigos com este nome. Seleciona a referência na lista.');
                     const [artigo] = encontrados;
-                    if (artigo && rascunho.some(x => x.artigoId === artigo.id)) throw new Error('Este material já está selecionado. Altera a quantidade na linha existente.');
+                    if (artigo && rascunho.some(x => x.artigoId === artigo.id)) throw new Error('Este material já está selecionado. Altera a quantidade na lista acima ou remove o consumo adicional para o voltar a adicionar.');
                     if (artigo && plano.some(x => x.artigo.id === artigo.id)) throw new Error('Este material está programado. Seleciona-o na lista acima.');
                     const [novo] = _quiosqueAgendaValidarMateriais([{ artigoId: artigo?.id || null, nome, quantidade: Number(el('qsa_extra_qtd').value), unidade: el('qsa_extra_un').value }], ctx);
                     rascunho.push(novo); mostrarExtras(); erro('');
