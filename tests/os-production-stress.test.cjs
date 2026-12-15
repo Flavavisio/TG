@@ -29,6 +29,7 @@ function setup({attendance=false,two=true,person='t1'}={}){
     _osConcluidaParaFuncionario:()=>false,mostrarErro:x=>messages.push(x),alert:x=>messages.push(x),
     guardarDados:async()=>{events.push('save')},renderizarTudo(){events.push('render')},_modalSimNaoResponder:()=>{},
     abrirSliderConfirmacao:(title,body,cb)=>{events.push('slider');w.confirm=cb},
+    abrirVerOS:id=>events.push('details:'+id),
     picarPonto:()=>events.push('generalExit'),
     picarPontoOS:(id,act)=>{events.push(act+':'+id);if(act==='entrada'){const n=w.dados.ponto.length+1;w.dados.ponto.push({id:'p'+n,adminId:'a',funcionarioId:person,servicoId:id,data:'2026-11-12',entrada:'09:00',saida:null});w.dados.servicos.find(x=>x.id===id).status='em andamento'}},
     obraLongaPicarEntrada:(id)=>events.push('work:'+id),_mostrarInicioConteudo(){},_montarMenuInferiorMobile(){},
@@ -91,6 +92,7 @@ test('com ponto: OS ativa continua identificada quando tenta aceder à segunda',
   assert(second);
   second.click();
   assert(!t.events.includes('entrada:os2'));
+  assert(t.events.includes('details:os2'),'A segunda OS deve abrir os detalhes sem iniciar uma picagem');
  }finally{t.finish()}
 });
 
