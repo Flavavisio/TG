@@ -3162,7 +3162,7 @@ function _assistEstado(value) {
             const adminId = _tenantQuiosque();
             const data = _quiosqueAgendaData;
             const hoje = getDataHoje();
-            const os = (dados.servicos || []).filter(s => s.adminId === adminId && s.data === data && s.status !== 'concluído' && s.status !== 'cancelado');
+            const os = (dados.servicos || []).filter(s => s.adminId === adminId && _osDiaPlaneado(s, data, hoje) && s.status !== 'concluído' && s.status !== 'cancelado');
             const obras = data === hoje ? (dados.obras || []).filter(o => o.adminId === adminId && o.estado !== 'concluida') : [];
             const itens = [
                 ...os.map(s => ({ tipo: 'servico', id: s.id, titulo: (obterNomeCliente(s.clienteId) || 'Cliente'), sub: (s.hora ? s.hora + ' · ' : '') + (s.descricao || '').slice(0, 60), badge: s.status === 'em andamento' ? 'Em Andamento' : (s.status === 'stand by' ? 'Stand By' : 'Pendente'), cor: s.status === 'em andamento' ? '#16a34a' : (s.status === 'stand by' ? '#f59e0b' : '#64748b'), data: s.data })),
@@ -13290,6 +13290,28 @@ function _assistEstado(value) {
             return ha < hb ? -1 : ha > hb ? 1 : 0;
         }
         function _horaMin(h) { const p = (h || '0:0').split(':'); return (+p[0] || 0) * 60 + (+p[1] || 0); }
+        // One OS record; the calendar derives its inclusive date range.
+        function _osFimPlaneado(inicio, dias) {
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(inicio || '')) return '';
+            const d = new Date(inicio + 'T12:00:00Z');
+            if (!Number.isFinite(d.getTime())) return '';
+            d.setUTCDate(d.getUTCDate() + Math.max(1, Math.min(3660, Math.floor(Number(dias) || 1))) - 1);
+            return d.toISOString().slice(0,10);
+        }
+        function _osDiaPlaneado(os, dia, hoje = getDataHoje()) {
+            if (!os?.data || !dia) return false;
+            if (os.data === dia) return true;
+            if (!os.obraId || dia < os.data || dia > _osFimPlaneado(os.data, os.duracaoDias)) return false;
+            if (/^(concluid|cancelad|terminad)/.test(String(os.status || '').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()) && dia > hoje) return false;
+            return true;
+        }
+        function _osAtualizarFimPlaneado() {
+            const inicio = document.getElementById('s_data')?.value;
+            const dias = document.getElementById('s_duracao_dias')?.value;
+            const fim = _osFimPlaneado(inicio, dias);
+            const el = document.getElementById('s_fim_previsto');
+            if (el) el.textContent = fim ? fim.split('-').reverse().join('/') : '—';
+        }
         function _calcularConflitos(oss) {
             const conf = new Set(); const grupos = {};
             oss.forEach(s => {
@@ -13355,7 +13377,7 @@ function _assistEstado(value) {
         function novaOSNoDia(dataDia) {
             if (usuarioLogado?.role === 'funcionario' || document.getElementById('tgPainelTVOverlay')?.classList.contains('aberto')) return;
             abrirModal('servico', null);
-            setTimeout(() => { const el = document.getElementById('s_data'); if (el) el.value = dataDia; }, 60);
+            setTimeout(() => { const el = document.getElementById('s_data'); if (el) {el.value = dataDia; _osAtualizarFimPlaneado();} }, 60);
         }
         function _osBloqueada(s) {
             return (s.status || 'pendente') === 'concluído';
@@ -13422,7 +13444,7 @@ function _assistEstado(value) {
             const ids = os?.funcionariosIds?.length ? os.funcionariosIds : [os?.funcionarioId].filter(Boolean);
             if (!os || !funcionarioId || ids.length < 2 || !ids.includes(funcionarioId) || !os.relatorioResponsavelId || os.relatorioResponsavelId === funcionarioId) return false;
             const pontos = (registos.ponto || []).filter(p => p.servicoId === os.id && p.funcionarioId === funcionarioId &&
-                p.adminId === os.adminId && p.entrada && p.data === (os.data || getDataHoje()) && !globalThis.TGUnsuccessfulVisits?.failedPoint(os, p.id))
+                p.adminId === os.adminId && p.entrada && p.data === (os.obraId && Number(os.duracaoDias)>1 ? getDataHoje() : (os.data || getDataHoje())) && !globalThis.TGUnsuccessfulVisits?.failedPoint(os, p.id))
                 .sort((a, b) => b.entrada.localeCompare(a.entrada));
             if (pontos.some(p => !p.saida)) return false;
             return !!(pontos[0]?.saida && !pontos[0].pausaAlmoco);
@@ -13585,7 +13607,7 @@ function _assistEstado(value) {
             const diaSemanaIdx = (d.getDay() + 6) % 7; // getDay(): 0=domingo — passa a 0=segunda
             const label = document.getElementById('agendaObrasLabel');
             if (label) label.textContent = `${nomesSemana[diaSemanaIdx]}, ${d.getDate()}/${d.getMonth() + 1}/${d.getFullYear()}`;
-            const doDia = oss.filter(s => s.data === ds).sort(_ordenarPorHora);
+            const doDia = oss.filter(s => _osDiaPlaneado(s, ds, hojeStr)).sort(_ordenarPorHora);
             const dropAttrs = readOnly ? '' : `data-tg-agenda-drop ondragover="agendaDragOver(event)" ondragleave="agendaDragLeave(event)" ondrop="agendaDrop(event,'${ds}')"`;
             const addBtn = readOnly ? '' : `<button type="button" class="btn btn-sm btn-outline" onclick="novaOSNoDia('${ds}')"><i class="fas fa-plus"></i> Nova OS neste dia</button>`;
             let html = `<div class="agenda-dia-wrap" ${dropAttrs}>
@@ -13664,7 +13686,7 @@ function _assistEstado(value) {
                 let h = `<div class="agenda-semana-tit">Semana de ${dias[0].getDate()}/${dias[0].getMonth() + 1} a ${dias[6].getDate()}/${dias[6].getMonth() + 1}</div><div class="agenda-grid">`;
                 dias.forEach((d, idx) => {
                     const ds = _fmtDataAg(d);
-                    const doDia = oss.filter(s => s.data === ds).sort(_ordenarPorHora);
+                    const doDia = oss.filter(s => _osDiaPlaneado(s, ds, hojeStr)).sort(_ordenarPorHora);
                     const dropAttrs = readOnly ? '' : `data-tg-agenda-drop ondragover="agendaDragOver(event)" ondragleave="agendaDragLeave(event)" ondrop="agendaDrop(event,'${ds}')"`;
                     const addBtn = readOnly ? '' : `<span class="ag-add" title="Criar OS neste dia" onclick="novaOSNoDia('${ds}')">+</span>`;
                     h += `<div class="agenda-col${ds === hojeStr ? ' agenda-hoje' : ''}" ${dropAttrs}>
@@ -13722,7 +13744,7 @@ function _assistEstado(value) {
                 const d = new Date(inicio); d.setDate(inicio.getDate() + i);
                 const ds = _fmtDataAg(d);
                 const fora = d.getMonth() !== mes;
-                const doDia = oss.filter(s => s.data === ds).sort(_ordenarPorHora);
+                const doDia = oss.filter(s => _osDiaPlaneado(s, ds, hojeStr)).sort(_ordenarPorHora);
                 const dropAttrsM = readOnly ? '' : `data-tg-agenda-drop ondragover="agendaDragOver(event)" ondragleave="agendaDragLeave(event)" ondrop="agendaDrop(event,'${ds}')"`;
                 const addBtnM = readOnly ? '' : `<span class="ag-add" title="Criar OS" onclick="novaOSNoDia('${ds}')">+</span>`;
                 html += `<div class="agenda-mes-cel${fora ? ' fora' : ''}${ds === hojeStr ? ' hoje' : ''}" ${dropAttrsM}>
@@ -13785,7 +13807,7 @@ function _assistEstado(value) {
                 html += `<div class="agg-nome">${escapeHtmlSimples(nomeLabel)}</div>`;
                 dias.forEach(d => {
                     const ds = _fmtDataAg(d);
-                    const doDia = (pessoaId ? oss.filter(s => s.data === ds && atribuidosDe(s).includes(pessoaId)) : semResponsavel.filter(s => s.data === ds)).sort(_ordenarPorHora);
+                    const doDia = (pessoaId ? oss.filter(s => _osDiaPlaneado(s, ds, hojeStr) && atribuidosDe(s).includes(pessoaId)) : semResponsavel.filter(s => _osDiaPlaneado(s, ds, hojeStr))).sort(_ordenarPorHora);
                     const dropAttrs = readOnly ? '' : `data-tg-agenda-drop ondragover="agendaDragOver(event)" ondragleave="agendaDragLeave(event)" ondrop="agendaDropGantt(event,'${ds}',${pessoaId ? `'${pessoaId}'` : 'null'})"`;
                     html += `<div class="agg-cel${ds === hojeStr ? ' agenda-hoje' : ''}" ${dropAttrs}>${pessoaId ? feriasDoDia(ds, pessoaId) : ''}${doDia.map(chip).join('')}</div>`;
                 });
@@ -14363,7 +14385,7 @@ function _assistEstado(value) {
             const hoje = getDataHoje();
             const minhasOS = (dados.servicos || []).filter(s => {
                 const atribuidos = (s.funcionariosIds && s.funcionariosIds.length) ? s.funcionariosIds : [s.funcionarioId].filter(Boolean);
-                return atribuidos.includes(usuarioLogado.id) && s.data === hoje && s.status !== 'concluído';
+                return atribuidos.includes(usuarioLogado.id) && _osDiaPlaneado(s, hoje, hoje) && s.status !== 'concluído';
             }).sort(_ordenarPorHora);
             if (!minhasOS.length) { _avisouOSHoje = true; return; }
             _avisouOSHoje = true;
@@ -16434,7 +16456,7 @@ function _assistEstado(value) {
             // OS de hoje — só as que o próprio está associado (dar entrada é uma ação pessoal, não
             // faz sentido admin/sub-admin verem entrada disponível numa OS que não é deles; a
             // visão geral da empresa já existe à parte, no resumo da equipa mais abaixo).
-            const minhasOS = (dados.servicos || []).filter(s => s.adminId === adminId && s.data === hoje && s.status !== 'concluído' && s.status !== 'cancelado' && !_osConcluidaParaFuncionario(s, usuarioLogado.id)
+            const minhasOS = (dados.servicos || []).filter(s => s.adminId === adminId && _osDiaPlaneado(s, hoje, hoje) && s.status !== 'concluído' && s.status !== 'cancelado' && !_osConcluidaParaFuncionario(s, usuarioLogado.id)
                 && (((s.funcionariosIds && s.funcionariosIds.length) ? s.funcionariosIds : [s.funcionarioId].filter(Boolean)).includes(meuId)))
                 .sort((a, b) => (a.hora || '99:99').localeCompare(b.hora || '99:99')); // sem hora fica sempre no fim
 
@@ -16842,7 +16864,7 @@ function _assistEstado(value) {
                 const admin = (registos.administradores || []).find(a => a.id === pessoa?.adminId);
                 const agora = new Date();
                 const dia = new Date(hoje + 'T00:00:00');
-                const osHoje = (registos.servicos || []).filter(s => s.adminId === pessoa?.adminId && s.data === hoje && s.status !== 'cancelado' &&
+                const osHoje = (registos.servicos || []).filter(s => s.adminId === pessoa?.adminId && _osDiaPlaneado(s, hoje, hoje) && s.status !== 'cancelado' &&
                     (s.funcionariosIds?.length ? s.funcionariosIds : [s.funcionarioId]).includes(funcionarioId) && /^([01]\d|2[0-3]):[0-5]\d$/.test(s.hora || ''));
                 const horarioOS = osHoje.map(s => s.hora).sort()[0];
                 const feriado = typeof feriadosNacionais === 'function' && feriadosNacionais(dia.getFullYear()).includes(hoje);
@@ -18254,6 +18276,13 @@ function _assistEstado(value) {
                     const cliAjuda = document.getElementById('s_cliente_ajuda');
                     if (cliAjuda) cliAjuda.innerHTML = '<div class="help-text" style="margin:-10px 0 14px;"><i class="fas fa-lock"></i> Cliente já definido na obra "' + escapeHtmlSimples(obra.nome) + '" — não pode ser alterado aqui.</div>';
                 }
+                const inicioOS = document.getElementById('s_data'), diasOS = document.getElementById('s_duracao_dias');
+                if (inicioOS && obra.dataInicioPrevista) inicioOS.value = obra.dataInicioPrevista;
+                if (diasOS && inicioOS?.value && obra.dataFimPrevista) {
+                    const dias = Math.round((Date.parse(obra.dataFimPrevista) - Date.parse(inicioOS.value)) / 86400000) + 1;
+                    if (Number.isFinite(dias) && dias >= 1 && dias <= 3660) diasOS.value = dias;
+                }
+                _osAtualizarFimPlaneado();
                 const d = document.getElementById('s_descricao'); if (d) d.value = desc;
                 const localSel = document.getElementById('s_local');
                 let _moradaVeioDaObra = false;
@@ -27462,8 +27491,9 @@ async function salvarAdmin(e) {
                                         </div>
                                     `}
                                 </div>
-                                <div class="form-group"><label>Data</label><input type="date" id="s_data" onchange="_sAvisarDisponibilidade()" value="${item ? item.data : today}" /></div>
+                                <div class="form-group"><label>Data</label><input type="date" id="s_data" onchange="_sAvisarDisponibilidade();_osAtualizarFimPlaneado()" value="${item ? item.data : today}" /></div>
                                 <div class="form-group"><label>Hora</label><input type="time" id="s_hora" value="${item ? item.hora : now}" /></div>
+                                <div class="form-group"><label>Duração prevista (dias)</label><input type="number" id="s_duracao_dias" step="1" min="1" max="3660" value="${item && item.duracaoDias > 0 ? item.duracaoDias : 1}" ${item?.obraId && !['admin','subadmin'].includes(usuarioLogado?.role) ? 'disabled' : ''} oninput="_osAtualizarFimPlaneado()" /><div class="help-text">Fim previsto: <strong id="s_fim_previsto">${(_osFimPlaneado(item ? item.data : today, item?.duracaoDias)||'').split('-').reverse().join('/') || '—'}</strong> · Dias consecutivos.</div></div>
                             </div>
                         </div>
 
@@ -27530,7 +27560,6 @@ async function salvarAdmin(e) {
                                     </label>
                                 </div>` : ''}
                                 <div class="form-group"><label>Duração (min)</label><input type="number" id="s_duracao" step="15" min="0" value="${item && item.duracao != null ? item.duracao : ''}" placeholder="ex.: 60 (para detetar sobreposições)" /></div>
-                                <div class="form-group"><label>Duração estimada (dias)</label><input type="number" id="s_duracao_dias" step="1" min="0" value="${item && item.duracaoDias != null ? item.duracaoDias : ''}" placeholder="para obras grandes" /></div>
                                 <div class="form-group ff-span2"><label>Instalação</label>
                                     <select id="s_local" onchange="_osPreencherMoradaDoLocal(this.value)">
                                         <option value="">— Morada principal do cliente —</option>
@@ -28152,7 +28181,7 @@ async function salvarAdmin(e) {
             const local = document.getElementById('s_local');
             return '<h3>Confirmar ordem de serviço</h3><p>Reveja os dados antes de criar. Use Voltar para corrigir.</p>' +
                 row('Cliente', value('s_cliente_busca')) + row('Equipa', ids.map(obterNomeFuncionario).join(', ')) +
-                row('Data e hora', [value('s_data'),value('s_hora')].filter(Boolean).join(' · ')) +
+                row('Data e hora', [value('s_data'),value('s_hora')].filter(Boolean).join(' · ')) + row('Duração prevista', (value('s_duracao_dias')||'1')+' dia(s) · fim '+_osFimPlaneado(value('s_data'),value('s_duracao_dias'))) +
                 row('Trabalho', value('s_descricao')) + row('Relatórios', _sTiposTrabalhoSelecionados().join(', ') || 'Sem relatórios de especialidade') +
                 row('Instalação', local?.selectedOptions?.[0]?.textContent) + row('Morada', [value('s_morada'),value('s_numero_porta'),value('s_codigo_postal'),value('s_cidade')].filter(Boolean).join(', ')) +
                 row('Valor a faturar', value('s_valor') ? Number(value('s_valor')).toFixed(2) + ' €' : 'Não definido');
@@ -29062,6 +29091,8 @@ async function salvarAdmin(e) {
                     if (funcObj) adminId = funcObj.adminId;
                 }
                 const _osExist = isEdit ? (dados.servicos || []).find(x => x.id === idRegistoEmEdicao) : null;
+                const _diasCampo = document.getElementById('s_duracao_dias');
+                if (_diasCampo && !_diasCampo.disabled && (!Number.isInteger(Number(_diasCampo.value)) || Number(_diasCampo.value)<1 || Number(_diasCampo.value)>3660)) { alert('Indique uma duração válida entre 1 e 3660 dias.'); return; }
                 let _sLocalIdResolvido = document.getElementById('s_local') ? document.getElementById('s_local').value : (_osExist ? _osExist.localId : null);
                 if (_sLocalIdResolvido === '__novo__') {
                     const nomeNovoLocal = (document.getElementById('s_local_nome')?.value || '').trim();
@@ -29108,7 +29139,7 @@ async function salvarAdmin(e) {
                     valor: document.getElementById('s_valor') ? (document.getElementById('s_valor').value === '' ? null : Number(document.getElementById('s_valor').value)) : (_osExist ? _osExist.valor : null),
                     pagamentoLocal: document.getElementById('s_pagamento_local') ? document.getElementById('s_pagamento_local').checked : (_osExist ? !!_osExist.pagamentoLocal : false),
                     duracao: document.getElementById('s_duracao') ? (document.getElementById('s_duracao').value === '' ? null : parseInt(document.getElementById('s_duracao').value, 10)) : (_osExist ? _osExist.duracao : null),
-                    duracaoDias: document.getElementById('s_duracao_dias') ? (document.getElementById('s_duracao_dias').value === '' ? null : parseInt(document.getElementById('s_duracao_dias').value, 10)) : (_osExist ? _osExist.duracaoDias : null),
+                    duracaoDias: _osExist?.obraId && !['admin','subadmin'].includes(usuarioLogado?.role) ? _osExist.duracaoDias : document.getElementById('s_duracao_dias') ? (document.getElementById('s_duracao_dias').value === '' ? null : parseInt(document.getElementById('s_duracao_dias').value, 10)) : (_osExist ? _osExist.duracaoDias : null),
                     morada: document.getElementById('s_morada') ? (document.getElementById('s_morada').value.trim() || null) : (_osExist ? _osExist.morada : null),
                     localId: _sLocalIdResolvido || null,
                     numeroPorta: document.getElementById('s_numero_porta') ? (document.getElementById('s_numero_porta').value.trim() || null) : (_osExist ? _osExist.numeroPorta : null),
