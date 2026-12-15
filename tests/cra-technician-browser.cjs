@@ -43,7 +43,7 @@ const {chromium}=require('playwright');
    const source=fs.readFileSync('tg-technician.js','utf8').replace('window.TGTechnician={refresh,jobs,todayJobs,weekJobs,enabled};refresh();','window.TGTechnician={jobs,focusHTML,rowHTML};');
    await page.addScriptTag({content:source});
    await page.evaluate(()=>{const job=TGTechnician.jobs()[0];document.getElementById('focus').innerHTML=TGTechnician.focusHTML(job);document.getElementById('list').innerHTML=TGTechnician.rowHTML(job);});
-   assert.deepEqual(await page.locator('#focus .tgt-client').allTextContents(),['Churrasqueira Jaime','Contrato: INTERNO/42','Instalação: LOJA 30']);
+   assert.deepEqual(await page.locator('#focus .tgt-client').allTextContents(),['Churrasqueira Jaime','Contrato: INTERNO/42','Local da instalação: LOJA 30']);
    const fonts=await page.locator('#focus .tgt-client').evaluateAll(nodes=>nodes.map(node=>{const s=getComputedStyle(node);return [s.fontFamily,s.fontSize,s.fontWeight];}));
    assert.deepEqual(fonts[1],fonts[0]);assert.deepEqual(fonts[2],fonts[0]);
    assert.match(await page.locator('#list .tgt-contract').innerText(),/INTERNO\/42/);
