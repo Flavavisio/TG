@@ -13279,7 +13279,7 @@ function _assistEstado(value) {
             renderizarAgendaObras();
         }
         function _estadoClasseAg(estado) {
-            if (estado === 'concluído') return 'concluido';
+            if (estado === 'concluído' || estado === 'terminado por hoje') return 'concluido';
             if (estado === 'em andamento') return 'andamento';
             if (estado === 'stand by') return 'standby';
             if (estado === 'pausa para almoço') return 'pausa-almoco';
@@ -13460,9 +13460,21 @@ function _assistEstado(value) {
             const local = (dados.locais || []).find(l => l.id === localId && l.clienteId === s.clienteId && l.adminId === adminId && !l.apagadoSuperAdmin);
             return local?.nome || 'Instalação indisponível';
         }
-        function _cardOSAgenda(s, optPessoas, conflitos, readOnly) {
+        function _agendaEstadoDia(s, dia, pontos = dados.ponto || [], hoje = getDataHoje()) {
+            if (!dia || !s.obraId || Number(s.duracaoDias) <= 1) return s.status || 'pendente';
+            if (dia > hoje) return 'planeada';
+            const ps = pontos.filter(p => p.adminId === s.adminId && p.servicoId === s.id && p.data === dia && p.entrada && !globalThis.TGUnsuccessfulVisits?.failedPoint(s,p.id));
+            if (!ps.length) return dia < hoje ? 'não realizada' : 'planeada';
+            if (ps.some(p => !p.saida)) return 'em andamento';
+            if (s.status === 'concluído' && dia === hoje) return 'concluído';
+            const ultimos = new Map();
+            for (const p of ps) if (!ultimos.has(p.funcionarioId) || p.entrada >= ultimos.get(p.funcionarioId).entrada) ultimos.set(p.funcionarioId,p);
+            if (dia === hoje && [...ultimos.values()].some(p => p.pausaAlmoco)) return 'pausa para almoço';
+            return 'terminado por hoje';
+        }
+        function _cardOSAgenda(s, optPessoas, conflitos, readOnly, dia) {
             const cliente = _nomeClienteOS(s.clienteId);
-            const estado = usuarioLogado?.role === 'funcionario' && _osConcluidaParaFuncionario(s, usuarioLogado.id) ? 'concluído' : s.status || 'pendente';
+            const estado = dia && s.obraId && Number(s.duracaoDias)>1 ? _agendaEstadoDia(s,dia) : usuarioLogado?.role === 'funcionario' && _osConcluidaParaFuncionario(s, usuarioLogado.id) ? 'concluído' : s.status || 'pendente';
             const cls = _estadoClasseAg(estado);
             const emConf = conflitos && conflitos.has(s.id);
             const bloqueada = _osBloqueada(s);
@@ -13476,7 +13488,7 @@ function _assistEstado(value) {
             const _climaBadge = (_mapaInfo?.exato && _mapaInfo.lat != null && s.data) ? `<span id="clima-${s.id}" class="ag-clima"></span>` : '';
             const _pontoAbertoOS = (dados.ponto || []).find(p => p.servicoId === s.id && p.funcionarioId === usuarioLogado?.id && p.entrada && !p.saida);
             const _estouAtribuido = ((s.funcionariosIds && s.funcionariosIds.length) ? s.funcionariosIds : [s.funcionarioId].filter(Boolean)).includes(usuarioLogado?.id);
-            const _pontoBadge = _estouAtribuido ? (
+            const _pontoBadge = _estouAtribuido && (!dia || !s.obraId || Number(s.duracaoDias)<=1 || dia === getDataHoje()) && !bloqueada ? (
                 _pontoAbertoOS
                     ? `<a href="javascript:void(0)" onclick="event.stopPropagation();picarPontoOS('${s.id}','saida')" title="Picar saída desta obra" style="display:inline-flex;align-items:center;gap:4px;background:#dc2626;color:#fff;text-decoration:none;font-size:.75rem;font-weight:700;padding:4px 10px;border-radius:14px;"><i class="fas fa-circle-arrow-left"></i> Saída</a>`
                     : (estado === 'concluído' ? '' : `<a href="javascript:void(0)" onclick="event.stopPropagation();picarPontoOS('${s.id}','entrada')" title="Picar entrada nesta obra" style="display:inline-flex;align-items:center;gap:4px;background:#16a34a;color:#fff;text-decoration:none;font-size:.75rem;font-weight:700;padding:4px 10px;border-radius:14px;"><i class="fas fa-circle-arrow-right"></i> Entrada</a>`)
@@ -13499,7 +13511,7 @@ function _assistEstado(value) {
                     ${_tiposTrabalhoBadgesHTML(s)}
                     <div style="font-size:.8rem;color:#475569;margin:2px 0;" title="${escapeHtmlSimples(s.descricao || '')}">${escapeHtmlSimples((s.descricao || '').slice(0, 110))}</div>
                     ${_origemInfoHTML(s)}
-                    <div style="font-size:.78rem;color:#334155;margin-top:4px;"><i class="fas fa-users"></i> ${_nomesAtribuidosOSColorido(s)}</div>
+                    <div style="font-size:.78rem;color:#334155;margin-top:4px;"><i class="fas fa-users"></i> ${_nomesAtribuidosOSColorido(s, dia)}</div>
                     ${(readOnly && usuarioLogado?.role === 'funcionario' && !_estouAtribuido) ? `<div style="font-size:.72rem;color:#b3492f;margin-top:4px;"><i class="fas fa-triangle-exclamation"></i> Não estás na lista de atribuídos desta OS — por isso não tens o botão de Entrada. Pede ao Encarregado/Admin para te adicionares em "Atribuição".</div>` : ''}
                 </div>`;
             }
@@ -13528,7 +13540,7 @@ function _assistEstado(value) {
                     <div class="agenda-os-installation" style="font-size:.78rem;color:#475569;">Local da instalação: ${escapeHtmlSimples(_agendaLocalInstalacao(s))}</div>
                 <div style="font-size:.74rem;color:#0f172a;font-weight:600;margin-top:1px;">${escapeHtmlSimples(_tipoOSResumoDetalhado(s))}</div>
                 <div class="ag-atribuidos" style="font-size:.78rem;color:#334155;margin-top:5px;padding:5px 7px;background:#f8fafc;border-radius:6px;${bloqueada ? '' : 'cursor:pointer;'}" ${bloqueada ? '' : `onclick="event.stopPropagation();abrirEditarAtribuidosOS('${s.id}')"`} title="${bloqueada ? '' : 'Clica para mudar quem está atribuído'}">
-                    <i class="fas fa-users"></i> ${_nomesAtribuidosOSColorido(s)} ${bloqueada ? '' : '<i class="fas fa-pen" style="opacity:.5;font-size:.75em;margin-left:4px;"></i>'}
+                    <i class="fas fa-users"></i> ${_nomesAtribuidosOSColorido(s, dia)} ${bloqueada ? '' : '<i class="fas fa-pen" style="opacity:.5;font-size:.75em;margin-left:4px;"></i>'}
                 </div>
                 ${relatoriosLink ? `<div style="margin-top:4px;">${relatoriosLink}</div>` : ''}
                 ${bloqueada ? '<div style="font-size:.7rem;color:#16a34a;margin-top:4px;font-weight:600;"><i class="fas fa-lock"></i> Concluída — bloqueada</div>' : ''}
@@ -13575,12 +13587,12 @@ function _assistEstado(value) {
         // Cartão reduzido — só técnico, cliente e tipo, numa linha. Ao clicar, troca de sítio com
         // o cartão completo (que fica escondido ao lado, já pronto, sem precisar de o construir
         // de novo nesse momento).
-        function _cardOSAgendaMini(s, optPessoas, conflitos, readOnly) {
-            const cls = _estadoClasseAg(s.status || 'pendente');
-            const tecnico = _nomesAtribuidosOSColorido(s);
+        function _cardOSAgendaMini(s, optPessoas, conflitos, readOnly, dia) {
+            const cls = _estadoClasseAg(_agendaEstadoDia(s,dia));
+            const tecnico = _nomesAtribuidosOSColorido(s,dia);
             const cliente = escapeHtmlSimples(_nomeClienteOS(s.clienteId));
             const tipo = _tipoOSResumo(s);
-            const fullHtml = _cardOSAgenda(s, optPessoas, conflitos, readOnly);
+            const fullHtml = _cardOSAgenda(s, optPessoas, conflitos, readOnly,dia);
             return `<div class="agenda-os-mini-wrap">
                 <div class="agenda-os-mini ag-est-${cls}" onclick="_agendaAlternarMini(this)" title="Clica para ver os detalhes">
                     <span class="agenda-os-hora">${s.hora || '--:--'}</span> <b>${tecnico}</b> — ${cliente} <span class="mini-tipo">(${tipo})</span>
@@ -13633,7 +13645,7 @@ function _assistEstado(value) {
                 html += `<div class="agenda-vazio" style="padding:34px;text-align:center;">Sem OS agendadas para este dia.</div>`;
             } else {
                 html += `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px;align-items:start;">`;
-                doDia.forEach(s => { html += _cardOSAgenda(s, null, conflitos, readOnly); });
+                doDia.forEach(s => { html += _cardOSAgenda(s, null, conflitos, readOnly,ds); });
                 html += `</div>`;
             }
             html += `</div>`;
@@ -13716,8 +13728,8 @@ function _assistEstado(value) {
                         const LIMITE_CARTOES_DIA = 3;
                         const visiveis = doDia.slice(0, LIMITE_CARTOES_DIA);
                         const compactas = doDia.slice(LIMITE_CARTOES_DIA);
-                        visiveis.forEach(s => { h += _cardOSAgenda(s, optPessoas, conflitos, readOnly); });
-                        compactas.forEach(s => { h += _cardOSAgendaMini(s, optPessoas, conflitos, readOnly); });
+                        visiveis.forEach(s => { h += _cardOSAgenda(s, optPessoas, conflitos, readOnly,ds); });
+                        compactas.forEach(s => { h += _cardOSAgendaMini(s, optPessoas, conflitos, readOnly,ds); });
                     }
                     h += `</div>`;
                 });
@@ -13764,11 +13776,11 @@ function _assistEstado(value) {
                     <div class="dia-num">${d.getDate()} ${addBtnM}</div>`;
                 html += feriasDoDia(ds);
                 doDia.slice(0, 4).forEach(s => {
-                    const cls = _estadoClasseAg(s.status || 'pendente');
+                    const cls = _estadoClasseAg(_agendaEstadoDia(s,ds));
                     const conf = conflitos && conflitos.has(s.id);
                     const bloq = _osBloqueada(s);
                     const dragAttrM = (!readOnly && !bloq) ? `data-tg-agenda-drag draggable="true" ondragend="agendaDragEnd()" ondragstart="agendaDragStart(event,'${s.id}')"` : '';
-                    html += `<div class="agenda-mes-os ${cls}" ${dragAttrM} title="${s.hora || ''} ${_nomeClienteOS(s.clienteId)} — ${s.status || 'pendente'}${conf ? ' (conflito no planeamento)' : ''}${bloq ? ' (bloqueada)' : ''}">${bloq ? '🔒 ' : ''}${conf ? '⚠ ' : ''}${s.hora ? s.hora + ' ' : ''}${_nomeClienteOS(s.clienteId).slice(0, 12)}</div>`;
+                    html += `<div class="agenda-mes-os ${cls}" ${dragAttrM} title="${s.hora || ''} ${_nomeClienteOS(s.clienteId)} — ${_agendaEstadoDia(s,ds)}${conf ? ' (conflito no planeamento)' : ''}${bloq ? ' (bloqueada)' : ''}">${bloq ? '🔒 ' : ''}${conf ? '⚠ ' : ''}${s.hora ? s.hora + ' ' : ''}${_nomeClienteOS(s.clienteId).slice(0, 12)}</div>`;
                 });
                 if (doDia.length > 4) html += `<div style="font-size:.68rem;color:#64748b;margin-top:2px;">+${doDia.length - 4} mais</div>`;
                 html += `</div>`;
@@ -13795,8 +13807,8 @@ function _assistEstado(value) {
             const atribuidosDe = s => ((s.funcionariosIds && s.funcionariosIds.length) ? s.funcionariosIds : [s.funcionarioId].filter(Boolean));
             const semResponsavel = oss.filter(s => !atribuidosDe(s).length);
 
-            const chip = (s) => {
-                const cls = _estadoClasseAg(s.status || 'pendente');
+            const chip = (s,ds) => {
+                const cls = _estadoClasseAg(_agendaEstadoDia(s,ds));
                 const emConf = conflitos && conflitos.has(s.id);
                 const bloqueada = _osBloqueada(s);
                 const draggableAttr = (!readOnly && !bloqueada) ? `data-tg-agenda-drag draggable="true" ondragend="agendaDragEnd()" ondragstart="agendaDragStart(event,'${s.id}')"` : '';
@@ -13822,7 +13834,7 @@ function _assistEstado(value) {
                     const ds = _fmtDataAg(d);
                     const doDia = (pessoaId ? oss.filter(s => _osDiaPlaneado(s, ds, hojeStr) && atribuidosDe(s).includes(pessoaId)) : semResponsavel.filter(s => _osDiaPlaneado(s, ds, hojeStr))).sort(_ordenarPorHora);
                     const dropAttrs = readOnly ? '' : `data-tg-agenda-drop ondragover="agendaDragOver(event)" ondragleave="agendaDragLeave(event)" ondrop="agendaDropGantt(event,'${ds}',${pessoaId ? `'${pessoaId}'` : 'null'})"`;
-                    html += `<div class="agg-cel${ds === hojeStr ? ' agenda-hoje' : ''}" ${dropAttrs}>${pessoaId ? feriasDoDia(ds, pessoaId) : ''}${doDia.map(chip).join('')}</div>`;
+                    html += `<div class="agg-cel${ds === hojeStr ? ' agenda-hoje' : ''}" ${dropAttrs}>${pessoaId ? feriasDoDia(ds, pessoaId) : ''}${doDia.map(s => chip(s,ds)).join('')}</div>`;
                 });
             };
 
@@ -13884,21 +13896,20 @@ function _assistEstado(value) {
             }
             renderizarAgendaObras(); if (typeof renderizarServicos === 'function') renderizarServicos();
         }
-        function _corStatusPessoaOS(s, pessoaId) {
-            const hoje = getDataHoje();
-            const registos = (dados.ponto || []).filter(p => p.servicoId === s.id && p.funcionarioId === pessoaId && p.data === hoje);
+        function _corStatusPessoaOS(s, pessoaId, hoje = getDataHoje()) {
+            const registos = (dados.ponto || []).filter(p => p.adminId === s.adminId && p.servicoId === s.id && p.funcionarioId === pessoaId && p.data === hoje && p.entrada);
             if (!registos.length) return '#1e293b'; // preto — nada registado hoje (falta/não apareceu ainda)
             const aberto = registos.find(p => p.entrada && !p.saida);
             if (aberto) return '#0ea5e9'; // azul — em obra/OS agora
-            if (s.status === 'pausa para almoço') return '#ca8a04'; // amarelo — pausa para almoço
+            if (hoje === getDataHoje() && registos.slice().sort((a,b)=>b.entrada.localeCompare(a.entrada))[0]?.pausaAlmoco) return '#ca8a04'; // amarelo — pausa para almoço
             return '#f97316'; // laranja — já deu saída
         }
-        function _nomesAtribuidosOSColorido(s) {
+        function _nomesAtribuidosOSColorido(s, dia) {
             const ids = (s.funcionariosIds && s.funcionariosIds.length) ? s.funcionariosIds : [s.funcionarioId].filter(Boolean);
             if (!ids.length) return 'Sem responsável';
             const modoEscuro = document.body.classList.contains('dark-mode');
             return ids.map(id => {
-                let cor = _corStatusPessoaOS(s, id);
+                let cor = _corStatusPessoaOS(s, id, dia);
                 // "Nada registado ainda" vem a preto (#1e293b) — em modo escuro isso fica
                 // praticamente invisível sobre o fundo escuro do cartão, por isso passa a branco.
                 if (modoEscuro && cor === '#1e293b') cor = '#f1f5f9';
