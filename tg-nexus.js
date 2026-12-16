@@ -136,7 +136,35 @@
             button.innerHTML = '<i class="fas fa-chevron-' + (collapsed ? 'down' : 'up') + '" aria-hidden="true"></i>';
         });
     }
+    // Seasonal decoration, based on the Portuguese calendar, recurring every year.
+    const snowCalendar = new Intl.DateTimeFormat('en-GB', {timeZone:'Europe/Lisbon', month:'numeric', day:'numeric'});
+    function syncSeasonalSnow() {
+        const parts = snowCalendar.formatToParts(new Date());
+        const month = Number(parts.find(p => p.type === 'month').value);
+        const day = Number(parts.find(p => p.type === 'day').value);
+        const home = $('tgHome'), existing = $('nxSeasonalSnow');
+        if (!active() || !home || !(month === 12 || (month === 1 && day === 1))) {
+            existing?.remove();
+            return;
+        }
+        if (existing?.parentNode === home) return;
+        existing?.remove();
+        const layer = document.createElement('div');
+        layer.id = 'nxSeasonalSnow';
+        layer.setAttribute('aria-hidden', 'true');
+        for (let i = 0; i < 20; i++) {
+            const flake = document.createElement('span');
+            flake.style.setProperty('--flake-x', ((i * 37 + 7) % 100) + '%');
+            flake.style.setProperty('--flake-size', (7 + (i * 3) % 8) + 'px');
+            flake.style.setProperty('--flake-duration', (13 + (i * 7) % 10) + 's');
+            flake.style.setProperty('--flake-delay', -(i * 1.7 % 17) + 's');
+            flake.style.setProperty('--flake-drift', (i % 2 ? 24 : -24) + 'px');
+            layer.appendChild(flake);
+        }
+        home.appendChild(layer);
+    }
     function refresh() {
+        syncSeasonalSnow();
         document.body.classList.toggle('tg-favoritos-ocultos', ['admin', 'subadmin'].includes(user()?.role));
         const enabled = active();
         document.body.classList.toggle('tg-nexus', enabled);
@@ -237,6 +265,10 @@
         if (observerPending) return;
         observerPending = true; queueMicrotask(() => { observerPending = false; if (typeof document === 'undefined' || !document.body) return; if (active() !== document.body.classList.contains('tg-nexus')) refresh(); });
     }).observe(document.body, {attributes:true,attributeFilter:['class']});
+    // Re-evaluate the calendar even when the application is left open overnight.
+    window.setInterval(syncSeasonalSnow, 30000);
+    document.addEventListener('visibilitychange', syncSeasonalSnow);
+    window.addEventListener('focus', syncSeasonalSnow);
     window.TGNexus = {refresh, open, close};
     refresh();
 })();
