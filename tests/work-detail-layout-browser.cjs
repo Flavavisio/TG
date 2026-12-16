@@ -20,6 +20,10 @@ for(const [width,height] of [[1440,900],[820,1180],[390,844],[320,640]]){
  await page.locator('#verObraBtnMateriais').click();assert.equal(await page.locator('#verObraConteudo').textContent(),'Materiais');
  await page.locator('#verObraBtnFinanceiro').click();assert.equal(await page.locator('#verObraConteudo').textContent(),'Financeiro');
  await page.locator('[data-tgn-work-photos]').click();assert(await page.evaluate(()=>calls.includes('fotos:w')));
+ await page.locator('#verObraBtnFolhas').click();
+ await page.locator('#verObraConteudo button[onclick*="abrirFolhaDetalhe"]').click();
+ assert(await page.evaluate(()=>calls.includes('folha:folha1')));assert(!await page.evaluate(()=>calls.includes('finalizar:w')));
+ await page.locator('#modalGenericoAcoes button[type="submit"]').click();assert(await page.evaluate(()=>calls.includes('finalizar:w')));
  assert.deepEqual(errors,[]);await page.close();
 }
 }finally{await browser.close()}})().catch(e=>{console.error(e);process.exit(1)});
