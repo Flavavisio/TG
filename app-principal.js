@@ -8015,77 +8015,113 @@ function _assistEstado(value) {
             _repararEntradasPresas();
         }
 
+        let _calEquipaState = {};
         let _calMesRef = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
         function calMudarMes(delta) {
-            _calMesRef = new Date(_calMesRef.getFullYear(), _calMesRef.getMonth() + delta, 1);
+            _calMesRef = new Date(_calMesRef.getFullYear() + (_calEquipaState.view==='ano'?delta:0), _calMesRef.getMonth() + (_calEquipaState.view==='ano'?0:delta), 1);
+            _calEquipaState.day=null; _calEquipaState.person=null; _calEquipaState.range=null;
             renderizarCalendarioEquipa();
         }
         function calIrParaHoje() {
             const hoje = new Date();
             _calMesRef = new Date(hoje.getFullYear(), hoje.getMonth(), 1);
+            _calEquipaState.day=null; _calEquipaState.person=null; _calEquipaState.range=null;
             renderizarCalendarioEquipa();
         }
         function renderizarCalendarioEquipa() {
-            const tabela = document.getElementById('tabelaCalendarioEquipa');
-            if (!tabela) return;
-            if (!usuarioLogado || (usuarioLogado.role !== 'admin' && usuarioLogado.role !== 'subadmin' && usuarioLogado.role !== 'encarregado')) { tabela.innerHTML = ''; return; }
-            const adminId = usuarioLogado.role === 'admin' ? usuarioLogado.id : usuarioLogado.adminId;
-            const ano = _calMesRef.getFullYear(), mes = _calMesRef.getMonth();
-            const nomesMes = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
-            const lbl = document.getElementById('calMesLabel'); if (lbl) lbl.textContent = nomesMes[mes] + ' ' + ano;
-            const numDias = new Date(ano, mes + 1, 0).getDate();
-            const feriados = new Set(feriadosNacionais(ano));
-            const admin = dados.administradores?.find(a => a.id === adminId);
-            const feriadoMun = feriadoMunicipal(ano, admin?.concelho);
-            const pessoas = usuarioLogado.role === 'encarregado' ? (window.TGSupervisorHome?.people(adminId, true) || []) : [
-                ...(dados.funcionarios || []).filter(f => f.adminId === adminId && f.role !== 'admin' && f.role !== 'superadmin').map(f => ({ id: f.id, nome: f.nome })),
-                ...(dados.encarregados || []).filter(e => e.adminId === adminId).map(e => ({ id: e.id, nome: e.nome }))
-            ];
-            const empty = document.getElementById('emptyCalendarioEquipa');
-            if (!pessoas.length) { tabela.innerHTML = ''; if (empty) empty.style.display = 'block'; return; }
-            if (empty) empty.style.display = 'none';
-            const pedidosMes = (dados.pedidos || []).filter(p => p.adminId === adminId && ['aprovado', 'aprovado_ped'].includes(p.status) && p.dataInicio && p.dataFim);
-            const _diaMarcado = (funcionarioId, ymd) => {
-                const p = pedidosMes.find(x => x.funcionarioId === funcionarioId && x.dataInicio <= ymd && x.dataFim >= ymd);
-                if (!p) return null;
-                if (p.tipo === 'falta' && (p.classificacaoFalta === 'baixa' || p.classificacaoFalta === 'licenca')) return p.classificacaoFalta;
-                return p.tipo;
-            };
-            let head = '<thead><tr><th style="position:sticky;left:0;background:#f8fafc;text-align:left;padding:8px 12px;min-width:150px;">Funcionário</th>';
-            for (let d = 1; d <= numDias; d++) {
-                const dow = new Date(ano, mes, d).getDay();
-                const fimSemana = dow === 0 || dow === 6;
-                const ymdCab = ano + '-' + String(mes + 1).padStart(2, '0') + '-' + String(d).padStart(2, '0');
-                const ehFeriadoMunCab = feriadoMun && feriadoMun.data === ymdCab;
-                head += `<th title="${ehFeriadoMunCab ? 'Feriado municipal — ' + feriadoMun.nome : ''}" style="padding:4px 2px;font-size:.7rem;min-width:26px;text-align:center;${fimSemana ? 'background:#f1f5f9;' : ''}${ehFeriadoMunCab ? 'color:#9333ea;font-weight:800;' : ''}">${d}</th>`;
+            const tabela=document.getElementById('tabelaCalendarioEquipa'), tools=document.getElementById('calEquipaTools'), panel=document.getElementById('calEquipaResumo'), annual=document.getElementById('calEquipaAnual'), layout=document.getElementById('calEquipaLayout');
+            if(!tabela||!tools||!panel||!annual||!layout)return;
+            const role=usuarioLogado?.role, adminId=_tenantId(), gestor=['admin','subadmin'].includes(role);
+            if(!adminId||!['admin','subadmin','encarregado'].includes(role)){tabela.innerHTML='';tools.innerHTML='';annual.innerHTML='';panel.hidden=true;delete tools.dataset.account;return;}
+            const account=adminId+'|'+usuarioLogado.id+'|'+role;
+            if(_calEquipaState.account!==account)_calEquipaState={account,view:'mes',search:'',group:'',type:'',day:null,person:null,range:null};
+            const st=_calEquipaState, esc=escapeHtmlSimples, ano=_calMesRef.getFullYear(), mes=_calMesRef.getMonth(), hoje=getDataHoje();
+            const nomes=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'], week=['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'];
+            const types={ferias:['Férias','F'],falta:['Falta','A'],baixa:['Baixa médica','B'],licenca:['Licença','L']};
+            const all=[...(dados.funcionarios||[]).filter(f=>f.adminId===adminId&&!['admin','superadmin'].includes(f.role)),...(dados.encarregados||[]).filter(e=>e.adminId===adminId).map(e=>({...e,role:'encarregado'}))];
+            const vis=role==='encarregado'?new Set((window.TGSupervisorHome?.people(adminId,true)||[]).map(p=>p.id)):null;
+            const roster=[...new Map(all.filter(p=>!p.suspenso&&(!vis||vis.has(p.id))).map(p=>[p.id,p])).values()].sort((a,b)=>String(a.nome||'').localeCompare(String(b.nome||''),'pt'));
+            const req=(dados.pedidos||[]).filter(p=>p.adminId===adminId&&['aprovado','aprovado_ped'].includes(p.status)&&p.dataInicio&&p.dataFim);
+            const kind=p=>p&&p.tipo==='falta'&&['baixa','licenca'].includes(p.classificacaoFalta)?p.classificacaoFalta:p?.tipo;
+            const byPerson=new Map();for(const p of req){if(!byPerson.has(p.funcionarioId))byPerson.set(p.funcionarioId,[]);byPerson.get(p.funcionarioId).push(p);}
+            const onDay=(p,d)=>(byPerson.get(p.id)||[]).find(x=>x.dataInicio<=d&&x.dataFim>=d);
+            const dates=m=>Array.from({length:new Date(ano,m+1,0).getDate()},(_,i)=>_ymd(new Date(ano,m,i+1)));
+            const monthDates=dates(mes);
+            const first=st.view==='ano'?ano+'-01-01':monthDates[0],last=st.view==='ano'?ano+'-12-31':monthDates.at(-1);
+            const normalized=x=>String(x||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+            const group=p=>p.departamento||p.cargo||({funcionario:'Funcionário',encarregado:'Encarregado',subadmin:'Sub-admin',vendedor:'Vendedor'})[p.role]||'Funcionário';
+            const groups=[...new Set(roster.map(group))].sort((a,b)=>a.localeCompare(b,'pt'));
+            const pessoas=roster.filter(p=>normalized(p.nome).includes(normalized(st.search))&&(!st.group||group(p)===st.group)&&(!st.type||(byPerson.get(p.id)||[]).some(x=>kind(x)===st.type&&x.dataInicio<=last&&x.dataFim>=first)));
+            const feriados=new Map(), admin=dados.administradores?.find(a=>a.id===adminId);
+            function dayInfo(d){
+                const y=Number(d.slice(0,4)); if(!feriados.has(y))feriados.set(y,{n:new Set(feriadosNacionais(y)),m:feriadoMunicipal(y,admin?.concelho)});
+                const f=feriados.get(y),dow=new Date(d+'T12:00:00').getDay();
+                const holiday=f.n.has(d)?'Feriado nacional':f.m?.data===d?'Feriado municipal — '+f.m.nome:'';
+                return {dow,holiday,nonwork:!!holiday||dow===0||dow===6,cls:holiday?(f.n.has(d)?'cal-national':'cal-municipal'):(dow===0||dow===6?'cal-weekend':'')};
             }
-            head += '</tr></thead>';
-            let body = '<tbody>';
-            pessoas.forEach(p => {
-                body += `<tr><td style="position:sticky;left:0;background:#fff;padding:6px 12px;white-space:nowrap;border-right:1px solid #e6eaf2;">${p.nome}</td>`;
-                for (let d = 1; d <= numDias; d++) {
-                    const dt = new Date(ano, mes, d);
-                    const dow = dt.getDay();
-                    const fimSemana = dow === 0 || dow === 6;
-                    const ymd = ano + '-' + String(mes + 1).padStart(2, '0') + '-' + String(d).padStart(2, '0');
-                    const feriado = feriados.has(ymd);
-                    const ehFeriadoMun = feriadoMun && feriadoMun.data === ymd;
-                    const marca = _diaMarcado(p.id, ymd);
-                    let bg = fimSemana || feriado || ehFeriadoMun ? '#f1f5f9' : '';
-                    if (marca === 'ferias') bg = '#16a34a';
-                    else if (marca === 'baixa') bg = '#0ea5e9';
-                    else if (marca === 'licenca') bg = '#eab308';
-                    else if (marca === 'falta') bg = '#f59e0b';
-                    const marcaLabel = { ferias: 'Férias', falta: 'Falta', baixa: 'Baixa médica', licenca: 'Licença' };
-                    const tituloFeriado = feriado ? ' (feriado nacional)' : (ehFeriadoMun ? ` (feriado municipal — ${feriadoMun.nome})` : '');
-                    const titulo = marca ? (marcaLabel[marca] || marca) + tituloFeriado : (feriado ? 'Feriado nacional' : (ehFeriadoMun ? `Feriado municipal — ${feriadoMun.nome}` : ''));
-                    const bordaMun = (ehFeriadoMun && !marca) ? 'border:2px solid #9333ea;' : 'border:1px solid #f1f5f9;';
-                    body += `<td title="${titulo}" style="height:26px;${bg ? 'background:' + bg + ';' : ''}${bordaMun}"></td>`;
-                }
-                body += '</tr>';
-            });
-            body += '</tbody>';
-            tabela.innerHTML = head + body;
+            const counts=(d,list=pessoas)=>{const a=list.map(p=>onDay(p,d));let f=a.filter(x=>kind(x)==='ferias').length,other=a.filter(x=>x&&kind(x)!=='ferias').length;return {total:list.length,free:list.length-f-other,ferias:f,other};};
+            const format=d=>new Date(d+'T12:00:00').toLocaleDateString('pt-PT',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
+            const lbl=document.getElementById('calMesLabel');if(lbl)lbl.textContent=st.view==='ano'?String(ano):nomes[mes]+' '+ano;
+            const c=counts(hoje,roster), noWork=dayInfo(hoje).nonwork;
+            const cards=[['Equipa ativa',c.total],['Sem ausência hoje',noWork?'—':c.free],['Férias hoje',c.ferias],['Outras ausências hoje',c.other]];
+            if(tools.dataset.account!==account){
+                tools.innerHTML='<div class="cal-stats" data-cal-stats></div><div class="cal-filters"><label>Pesquisar funcionário<input type="search" data-cal-search placeholder="Nome do funcionário"></label><label>Grupo / função<select data-cal-group></select></label><label>Tipo de ausência<select data-cal-type><option value="">Todas</option>'+Object.entries(types).map(([v,t])=>'<option value="'+v+'">'+t[0]+'</option>').join('')+'</select></label><div class="cal-view"><button type="button" class="btn btn-outline" data-cal-view="mes">Mês</button><button type="button" class="btn btn-outline" data-cal-view="ano">Ano</button></div>'+(gestor?'<button type="button" class="btn btn-primary" data-cal-new>+ Nova ausência</button>':'')+'</div>';
+                tools.dataset.account=account;
+                tools.oninput=e=>{if(e.target.matches('[data-cal-search]')){st.search=e.target.value;st.day=null;st.person=null;st.range=null;renderizarCalendarioEquipa();}};
+                tools.onchange=e=>{if(e.target.matches('[data-cal-group]'))st.group=e.target.value;else if(e.target.matches('[data-cal-type]'))st.type=e.target.value;else return;st.day=null;st.person=null;st.range=null;renderizarCalendarioEquipa();};
+                // A nova ausência usa o mês atualmente aberto, não o de criação dos filtros.
+                tools.onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.calView){st.view=b.dataset.calView;st.day=null;st.person=null;st.range=null;renderizarCalendarioEquipa();}else if(b.hasAttribute('data-cal-new')){st.view='mes';let d=_ymd(_calMesRef);const now=getDataHoje();st.day=now.slice(0,7)===d.slice(0,7)?now:d;st.person=null;st.range={start:st.day,end:st.day};renderizarCalendarioEquipa();}};
+            }
+            tools.querySelector('[data-cal-stats]').innerHTML=cards.map(([label,value],i)=>`<div class="cal-stat cal-stat-${i}"><span>${label}</span><strong>${value}</strong></div>`).join('');
+            const getGroup=tools.querySelector('[data-cal-group]');getGroup.innerHTML='<option value="">Todos</option>'+groups.map(g=>`<option value="${esc(g)}">${esc(g)}</option>`).join('');getGroup.value=st.group;tools.querySelector('[data-cal-type]').value=st.type;
+            const search=tools.querySelector('[data-cal-search]');if(search.value!==st.search)search.value=st.search;
+            tools.querySelectorAll('[data-cal-view]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.calView===st.view)));
+            const empty=document.getElementById('emptyCalendarioEquipa');if(empty){empty.style.display=pessoas.length?'none':'block';empty.textContent=roster.length?'Nenhum funcionário corresponde aos filtros.':'Sem funcionários/encarregados para mostrar.';}
+            function labelFor(p,d){const a=onDay(p,d);if(!a)return dayInfo(d).nonwork?'Dia não útil':'Sem ausência registada';const label=types[kind(a)]?.[0]||'Ausência';return a.diaInteiro===false?label+' parcial'+(a.horaInicio&&a.horaFim?' · '+a.horaInicio+'–'+a.horaFim:''):label;}
+            const personName=p=>`<button type="button" class="cal-person" data-cal-person="${esc(p.id)}"><span class="cal-initials">${esc(String(p.nome||'?').trim().split(/\s+/).slice(0,2).map(x=>x[0]||'').join('').toUpperCase())}</span><span>${esc(p.nome||'—')}<small>${esc(group(p))}</small></span></button>`;
+            function cellCls(d){return [dayInfo(d).cls,d===hoje?'cal-today':'',st.day===d?'cal-selected':''].filter(Boolean).join(' ');}
+            function openDay(d,id=null,range=null){st.day=d;st.person=id;st.range=range;renderizarCalendarioEquipa();}
+            annual.hidden=st.view!=='ano';tabela.parentElement.hidden=st.view==='ano';
+            if(st.view==='ano'){
+                tabela.innerHTML='';
+                annual.innerHTML=pessoas.length?`<table class="cal-year"><thead><tr><th>Funcionário</th>${nomes.map((m,i)=>`<th><button type="button" data-cal-month="${i}">${m.slice(0,3)}</button></th>`).join('')}</tr></thead><tbody>${pessoas.map(p=>`<tr><th>${personName(p)}</th>${nomes.map((m,i)=>{const ds=dates(i).filter(d=>!dayInfo(d).nonwork);let f=0,a=0;ds.forEach(d=>{const k=kind(onDay(p,d));if(k==='ferias')f++;else if(k)a++;});return `<td><button type="button" data-cal-month="${i}" title="${esc(m)}: ${f} dias úteis com férias, ${a} com outras ausências"><span class="cal-year-ferias">${f?f+' F':'·'}</span>${a?'<span class="cal-year-other">'+a+' A</span>':''}</button></td>`;}).join('')}</tr>`).join('')}</tbody></table>`:'';
+                annual.onclick=e=>{const el=e.target.closest('[data-cal-month],[data-cal-person]');if(!el)return;if(el.hasAttribute('data-cal-month')){_calMesRef=new Date(ano,Number(el.dataset.calMonth),1);st.view='mes';st.day=null;st.person=null;st.range=null;renderizarCalendarioEquipa();}else openDay(null,el.dataset.calPerson);};
+            }else{
+                annual.innerHTML='';
+                tabela.innerHTML=pessoas.length?`<thead><tr><th class="cal-fixed">Funcionário</th>${monthDates.map(d=>{const info=dayInfo(d);return `<th class="${cellCls(d)}"><button type="button" data-cal-day="${d}" aria-pressed="${st.day===d}" title="${esc(info.holiday||format(d))}"><small>${week[info.dow]}</small><b>${Number(d.slice(8))}</b></button></th>`;}).join('')}</tr></thead><tbody>${pessoas.map(p=>`<tr><th class="cal-fixed">${personName(p)}</th>${monthDates.map(d=>{const a=onDay(p,d), k=kind(a), title=(p.nome||'')+' — '+format(d)+' — '+labelFor(p,d);return `<td class="${cellCls(d)}"><button type="button" class="cal-cell${k?' cal-'+esc(k):''}${a?.diaInteiro===false?' cal-partial':''}" data-cal-date="${d}" data-cal-id="${esc(p.id)}" ${a?'data-cal-busy="1"':''} aria-label="${esc(title)}" title="${esc(title)}">${types[k]?.[1]||''}${a?.diaInteiro===false?'½':''}</button></td>`;}).join('')}</tr>`).join('')}</tbody><tfoot><tr><th class="cal-fixed">Sem ausência</th>${monthDates.map(d=>`<td class="${cellCls(d)}"><button type="button" data-cal-day="${d}" title="Abrir resumo">${dayInfo(d).nonwork?'—':counts(d).free}</button></td>`).join('')}</tr></tfoot>`:'';
+                let drag=null,skip=false;
+                tabela.onclick=e=>{const b=e.target.closest('button');if(!b)return;if(skip){skip=false;return;}if(b.dataset.calDay){if(st.day===b.dataset.calDay&&!st.person&&!st.range)openDay(null);else openDay(b.dataset.calDay);}else if(b.dataset.calPerson){openDay(null,b.dataset.calPerson);}else if(b.dataset.calDate){openDay(b.dataset.calDate,b.dataset.calId);}};
+                tabela.onpointerdown=e=>{const b=e.target.closest('[data-cal-date]');if(!gestor||e.pointerType!=='mouse'||e.button!==0||!b||b.dataset.calBusy)return;drag={start:b.dataset.calDate,end:b.dataset.calDate,id:b.dataset.calId};};
+                tabela.onpointerover=e=>{if(!drag||!e.buttons)return;const b=e.target.closest('[data-cal-date]');if(!b||b.dataset.calId!==drag.id)return;drag.end=b.dataset.calDate;let a=[drag.start,drag.end].sort();tabela.querySelectorAll('[data-cal-date]').forEach(el=>el.classList.toggle('cal-range',el.dataset.calId===drag.id&&el.dataset.calDate>=a[0]&&el.dataset.calDate<=a[1]));};
+                tabela.onpointerup=()=>{if(!drag)return;const a=[drag.start,drag.end].sort(),id=drag.id;drag=null;tabela.querySelectorAll('.cal-range').forEach(el=>el.classList.remove('cal-range'));if(a[0]!==a[1]){skip=true;openDay(a[0],id,{start:a[0],end:a[1]});}};
+                tabela.onpointerleave=()=>{drag=null;tabela.querySelectorAll('.cal-range').forEach(el=>el.classList.remove('cal-range'));};
+                tabela.onpointercancel=tabela.onpointerleave;
+            }
+            const selected=pessoas.find(p=>p.id===st.person), day=st.day;
+            panel.hidden=!(day||selected);
+            if(panel.hidden){panel.innerHTML='';return;}
+            let content='';
+            const title=st.range?'Nova ausência':day?format(day):selected?.nome||'Funcionário';
+            if(selected&&gestor){
+                const b=feriasDetalheDisponiveis(selected.id,ano), approved=(byPerson.get(selected.id)||[]).filter(p=>p.tipo==='ferias');
+                const boundary=ano+'-01-01',end=ano+'-12-31',past=hoje> end?end:hoje<boundary?'':hoje;
+                let taken=0,future=0;for(const p of approved){const start=p.dataInicio<boundary?boundary:p.dataInicio,finish=p.dataFim>end?end:p.dataFim;if(start>finish)continue;if(past&&start<=past)taken+=diasUteisFerias(start,finish<past?finish:past,ano);if(!past||finish>past){const next=past?_ymd(new Date(new Date(past+'T12:00:00').setDate(new Date(past+'T12:00:00').getDate()+1))):boundary;future+=diasUteisFerias(start>next?start:next,finish,ano);}}
+                content+=`<div class="cal-balance"><strong>${esc(selected.nome)} · Férias ${ano}</strong><div><span>Gozados / até hoje <b>${taken}</b></span><span>Planeados <b>${future}</b></span><span>Saldo (incl. pedidos) <b>${b.total}</b></span></div></div>`;
+            }
+            if(selected&&!day){const periods=(byPerson.get(selected.id)||[]).filter(p=>p.dataInicio<=last&&p.dataFim>=first);content+=periods.length?periods.map(a=>`<div class="cal-summary-person"><strong>${esc(types[kind(a)]?.[0]||'Ausência')}</strong><span>${esc(a.dataInicio)} a ${esc(a.dataFim)}</span>${gestor?`<div class="cal-summary-actions"><button type="button" data-cal-edit="${esc(a.id)}">Editar</button><button type="button" data-cal-delete="${esc(a.id)}">Eliminar</button></div>`:''}</div>`).join(''):'<p>Sem ausências aprovadas neste período.</p>';}
+            if(st.range){content+=`<p>${esc(st.range.start)} a ${esc(st.range.end)}${selected?' · '+esc(selected.nome):''}</p>`;}
+            else if(day){
+                const list=selected?[selected]:pessoas,info=dayInfo(day),tot=counts(day,list);
+                if(info.nonwork)content+=`<p class="cal-day-note">${esc(info.holiday||'Fim de semana')}</p>`;
+                if(!selected)content+=`<p>${tot.free} sem ausência registada · ${tot.ferias+tot.other} com ausência</p>`;
+                content+=list.map(p=>{const a=onDay(p,day), k=kind(a);return `<div class="cal-summary-person"><strong>${esc(p.nome)}</strong><span class="${k?'cal-tag cal-'+esc(k):'cal-tag cal-free'}">${esc(labelFor(p,day))}</span>${a&&gestor?`<div class="cal-summary-actions"><button type="button" data-cal-edit="${esc(a.id)}">Editar</button><button type="button" data-cal-delete="${esc(a.id)}">Eliminar</button></div>`:''}</div>`;}).join('');
+            }
+            if(gestor&&day&&(st.range||!selected||!onDay(selected,day)))content+='<div class="cal-summary-actions"><button type="button" class="btn btn-primary" data-cal-create="ferias">Marcar férias</button><button type="button" class="btn btn-outline" data-cal-create="falta">Marcar falta / ausência</button></div>';
+            panel.innerHTML=`<div class="cal-panel-head"><strong>${esc(title)}</strong><button type="button" data-cal-close aria-label="Fechar resumo">×</button></div>${content}`;
+            panel.onclick=e=>{const el=e.target.closest('button');if(!el)return;if(el.hasAttribute('data-cal-close')){openDay(null);return;}if(!gestor)return;
+                if(el.dataset.calCreate){const range=st.range||{start:day,end:day};abrirModalPedido(el.dataset.calCreate);const who=document.getElementById('ped_funcionario_id'),i=document.getElementById('ped_dataInicio'),f=document.getElementById('ped_dataFim');if(who&&selected)who.value=selected.id;if(i)i.value=range.start;if(f)f.value=range.end;verificarOSnoPeriodo();return;}
+                const id=el.dataset.calEdit||el.dataset.calDelete,a=req.find(x=>x.id===id&&pessoas.some(p=>p.id===x.funcionarioId));if(!a)return;if(el.dataset.calEdit)abrirModalEditarPedido(a.id);else eliminarPedidoFerias(a.id);
+            };
         }
         // Pergunta Mensal ou Anual antes de exportar, e executa logo a seguir à escolha.
         function exportarCalendarioEquipa() {
@@ -13821,12 +13857,14 @@ function _assistEstado(value) {
                 : role === 'funcionario' ? pessoas.filter(p => p.id === usuarioLogado.id) : pessoas;
             const nomes = new Map(pessoasVisiveis.filter(p => responsavel === '__todos' || p.id === responsavel)
                 .map(p => [p.id, escapeHtmlSimples(p.nome)]));
-            const ferias = adminId ? (dados.pedidos || []).filter(p => p.adminId === adminId && p.tipo === 'ferias'
+            const ferias = adminId ? (dados.pedidos || []).filter(p => p.adminId === adminId && ['ferias','falta'].includes(p.tipo)
                 && ['aprovado', 'aprovado_ped'].includes(p.status) && p.dataInicio && p.dataFim && nomes.has(p.funcionarioId)) : [];
             return (data, pessoaId) => ferias.filter(p => (!pessoaId || p.funcionarioId === pessoaId)
                 && p.dataInicio <= data && p.dataFim >= data).map(p => {
                 const nome = nomes.get(p.funcionarioId);
-                return `<div class="agenda-ferias" title="Férias — ${nome}"><i class="fas fa-umbrella-beach" aria-hidden="true"></i> Férias${pessoaId ? '' : ' — ' + nome}</div>`;
+                const label=p.tipo==='ferias'?'Férias':p.classificacaoFalta==='baixa'?'Baixa médica':p.classificacaoFalta==='licenca'?'Licença':'Falta';
+                    const parcial=p.diaInteiro===false?' (parcial)':'';
+                    return `<div class="agenda-ferias" title="${label}${parcial} — ${nome}"><i class="fas ${p.tipo==='ferias'?'fa-umbrella-beach':'fa-user-times'}" aria-hidden="true"></i> ${label}${parcial}${pessoaId ? '' : ' — ' + nome}</div>`;
             }).join('');
         }
         // Desktop planning: use the same OS, dates, attendance and mutation handlers as the
@@ -33592,6 +33630,7 @@ window._relPrefill = function(msg){
 
         let _pedidoEditandoId = null;
         function _pedidoPodeEditar(p) {
+            if(!p || p.adminId!==_tenantId())return {pode:false,motivo:'Pedido fora da sua empresa.'};
             const admin = usuarioLogado?.role === 'admin' || usuarioLogado?.role === 'subadmin';
             if (admin) return { pode: true, parcial: false };
             if (p.funcionarioId !== usuarioLogado?.id) return { pode: false, motivo: 'Este pedido não é teu.' };
@@ -33600,47 +33639,27 @@ window._relPrefill = function(msg){
             return { pode: true, parcial: !!(p.dataInicio && p.dataInicio < hoje) };
         }
         function abrirModalEditarPedido(id) {
-            const p = dados.pedidos?.find(x => x.id === id);
-            if (!p) return;
-            const perm = _pedidoPodeEditar(p);
-            if (!perm.pode) { alert(perm.motivo); return; }
-            _pedidoEditandoId = id;
-            pedidoTipo = p.tipo;
-            const overlay = document.getElementById('modalPedidoOverlay');
-            const titulo = document.getElementById('modalPedidoTitulo');
-            const campos = document.getElementById('pedidoCampos');
-            const submitBtn = document.getElementById('pedidoSubmitBtn');
-            const label = p.tipo === 'ferias' ? 'Férias' : 'Falta';
-            titulo.innerHTML = `<i class="fas ${p.tipo === 'ferias' ? 'fa-umbrella-beach' : 'fa-user-times'}"></i> Editar ${label}`;
-            submitBtn.textContent = 'Guardar Alterações';
-            const hoje = getDataHoje();
-            campos.innerHTML = `
-                    ${perm.parcial ? `<div style="background:#fef3c7;border:1px solid #fde68a;border-radius:8px;padding:10px;margin-bottom:12px;color:#92400e;"><i class="fas fa-triangle-exclamation"></i> Este período já começou — só podes alterar os dias ainda por vir (a partir de hoje). Os dias já passados ficam como estão.</div>` : ''}
-                    ${p.tipo === 'ferias' ? `<div style="background:#eff6ff;border:1px solid #bfdbfe;border-radius:8px;padding:10px;margin-bottom:12px;color:#1e40af;"><i class="fas fa-umbrella-beach"></i> Tens <strong>${feriasDisponiveis(p.funcionarioId)}</strong> dia(s) de férias disponíveis este ano (de ${feriasTotaisPessoa(p.funcionarioId)}).</div>` : ''}
-                    <div class="form-group">
-                        <label>Data Início *</label>
-                        <input type="date" id="ped_dataInicio" value="${p.dataInicio || ''}" min="${perm.parcial ? p.dataInicio : ''}" required onchange="verificarOSnoPeriodo()" />
-                    </div>
-                    <div class="form-group">
-                        <label>Data Fim *</label>
-                        <input type="date" id="ped_dataFim" value="${p.dataFim || ''}" min="${hoje}" required onchange="verificarOSnoPeriodo()" />
-                    </div>
-                    <div id="ped_ferias_info"></div>
-                    <div id="ped_aviso_os"></div>
-                    <div class="form-group">
-                        <label>Observação (opcional)</label>
-                        <textarea id="ped_observacao">${p.observacao || ''}</textarea>
-                    </div>
-                    <div class="form-group">
-                        <label>Anexar documento (opcional)</label>
-                        <input type="file" id="ped_anexo" accept=".pdf,.jpg,.jpeg,.png,.doc,.docx" />
-                        ${p.anexo ? '<div class="help-text">Já existe um anexo — escolhe um novo ficheiro só se quiseres substituir.</div>' : ''}
-                    </div>
-                `;
-            overlay.classList.add('open');
+            const p=dados.pedidos?.find(x=>x.id===id&&x.adminId===_tenantId());if(!p)return;
+            const perm=_pedidoPodeEditar(p);if(!perm.pode){alert(perm.motivo);return;}
+            abrirModalPedido(p.tipo);
+            _pedidoEditandoId=id;
+            const el=id=>document.getElementById(id);
+            el('modalPedidoTitulo').textContent='Editar '+(p.tipo==='ferias'?'Férias':'Falta / ausência');
+            el('pedidoSubmitBtn').textContent='Guardar alterações';
+            const target=el('ped_funcionario_id');if(target){if(![...target.options].some(o=>o.value===p.funcionarioId)){fecharModalPedido();return;}target.value=p.funcionarioId;target.disabled=true;}
+            el('ped_dataInicio').value=p.dataInicio||'';el('ped_dataFim').value=p.dataFim||'';el('ped_observacao').value=p.observacao||'';
+            if(perm.parcial){el('ped_dataInicio').readOnly=true;el('ped_dataFim').min=getDataHoje();}
+            if(p.tipo==='falta'){
+                const tipo=el('ped_classificacao'),v=p.classificacaoFalta||'justificada';
+                if(![...tipo.options].some(o=>o.value===v)){const o=document.createElement('option');o.value=v;o.textContent='Classificação atual';tipo.appendChild(o);}
+                tipo.value=v;_pedAlternarDiaInteiro(p.diaInteiro!==false);
+                if(p.diaInteiro===false){el('ped_hora_inicio').value=p.horaInicio||'';el('ped_hora_fim').value=p.horaFim||'';}
+            }
+            if(p.anexo||p.anexoAdmin){const note=document.createElement('small');note.textContent='Já existe um comprovativo. Selecione um ficheiro apenas para o substituir.';el('ped_anexo').after(note);}
+            verificarOSnoPeriodo();
         }
         function eliminarPedidoFerias(id) {
-            const p = dados.pedidos?.find(x => x.id === id);
+            const p = dados.pedidos?.find(x => x.id === id && x.adminId === _tenantId());
             if (!p) return;
             const admin = usuarioLogado?.role === 'admin' || usuarioLogado?.role === 'subadmin';
             if (!admin && p.status === 'aprovado_ped') { alert('Este pedido já foi aprovado e não pode ser eliminado. Fala com o teu admin se precisares de o cancelar.'); return; }
@@ -33664,6 +33683,7 @@ window._relPrefill = function(msg){
                 alert('O Super Admin não pode marcar férias/faltas.');
                 return;
             }
+            _pedidoEditandoId = null;
             pedidoTipo = tipo;
             const ehGestor = usuarioLogado.role === 'admin' || usuarioLogado.role === 'subadmin';
             const overlay = document.getElementById('modalPedidoOverlay');
@@ -33689,6 +33709,7 @@ window._relPrefill = function(msg){
                         </select>
                     </div>` : ''}
                     ${tipo === 'ferias' ? (() => {
+                        if(ehGestor)return '';
                         const det = feriasDetalheDisponiveis(usuarioLogado.id);
                         return `<div style="background:#eff6ff;border:1px solid #bfdbfe;border-radius:8px;padding:10px;margin-bottom:12px;color:#1e40af;">
                             <i class="fas fa-umbrella-beach"></i> Tens <strong>${det.total}</strong> dia(s) de férias disponíveis este ano.
@@ -33774,24 +33795,25 @@ window._relPrefill = function(msg){
 
         function verificarOSnoPeriodo() {
             const cont = document.getElementById('ped_aviso_os'); if (!cont || !usuarioLogado) return;
+            const alvo=document.getElementById('ped_funcionario_id')?.value || usuarioLogado.id;
             const ini = document.getElementById('ped_dataInicio')?.value;
             const fim = document.getElementById('ped_dataFim')?.value;
             (function () {
                 const fi = document.getElementById('ped_ferias_info'); if (!fi) return;
                 if (pedidoTipo === 'ferias' && ini && fim && ini <= fim) {
-                    const du = diasUteisFerias(ini, fim); const disp = feriasDisponiveis(usuarioLogado.id); const exc = du > disp;
+                    const du = diasUteisFerias(ini, fim); const disp = feriasDisponiveis(alvo)+(pedidoTipo==='ferias'&&_pedidoEditandoId?(()=>{const p=dados.pedidos?.find(x=>x.id===_pedidoEditandoId&&x.adminId===_tenantId());return p?diasUteisFerias(p.dataInicio,p.dataFim):0;})():0); const exc = du > disp;
                     fi.innerHTML = `<div style="border:1px solid ${exc ? '#f59e0b' : '#bfdbfe'};background:${exc ? '#fffbeb' : '#eff6ff'};border-radius:8px;padding:10px;margin-bottom:12px;color:${exc ? '#b45309' : '#1e40af'};font-size:.85rem;">Este pedido conta <strong>${du}</strong> dia(s) útil(eis). Fins de semana e feriados nacionais não contam.${exc ? ' <strong>Atenção: excede os ' + disp + ' disponíveis.</strong>' : ''}</div>`;
-                } else { fi.innerHTML = ''; }
+                } else if(pedidoTipo==='ferias'){fi.textContent='Saldo disponível da pessoa selecionada: '+feriasDisponiveis(alvo)+' dias.';} else { fi.innerHTML = ''; }
             })();
             if (!ini || !fim || ini > fim) { cont.innerHTML = ''; return; }
             const oss = (dados.servicos || []).filter(s => {
                 const atribuidos = (s.funcionariosIds && s.funcionariosIds.length) ? s.funcionariosIds : [s.funcionarioId].filter(Boolean);
-                return atribuidos.includes(usuarioLogado.id) && s.status !== 'concluído' && s.data && s.data >= ini && s.data <= fim;
+                return s.adminId===_tenantId() && atribuidos.includes(alvo) && s.status !== 'concluído' && s.data && s.data<=fim && (s.obraId?_osFimPlaneado(s.data,s.duracaoDias):s.data)>=ini;
             });
             if (!oss.length) { cont.innerHTML = ''; return; }
             const linhas = oss.sort((a, b) => ((a.data || '') + (a.hora || '')).localeCompare((b.data || '') + (b.hora || ''))).map(s => `<li>${s.data}${s.hora ? ' ' + s.hora : ''} — ${escapeHtmlSimples(obterDescricaoOS(s.id) || s.descricao || 'OS')}</li>`).join('');
             cont.innerHTML = `<div style="border:1px solid #f59e0b;background:#fffbeb;border-radius:8px;padding:10px;margin-bottom:12px;">
-                <div style="font-weight:700;color:#b45309;"><i class="fas fa-exclamation-triangle"></i> Tens ${oss.length} OS atribuída(s) neste período</div>
+                <div style="font-weight:700;color:#b45309;"><i class="fas fa-exclamation-triangle"></i> Existem ${oss.length} OS atribuída(s) neste período</div>
                 <ul style="margin:6px 0 0;padding-left:18px;font-size:.85rem;color:#7c5e10;">${linhas}</ul>
                 <div style="font-size:.8rem;color:#92702a;margin-top:6px;">Confirma com o teu responsável antes de marcar.</div>
             </div>`;
@@ -33803,7 +33825,10 @@ window._relPrefill = function(msg){
                 return;
             }
             const ehGestor = usuarioLogado.role === 'admin' || usuarioLogado.role === 'subadmin';
-            const funcionarioAlvoId = ehGestor ? (document.getElementById('ped_funcionario_id')?.value || usuarioLogado.id) : usuarioLogado.id;
+            const editando=_pedidoEditandoId?(dados.pedidos||[]).find(x=>x.id===_pedidoEditandoId&&x.adminId===_tenantId()):null;
+            if(_pedidoEditandoId&&(!editando||!_pedidoPodeEditar(editando).pode))return;
+            const funcionarioAlvoId = editando?editando.funcionarioId:ehGestor ? (document.getElementById('ped_funcionario_id')?.value || usuarioLogado.id) : usuarioLogado.id;
+            if(funcionarioAlvoId!==usuarioLogado.id && ![...(dados.funcionarios||[]),...(dados.encarregados||[])].some(x=>x.id===funcionarioAlvoId&&x.adminId===_tenantId())){alert('Funcionário inválido.');return;}
             const dataInicio = document.getElementById('ped_dataInicio').value;
             const dataFim = document.getElementById('ped_dataFim').value;
             const observacao = document.getElementById('ped_observacao').value.trim();
@@ -33824,7 +33849,7 @@ window._relPrefill = function(msg){
                 return;
             }
             const _conflito = (dados.pedidos || []).find(p =>
-                p.id !== _pedidoEditandoId &&
+                p.adminId === _tenantId() && p.id !== _pedidoEditandoId &&
                 p.funcionarioId === funcionarioAlvoId &&
                 p.status !== 'rejeitado' &&
                 p.dataInicio && p.dataFim &&
@@ -33839,13 +33864,13 @@ window._relPrefill = function(msg){
             if (pedidoTipo === 'ferias') {
                 const du = diasUteisFerias(dataInicio, dataFim);
                 if (du <= 0) { alert('O período selecionado não tem dias úteis (só fins de semana e/ou feriados nacionais).'); return; }
-                const disp = feriasDisponiveis(funcionarioAlvoId);
+                const disp = feriasDisponiveis(funcionarioAlvoId)+(editando?diasUteisFerias(editando.dataInicio,editando.dataFim):0);
                 if (du > disp) { if (!confirm('Estás a pedir ' + du + ' dia(s) útil(eis) mas só tens ' + disp + ' disponível(eis) este ano.\n\nEnviar o pedido mesmo assim?')) return; }
             }
             let classificacaoFalta = null;
             if (pedidoTipo === 'falta') {
                 classificacaoFalta = document.getElementById('ped_classificacao')?.value || 'justificada';
-                if ((classificacaoFalta === 'baixa' || classificacaoFalta === 'licenca') && !(fileInput && fileInput.files && fileInput.files[0]) && !(_pedidoEditandoId && dados.pedidos?.find(x => x.id === _pedidoEditandoId)?.anexo)) {
+                if ((classificacaoFalta === 'baixa' || classificacaoFalta === 'licenca') && !(fileInput && fileInput.files && fileInput.files[0]) && !(_pedidoEditandoId && (editando?.anexo||editando?.anexoAdmin))) {
                     alert('Para baixa médica ou licença, é obrigatório anexar o documento comprovativo.');
                     return;
                 }
@@ -33864,8 +33889,9 @@ window._relPrefill = function(msg){
 
             function finalizarPedido(anexoData) {
                 if (_pedidoEditandoId) {
-                    const existente = dados.pedidos?.find(x => x.id === _pedidoEditandoId);
+                    const existente = dados.pedidos?.find(x => x.id === _pedidoEditandoId && x.adminId === _tenantId());
                     if (!existente) { fecharModalPedido(); return; }
+                    const anterior={...existente};
                     existente.dataInicio = dataInicio;
                     existente.dataFim = dataFim;
                     existente.observacao = observacao;
@@ -33873,11 +33899,9 @@ window._relPrefill = function(msg){
                     if (anexoData) existente.anexo = anexoData;
                     // Só reabre para aprovação se quem editou não for admin/sub-admin (a alteração precisa de novo aval).
                     if (usuarioLogado?.role !== 'admin' && usuarioLogado?.role !== 'subadmin') existente.status = 'pendente_aprov';
-                    guardarDados(dados);
-                    fecharModalPedido();
-                    renderizarTudo();
-                    alert('✅ Pedido atualizado.');
-                    _pedidoEditandoId = null;
+                    Promise.resolve(guardarDados(dados)).then(()=>{
+                        fecharModalPedido();renderizarTudo();alert('✅ Pedido atualizado.');
+                    }).catch(err=>{Object.assign(existente,anterior);console.error('Falha ao atualizar pedido:',err);renderizarTudo();alert('Não foi possível guardar a alteração. Tenta novamente.');});
                     return;
                 }
                 const pedido = {
@@ -33933,12 +33957,13 @@ window._relPrefill = function(msg){
 
         function _funcionarioAusenteEm(funcionarioId, data, registos = dados) {
             if (!funcionarioId || !data) return null;
-            const p = (registos.pedidos || []).find(x => x.funcionarioId === funcionarioId && ['aprovado', 'aprovado_ped'].includes(x.status) && (x.tipo === 'ferias' || (x.tipo === 'falta' && ['baixa', 'licenca'].includes(x.classificacaoFalta))) && x.dataInicio && x.dataFim && x.dataInicio <= data && x.dataFim >= data);
+            const p = (registos.pedidos || []).find(x => x.funcionarioId === funcionarioId && ['aprovado', 'aprovado_ped'].includes(x.status) && (x.tipo === 'ferias' || (x.tipo === 'falta' && (['baixa', 'licenca'].includes(x.classificacaoFalta) || x.diaInteiro !== false))) && x.dataInicio && x.dataFim && x.dataInicio <= data && x.dataFim >= data);
             if (!p) return null;
             if (p.tipo === 'ferias') return { dataFim: p.dataFim, tipo: 'ferias', label: 'férias', icon: 'fa-umbrella-beach', cor: '#0ea5e9' };
             if (p.tipo === 'falta') {
                 if (p.classificacaoFalta === 'baixa') return { dataFim: p.dataFim, tipo: 'baixa', label: 'baixa médica', icon: 'fa-briefcase-medical', cor: '#dc2626' };
                 if (p.classificacaoFalta === 'licenca') return { dataFim: p.dataFim, tipo: 'licenca', label: 'licença', icon: 'fa-baby', cor: '#7c3aed' };
+                if(p.diaInteiro!==false)return {dataFim:p.dataFim,tipo:'falta',label:'falta',icon:'fa-user-times',cor:'#d97706'};
             }
             return null;
         }
