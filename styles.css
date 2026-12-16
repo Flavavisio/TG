@@ -2038,3 +2038,6 @@ body.dark-mode .agm-event.agm-active,body.dark-mode .agm-event.agm-paused,body.d
 body.dark-mode .agenda-os-contract{color:#7dd3e7}
 .agm-span .agenda-os-contract{color:#114b52}
 .agm-details .agenda-os-contract{font-size:.85rem}
+
+.agm-head-select{display:flex;flex-direction:column;align-items:center;justify-content:center;align-self:stretch;flex:1;padding:2px 13px;line-height:1.35;border-radius:4px}
+.agm-head-select:hover,.agm-date.agm-selected-date{background:var(--agm-highlight);box-shadow:inset 0 0 0 2px #17788b}

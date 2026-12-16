@@ -21,10 +21,29 @@ function fn(name){const start=source.search(new RegExp('        (?:async )?funct
  const _pessoasTenantAg=()=>pessoas, _calcularConflitos=()=>new Set();
  function renderAgendaDia(cont){cont.innerHTML='legacy';calls.push('legacy-day');} function renderAgendaMes(){calls.push('legacy-month');} function renderAgendaGantt(){calls.push('legacy-gantt');}
  const _tenantId=()=> 'a',getDataHoje=()=> '2026-12-16',_nomeClienteOS=()=> 'Churrasqueira Jaime',_agendaLocalInstalacao=()=> 'LOJA 30',_tipoOSResumoDetalhado=s=>s.obraId?'Obra — TESTE':'OS',obterNomeFuncionario=id=>id,_osBloqueada=s=>s.status==='concluído',abrirVerOS=id=>calls.push('open:'+id),abrirModal=(t,id)=>calls.push('edit:'+id),abrirEditarAtribuidosOS=id=>calls.push('assign:'+id),novaOSNoDia=d=>calls.push('new:'+d);
- ${['_segundaDaSemana','_fmtDataAg','_horaMin','_ordenarPorHora','_osFimPlaneado','_agendaDataConclusao','_osDiaPlaneado','_agendaEstadoDia','_agendaFiltroDia','escapeHtmlSimples','escapeArgumentoEvento','_agendaModernaEstado','_agendaModernaSegmentos','_contratoLocalIds','_contratoAbrangeLocal','_contratosDaInstalacao','_agendaContratos','_agendaContratoTexto','_agendaContratoHTML','_renderAgendaModerna','_aplicarFiltrosAgenda','_estadoOSAgenda','_prepararFeriasAgenda','renderizarAgendaObras','_escolherVistaAgendaObras','_atualizarSeletorVistaAgenda','agendaObrasSemana','prepararAgendaObras'].map(fn).join('\n')}
+ ${['_segundaDaSemana','_fmtDataAg','_horaMin','_ordenarPorHora','_osFimPlaneado','_agendaDataConclusao','_osDiaPlaneado','_agendaEstadoDia','_agendaFiltroDia','escapeHtmlSimples','escapeArgumentoEvento','_agendaModernaEstado','_agendaModernaSegmentos','_contratoLocalIds','_contratoAbrangeLocal','_contratosDaInstalacao','_agendaContratos','_agendaContratoTexto','_agendaContratoHTML','_renderAgendaModerna','_aplicarFiltrosAgenda','_estadoOSAgenda','_prepararFeriasAgenda','renderizarAgendaObras','_escolherVistaAgendaObras','_atualizarSeletorVistaAgenda','agendaObrasSemana','prepararAgendaObras','agendaDragStart','agendaDragEnd','agendaDragOver','agendaDragLeave','agendaDrop','agendaDropGantt'].map(fn).join('\n')}
+ var _agendaDragId=null,saves=0,notices=[],alerts=[];
+ const guardarDados=()=>saves++, _bloquearSeAusenteEmOS=()=>false, _notificarAlteracaoOS=(s,d,h,ids)=>notices.push({id:s.id,d,h,ids}),tgEscolher=async()=>null;
+ alert=x=>alerts.push(x);
  function render(v){_agendaVistaObras=v;renderizarAgendaObras();} prepararAgendaObras();
  `});
  await page.evaluate(()=>render('semana'));
+ assert.equal(await page.locator('.agm-details').isVisible(),false);
+ await page.locator('.agm-head-select[data-agm-date="2026-12-16"]').click();
+ assert.match(await page.locator('.agm-details').innerText(),/OS-ONE/);
+ assert.match(await page.locator('.agm-details').innerText(),/CT-123/);
+ await page.locator('.agm-head-select[data-agm-date="2026-12-16"]').click();
+ assert.equal(await page.locator('.agm-details').isVisible(),false);
+ await page.locator('.agm-head-select[data-agm-date="2026-12-17"]').click();
+ assert.match(await page.locator('.agm-details').innerText(),/Sem ordens|OS-MULTI/);
+ await page.locator('#agendaObrasLabel').click();
+ assert.equal(await page.locator('.agm-details').isVisible(),false);
+ // Real desktop drag on the same day. Existing duration and assignment must survive.
+ const target=page.locator('.agm-cell[data-agm-cell-day="2026-12-16"][ondrop*="14:00"]');
+ await page.locator('.agm-main [data-agm-select="one"]').dragTo(target);
+ assert.deepEqual(await page.evaluate(()=>({data:jobs[1].data,hora:jobs[1].hora,duracao:jobs[1].duracao,tech:jobs[1].funcionarioId,saves,notice:notices[0]})),{data:'2026-12-16',hora:'14:00',duracao:45,tech:'t1',saves:1,notice:{id:'one',d:'2026-12-16',h:'15:15',ids:['t1']}});
+ // Restore fixture so the remaining regression checks retain their original expected values.
+ await page.evaluate(()=>{jobs[1].hora='15:15';render('semana')});
  assert.equal(await page.locator('.agm-span').count(),1);
  assert.match(await page.locator('.agm-span').innerText(),/CT-456 · CT-789/);
  assert.equal(await page.locator('.agm-main [data-agm-select="one"] .agenda-os-contract').innerText(),'N.º contrato: CT-123');

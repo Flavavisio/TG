@@ -46,7 +46,7 @@ test('fotos apenas quando permitidas, reabrir ficha não duplica menus e outros 
  }finally{w.close()}
 });
 test('versões da ficha coerentes no índice, login e cache',()=>{
- for(const file of ['index.html','login.html','sw.js'])for(const asset of ['tg-navigation.js?v=1.1.0-ficha-obra','tg-navigation.css?v=1.1.1-ficha-os','tg-entity-photos.js?v=1.0.1-ficha-obra','app-principal.js?v=20261216-agenda-contrato'])assert(fs.readFileSync(file,'utf8').includes(asset),file+' '+asset);
+ for(const file of ['index.html','login.html','sw.js'])for(const asset of ['tg-navigation.js?v=1.1.0-ficha-obra','tg-navigation.css?v=1.1.1-ficha-os','tg-entity-photos.js?v=1.0.1-ficha-obra','app-principal.js?v=20261216-agenda-horario'])assert(fs.readFileSync(file,'utf8').includes(asset),file+' '+asset);
 });
 
 test('ver folha nunca finaliza; submissões sem o botão do rodapé são ignoradas',()=>{

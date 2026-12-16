@@ -13329,6 +13329,7 @@ function _assistEstado(value) {
         }
         let _agendaVistaObras = 'semana';
         function _escolherVistaAgendaObras(vista) {
+            if(vista!==_agendaVistaObras)_agendaSelecaoModerna=null;
             const ref = new Date(_semanaAgenda || Date.now());
             const agora = new Date();
             if (vista === 'dia' && _agendaVistaObras !== 'dia') {
@@ -13359,6 +13360,7 @@ function _assistEstado(value) {
             renderizarAgendaObras();
         }
         function agendaObrasSemana(delta, hoje) {
+            _agendaSelecaoModerna=null;
             if (hoje) { _semanaAgenda = (_agendaVistaObras === 'dia' ? new Date().setHours(0, 0, 0, 0) : _segundaDaSemana(new Date()).getTime()); renderizarAgendaObras(); return; }
             if (_agendaVistaObras === 'mes') {
                 const d = new Date(_semanaAgenda || Date.now());
@@ -13474,19 +13476,25 @@ function _assistEstado(value) {
                 _novos.forEach(fid => _notificarFuncionario(fid, '🧾 Nova Ordem de Serviço atribuída', (_clienteTxtOS ? _clienteTxtOS + ' — ' : '') + (s.descricao ? s.descricao + ' — ' : '') + _quandoTxt + '.', s.adminId));
             }
         }
-        function agendaDrop(e, dataDia) {
+        function agendaDrop(e, dataDia, hora=null) {
             if (usuarioLogado?.role === 'funcionario' || document.getElementById('tgPainelTVOverlay')?.classList.contains('aberto')) return;
             e.preventDefault(); e.currentTarget.classList.remove('ag-drop');
             const id = _agendaDragId || (e.dataTransfer && e.dataTransfer.getData('text/plain'));
             _agendaDragId = null;
             if (!id) return;
-            const s = dados.servicos?.find(x => x.id === id); if (!s) return;
+            const s = dados.servicos?.find(x => x.id === id && x.adminId === _tenantId()); if (!s) return;
+            if (hora!==null && !/^([01]\d|2[0-3]):[0-5]\d$/.test(hora)) return;
+            if (hora!==null && (s.obraId && Number(s.duracaoDias)>1)) hora=null;
+            if (hora!==null && (['em andamento','pausa para almoço','terminado por hoje'].includes(s.status) ||
+                (dados.ponto||[]).some(p=>p.adminId===s.adminId && p.servicoId===s.id && p.entrada))) {
+                alert('Não é possível alterar o horário de uma OS que já foi iniciada.'); renderizarAgendaObras(); return;
+            }
             if (_osBloqueada(s)) { alert('OS concluída — destranque-a primeiro para a mover.'); renderizarAgendaObras(); return; }
-            if (s.data !== dataDia) {
+            if (s.data !== dataDia || (hora!==null && s.hora!==hora)) {
                 if (_bloquearSeAusenteEmOS([...(s.funcionariosIds || []), s.funcionarioId].filter(Boolean), dataDia)) { renderizarAgendaObras(); return; }
-                const antesData = s.data;
-                s.data = dataDia; guardarDados(dados);
-                _notificarAlteracaoOS(s, antesData, s.hora, [...(s.funcionariosIds || []), s.funcionarioId]);
+                const antesData = s.data, antesHora=s.hora;
+                s.data = dataDia; if(hora!==null)s.hora=hora; guardarDados(dados);
+                _notificarAlteracaoOS(s, antesData, antesHora, [...(s.funcionariosIds || []), s.funcionarioId]);
             }
             renderizarAgendaObras(); if (typeof renderizarServicos === 'function') renderizarServicos();
         }
@@ -13888,9 +13896,9 @@ function _assistEstado(value) {
                 const fim = inicio+dur;
                 return s.hora+' – '+String(Math.floor(fim/60)).padStart(2,'0')+':'+String(fim%60).padStart(2,'0');
             };
-            const drag = s => !_osBloqueada(s) && !(multi(s) && (dados.ponto||[]).some(p=>p.adminId===s.adminId && p.servicoId===s.id && p.entrada))
+            const drag = s => !_osBloqueada(s) && !(dados.ponto||[]).some(p=>p.adminId===s.adminId && p.servicoId===s.id && p.entrada) && !['em andamento','pausa para almoço','terminado por hoje'].includes(s.status)
                 ? `data-tg-agenda-drag draggable="true" ondragstart="agendaDragStart(event,${arg(s.id)})" ondragend="agendaDragEnd()"` : '';
-            const drop = (d,p,porPessoa=false) => `data-tg-agenda-drop ondragover="agendaDragOver(event)" ondragleave="agendaDragLeave(event)" ondrop="${porPessoa?'agendaDropGantt(event,'+arg(d)+','+(p?arg(p):'null')+')':'agendaDrop(event,'+arg(d)+')'}"`;
+            const drop = (d,p,porPessoa=false,hora=null) => `data-tg-agenda-drop ondragover="agendaDragOver(event)" ondragleave="agendaDragLeave(event)" ondrop="${porPessoa?'agendaDropGantt(event,'+arg(d)+','+(p?arg(p):'null')+(hora!==null?','+arg(hora):'')+')':'agendaDrop(event,'+arg(d)+(hora!==null?','+arg(hora):'')+')'}"`;
             const select = (s,d,p) => `data-agm-select="${esc(s.id)}" data-agm-dia="${esc(d||'')}" data-agm-pessoa="${esc(p||'')}"`;
             const add = d => `<button type="button" class="agm-add" aria-label="Criar OS em ${short(d)}" data-agm-add="${d}">+</button>`;
             const card = (s,d,p,compact=false) => {
@@ -13917,7 +13925,7 @@ function _assistEstado(value) {
                     ${dias.map((d,i)=>`<button type="button" class="agm-day-state" style="grid-column:${inicio+i+offset}" ${select(s,d,p)}>${badge(_agendaModernaEstado(s,d,p,hoje)).html}</button>`).join('')}
                 </div>`;
             }).join('');
-            const head = dates => dates.map((d,i)=>`<div class="agm-head${d===hoje?' agm-today':''}${i>=5?' agm-weekend':''}"><span>${nomes[i]}</span><b>${short(d)}</b>${d===hoje?'<small>Hoje</small>':''}${add(d)}</div>`).join('');
+            const head = dates => dates.map((d,i)=>`<div class="agm-head${d===hoje?' agm-today':''}${i>=5?' agm-weekend':''}"><button type="button" class="agm-date agm-head-select" data-agm-date="${d}" aria-pressed="false" aria-label="Resumo de ${esc(full(d))}"><span>${nomes[i]}</span><b>${short(d)}</b>${d===hoje?'<small>Hoje</small>':''}</button>${add(d)}</div>`).join('');
             let calendario='', label='', datasVista=[];
             if (vista==='gantt') {
                 datasVista=semana; label=short(semana[0])+' a '+short(semana[6]);
@@ -13948,14 +13956,14 @@ function _assistEstado(value) {
                 const timed=oss.filter(s=>!multi(s)&&s.hora&&datasVista.some(d=>inDay(s,d)));
                 const hours=timed.map(s=>Math.floor(_horaMin(s.hora)/60)).filter(h=>h>=0&&h<24);
                 const start=Math.min(8,...hours),end=Math.max(18,...hours);
-                const cell=(c,inner,extra='')=>`<div class="agm-cell${c.d===hoje?' agm-today':''} ${extra}" ${drop(c.d,c.p?.id,diaria)}>${inner}</div>`;
+                const cell=(c,inner,extra='',hora=null)=>`<div class="agm-cell${c.d===hoje?' agm-today':''} ${extra}" data-agm-cell-day="${c.d}" ${drop(c.d,c.p?.id,diaria,hora)}>${inner}</div>`;
                 calendario=`<div class="agm-board agm-time${diaria?' agm-daily':''}" style="--agm-cols:${Math.max(1,cols.length)}"><div class="agm-row"><div class="agm-head agm-axis"></div>${diaria?cols.map(({p})=>`<div class="agm-head"><b>${esc(p.nome)}</b>${add(dataRef)}</div>`).join(''):head(semana)}</div>
                 ${diaria?'':grid(semana,oss,null,true)}
                 <div class="agm-row"><div class="agm-axis">Sem hora</div>${cols.map(c=>cell(c,feriasDoDia(c.d,c.p?.id)+jobsFor(c).filter(s=>diaria?(multi(s)||!s.hora):(!multi(s)&&!s.hora)).map(s=>card(s,c.d,c.p?.id)).join(''))).join('')}</div>`;
                 const now=new Date(), nowHour=now.getHours(), nowMinute=now.getMinutes();
                 for(let h=start;h<=end;h++) {
                     const current=datasVista.includes(hoje)&&h===nowHour;
-                    calendario+=`<div class="agm-row"><div class="agm-axis">${String(h).padStart(2,'0')}:00${current?`<small class="agm-now">${String(h).padStart(2,'0')}:${String(nowMinute).padStart(2,'0')}</small>`:''}</div>${cols.map(c=>cell(c,jobsFor(c).filter(s=>!multi(s)&&s.hora&&Math.floor(_horaMin(s.hora)/60)===h).map(s=>card(s,c.d,c.p?.id)).join(''),current&&c.d===hoje?'agm-current-hour':'')).join('')}</div>`;
+                    calendario+=`<div class="agm-row"><div class="agm-axis">${String(h).padStart(2,'0')}:00${current?`<small class="agm-now">${String(h).padStart(2,'0')}:${String(nowMinute).padStart(2,'0')}</small>`:''}</div>${cols.map(c=>cell(c,jobsFor(c).filter(s=>!multi(s)&&s.hora&&Math.floor(_horaMin(s.hora)/60)===h).map(s=>card(s,c.d,c.p?.id)).join(''),current&&c.d===hoje?'agm-current-hour':'',String(h).padStart(2,'0')+':00')).join('')}</div>`;
                 }
                 calendario+='</div>';
             }
@@ -13963,13 +13971,24 @@ function _assistEstado(value) {
             const semData=oss.filter(s=>!s.data);
             if(semData.length) calendario+=`<details class="agm-unscheduled"><summary>Por agendar (${semData.length})</summary><div>${semData.map(s=>card(s,'',null)).join('')}</div></details>`;
             const account=_tenantId();
+            const markDay=d=>cont.querySelectorAll('[data-agm-date]').forEach(el=>{
+                el.classList.toggle('agm-selected-date',!!d && el.dataset.agmDate===d);
+                if(el.matches('.agm-date')) el.setAttribute('aria-pressed',String(!!d && el.dataset.agmDate===d));
+            });
+            const closeDetails=()=>{
+                _agendaSelecaoModerna=null;
+                const panel=cont.querySelector('.agm-details');
+                if(panel) panel.hidden=true;
+                markDay(null);
+            };
             const renderDetails=(id,d,p)=> {
                 const panel=cont.querySelector('.agm-details'); if(!panel)return;
                 const s=oss.find(x=>x.id===id && (!d||inDay(x,d)));
-                _agendaSelecaoModerna={account,id:s?.id||null,dia:d,pessoa:p};
+                _agendaSelecaoModerna={account,vista,id:s?.id||null,dia:d,pessoa:p};
+                markDay(d);
                 const diaJobs=d?oss.filter(x=>inDay(x,d)).sort(_ordenarPorHora):[];
                 panel.innerHTML=`<div class="agm-detail-head"><strong>${d?esc(full(d)):'Detalhes da intervenção'}</strong><button type="button" data-agm-close aria-label="Fechar detalhes">×</button></div>`+
-                    (!s?(diaJobs.length?diaJobs.map(x=>card(x,d,null)).join(''):'<p>Seleciona uma OS para consultar os detalhes.</p>'):
+                    (!s?(diaJobs.length?diaJobs.map(x=>card(x,d,null)).join(''):'<p>Sem ordens de serviço neste dia.</p>'):
                     `<h3>${esc(_tipoOSResumoDetalhado(s))}</h3><dl><dt>Ordem de serviço</dt><dd>${esc(s.numeroRegisto||'—')}</dd><dt>Cliente</dt><dd>${esc(_nomeClienteOS(s.clienteId))}</dd><dt>Local da instalação</dt><dd>${esc(_agendaLocalInstalacao(s))}</dd>${_agendaContratoTexto(s)?`<dt>Contrato</dt><dd>${_agendaContratoHTML(s)}</dd>`: ''}<dt>Responsáveis</dt><dd>${esc(team(s))}</dd><dt>Planeamento</dt><dd>${s.data?esc(short(s.data)+(multi(s)?' – '+short(_osFimPlaneado(s.data,s.duracaoDias))+' · '+s.duracaoDias+' dias':'')):'Por agendar'} ${!multi(s)?esc(tempo(s)):''}</dd></dl>
                     ${badge(_agendaModernaEstado(s,d,p,hoje)).html}
                     ${conflitos.has(s.id)?'<p class="agm-alert">Conflito no planeamento</p>':''}
@@ -13977,23 +13996,33 @@ function _assistEstado(value) {
                 panel.querySelector('[data-agm-open]')?.addEventListener('click',()=>abrirVerOS(s.id));
                 panel.querySelector('[data-agm-edit]')?.addEventListener('click',()=>abrirModal('servico',s.id));
                 panel.querySelector('[data-agm-assign]')?.addEventListener('click',()=>abrirEditarAtribuidosOS(s.id));
-                panel.querySelector('[data-agm-close]')?.addEventListener('click',()=>{_agendaSelecaoModerna={account,id:null,dia:null,pessoa:null,closed:true};panel.hidden=true;});
+                panel.querySelector('[data-agm-close]')?.addEventListener('click',closeDetails);
                 panel.hidden=false;
             };
-            cont.innerHTML=`<div class="agm-layout"><div class="agm-main">${calendario}</div><aside class="agm-details" aria-label="Detalhes da intervenção"></aside></div>`;
-            const old=_agendaSelecaoModerna?.account===account?_agendaSelecaoModerna:null;
-            const day=old&&datasVista.includes(old.dia)?old.dia:datasVista.includes(hoje)?hoje:datasVista[0];
-            const selected=old&&oss.find(s=>s.id===old.id&&(old.dia?inDay(s,day):!s.data));
-            renderDetails(selected?.id||null,selected&&!selected.data?'':day,selected&&['dia','gantt'].includes(vista)?old.pessoa:null);
-            if(old?.closed){cont.querySelector('.agm-details').hidden=true;_agendaSelecaoModerna=old;}
+            cont.innerHTML=`<div class="agm-layout"><div class="agm-main">${calendario}</div><aside class="agm-details" aria-label="Detalhes da intervenção" hidden></aside></div>`;
+            const old=_agendaSelecaoModerna?.account===account && _agendaSelecaoModerna.vista===vista?_agendaSelecaoModerna:null;
+            if(old && (datasVista.includes(old.dia) || (!old.dia && oss.some(s=>s.id===old.id&&!s.data)))) {
+                const selected=oss.find(s=>s.id===old.id&&(old.dia?inDay(s,old.dia):!s.data));
+                renderDetails(selected?.id||null,old.dia,selected?old.pessoa:null);
+            } else closeDetails();
+            if(cont._agmOutsideClick) document.removeEventListener('click',cont._agmOutsideClick,true);
+            cont._agmOutsideClick=e=>{if(!cont.contains(e.target))closeDetails();};
+            document.addEventListener('click',cont._agmOutsideClick,true);
             cont.onclick=e=>{
                 const el=e.target.closest('[data-agm-select],[data-agm-date],[data-agm-add]');
-                if(!el||!cont.contains(el))return;
+                if(!el||!cont.contains(el)){
+                    if(!e.target.closest('.agm-details'))closeDetails();
+                    return;
+                }
                 if(el.hasAttribute('data-agm-add'))novaOSNoDia(el.dataset.agmAdd);
-                else if(el.hasAttribute('data-agm-date'))renderDetails(null,el.dataset.agmDate,null);
+                else if(el.hasAttribute('data-agm-date')){
+                    const d=el.dataset.agmDate;
+                    if(_agendaSelecaoModerna?.dia===d && !_agendaSelecaoModerna.id)closeDetails();
+                    else renderDetails(null,d,null);
+                }
                 else renderDetails(el.dataset.agmSelect,el.dataset.agmDia,el.dataset.agmPessoa||null);
             };
-            cont.onkeydown=e=>{if((e.key==='Enter'||e.key===' ')&&e.target.matches('[role="button"][data-agm-select]')){e.preventDefault();e.target.click();}};
+            cont.onkeydown=e=>{if(e.key==='Escape'){closeDetails();return;}if((e.key==='Enter'||e.key===' ')&&e.target.matches('[role="button"][data-agm-select]')){e.preventDefault();e.target.click();}};
         }
         function renderizarAgendaObras() {
             const cont = document.getElementById('agendaObrasConteudo');
@@ -14018,6 +14047,8 @@ function _assistEstado(value) {
                 return;
             }
             cont.onclick = null; cont.onkeydown = null;
+            if(cont._agmOutsideClick){document.removeEventListener('click',cont._agmOutsideClick,true);cont._agmOutsideClick=null;}
+            _agendaSelecaoModerna=null;
 
             if (_agendaVistaObras === 'mes') { renderAgendaMes(cont, oss, hojeStr, conflitos, readOnly, feriasDoDia); return; }
             if (_agendaVistaObras === 'gantt') { renderAgendaGantt(cont, oss, hojeStr, conflitos, readOnly, feriasDoDia); return; }
@@ -14172,13 +14203,19 @@ function _assistEstado(value) {
         // ADICIONAR essa pessoa (mantém quem já lá estava) ou PASSAR a OS para ela (substitui o
         // responsável) — só quando é a mesma pessoa (só está a mudar de dia) é que não pergunta
         // nada, não há ambiguidade nenhuma nesse caso.
-        async function agendaDropGantt(e, dataDia, pessoaId) {
+        async function agendaDropGantt(e, dataDia, pessoaId, hora=null) {
             if (usuarioLogado?.role === 'funcionario' || document.getElementById('tgPainelTVOverlay')?.classList.contains('aberto')) return;
             e.preventDefault(); e.currentTarget.classList.remove('ag-drop');
             const id = _agendaDragId || (e.dataTransfer && e.dataTransfer.getData('text/plain'));
             _agendaDragId = null;
             if (!id) return;
-            const s = dados.servicos?.find(x => x.id === id); if (!s) return;
+            const s = dados.servicos?.find(x => x.id === id && x.adminId === _tenantId()); if (!s) return;
+            if (hora!==null && !/^([01]\d|2[0-3]):[0-5]\d$/.test(hora)) return;
+            if (hora!==null && (s.obraId && Number(s.duracaoDias)>1)) hora=null;
+            if (hora!==null && (['em andamento','pausa para almoço','terminado por hoje'].includes(s.status) ||
+                (dados.ponto||[]).some(p=>p.adminId===s.adminId && p.servicoId===s.id && p.entrada))) {
+                alert('Não é possível alterar o horário de uma OS que já foi iniciada.'); renderizarAgendaObras(); return;
+            }
             if (_osBloqueada(s)) { alert('OS concluída — destranque-a primeiro para a mover.'); renderizarAgendaObras(); return; }
             const atribuidosAntes = [...(s.funcionariosIds || []), s.funcionarioId].filter(Boolean);
             const jaEstaAtribuido = pessoaId && atribuidosAntes.includes(pessoaId);
@@ -14198,8 +14235,9 @@ function _assistEstado(value) {
             }
 
             if (pessoaId && _bloquearSeAusenteEmOS([pessoaId], dataDia)) { renderizarAgendaObras(); return; }
-            const antesData = s.data;
+            const antesData = s.data, antesHora=s.hora;
             let mudou = false;
+            if(hora!==null && s.hora!==hora){s.hora=hora;mudou=true;}
             if (s.data !== dataDia) { s.data = dataDia; mudou = true; }
             if (pessoaId && !jaEstaAtribuido) {
                 if (modo === 'adicionar') {
@@ -14214,7 +14252,7 @@ function _assistEstado(value) {
             if (!pessoaId) { s.funcionarioId = null; s.funcionariosIds = []; mudou = true; } // largou em "Sem responsável" — desatribui
             if (mudou) {
                 guardarDados(dados);
-                _notificarAlteracaoOS(s, antesData, s.hora, [...new Set([...atribuidosAntes, ...(pessoaId ? [pessoaId] : [])])]);
+                _notificarAlteracaoOS(s, antesData, antesHora, atribuidosAntes);
             }
             renderizarAgendaObras(); if (typeof renderizarServicos === 'function') renderizarServicos();
         }

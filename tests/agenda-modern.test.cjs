@@ -18,6 +18,11 @@ test('four agenda views preserve daily and per-technician states, selection and 
  function render(v){_agendaVistaObras=v;_renderAgendaModerna(document.getElementById('agendaObrasConteudo'),jobs,getDataHoje(),new Set(),pessoas,()=> '');}
  `);
  w.render('semana');
+ assert.equal(q('.agm-details').hidden,true);
+ q('.agm-head-select[data-agm-date="2026-12-16"]').click();
+ assert.match(q('.agm-details').textContent,/OS-ONE/);
+ q('.agm-head-select[data-agm-date="2026-12-16"]').click();
+ assert.equal(q('.agm-details').hidden,true);
  assert.equal(qa('.agm-span').length,1);
  assert.match(q('.agm-span').textContent,/Contratos da instalação: CT-456 · CT-789/);
  assert.doesNotMatch(q('.agm-span').textContent,/SECRET|OLD/);
