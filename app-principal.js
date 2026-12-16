@@ -6712,28 +6712,52 @@ function _assistEstado(value) {
             const _modalElVerOs = document.querySelector('#modalGenericoOverlay .modal');
             if (_modalElVerOs) _modalElVerOs.style.maxWidth = '860px'; // mesma largura do "Ver Obra" — evita saltos ao alternar entre os dois
             const _mapaInfoVerOs = _osMapaInfo(os.clienteId, os.morada, os.localId);
+            const obraAssociada = os.obraId ? (dados.obras || []).find(o => o.id === os.obraId && o.adminId === os.adminId && o.clienteId === os.clienteId) : null;
+            const localId = os.localId !== undefined ? os.localId : obraAssociada?.localId;
+            const local = localId ? (dados.locais || []).find(l => l.id === localId && l.adminId === os.adminId && l.clienteId === os.clienteId && !l.apagadoSuperAdmin) : null;
+            const nomeLocal = localId ? local?.nome || 'Instalação indisponível' : 'Sede';
+            const idsEquipa = os.funcionariosIds?.length ? os.funcionariosIds : [os.funcionarioId].filter(Boolean);
+            const nomesEquipa = idsEquipa.map(id => typeof obterNomeFuncionario === 'function' ? obterNomeFuncionario(id) : '').filter(Boolean).join(', ') || 'Sem responsável';
+            const estados = {'pendente':'Pendente','em andamento':'Em curso','concluído':'Concluída','cancelado':'Cancelada','pausa para almoço':'Pausa para almoço','em pausa':'Em pausa'};
+            const estado = os.status || 'pendente';
+            const agendamento = os.data ? os.data.split('-').reverse().join('/') + (os.hora ? ' · ' + os.hora : '') : 'Por agendar';
+            const express = expressAtivo(adminDoUtilizador());
+            delete overlay.dataset.obraAtual;
             campos.innerHTML = `
-                ${window.TGPassport?.osButton(os) || ''}
-                ${typeof _contratosInstalacaoHTML === 'function' ? _contratosInstalacaoHTML(os) : ''}
-                ${globalThis.TGUnsuccessfulVisits?.panel(os) || ''}
-                ${os.morada ? `<div style="margin-bottom:12px;color:#334155;font-size:.88rem;"><i class="fas fa-location-dot" style="color:#94a3b8;"></i> ${escapeHtmlSimples(os.morada)} ${_mapaInfoVerOs ? `<a href="${_mapaInfoVerOs.url}" target="_blank" rel="noopener" title="${_mapaInfoVerOs.exato ? 'Ver pin exato no mapa' : 'Ver morada no mapa (aproximado)'}" style="color:${_mapaInfoVerOs.exato ? '#16a34a' : '#dc2626'};margin-left:4px;"><i class="fas fa-map-location-dot"></i></a>` : ''}</div>` : ''}
-                <div style="display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap;">
-                    <button type="button" class="btn btn-sm" id="verOsBtnFolhas" onclick="_verOsMostrar('${osId}','folhas')" style="flex:1;min-width:110px;background:#0ea5e9;color:#fff;"><i class="fas fa-clipboard-list"></i> Folhas de obra</button>
-                    <button type="button" class="btn btn-sm" id="verOsBtnRelatorios" onclick="_verOsMostrar('${osId}','relatorios')" style="flex:1;min-width:110px;background:#f1f5f9;color:#334155;"><i class="fas fa-file-signature"></i> Relatórios</button>
-                    ${expressAtivo(adminDoUtilizador()) ? '' : `
-                    <button type="button" class="btn btn-sm" id="verOsBtnMateriais" onclick="_verOsMostrar('${osId}','materiais')" style="flex:1;min-width:110px;background:#f1f5f9;color:#334155;"><i class="fas fa-boxes-stacked"></i> Materiais</button>
-                    <button type="button" class="btn btn-sm" id="verOsBtnChecklist" onclick="_verOsMostrar('${osId}','checklist')" style="flex:1;min-width:110px;background:#f1f5f9;color:#334155;"><i class="fas fa-clipboard-check"></i> Checklist</button>
-                    <button type="button" class="btn btn-sm" id="verOsBtnFotos" onclick="_verOsMostrar('${osId}','fotos')" style="flex:1;min-width:110px;background:#f1f5f9;color:#334155;"><i class="fas fa-camera"></i> Fotos${(os.fotos || []).length ? ' (' + os.fotos.length + ')' : ''}</button>
-                    `}
-                    ${_podeGerirRegisto(os) ? `<button type="button" class="btn btn-sm btn-danger" onclick="excluirEntidade('servico','${os.id}').then(apagada => { if (apagada && this.isConnected) _fecharModalGenerico(); })"><i class="fas fa-trash"></i> Apagar OS</button>` : ''}
+                <div class="tgn-work-meta">
+                    <div><strong>Cliente</strong><span>${escapeHtmlSimples(obterNomeCliente(os.clienteId) || '—')}</span></div>
+                    <div><strong>Local da instalação</strong><span>${escapeHtmlSimples(nomeLocal)}</span></div>
+                    <div><strong>Equipa atribuída</strong><span>${escapeHtmlSimples(nomesEquipa)}</span></div>
+                    <div><strong>Morada</strong><span>${escapeHtmlSimples(os.morada || '—')} ${_mapaInfoVerOs ? `<a href="${_mapaInfoVerOs.url}" target="_blank" rel="noopener" title="${_mapaInfoVerOs.exato ? 'Ver pin exato no mapa' : 'Ver morada no mapa (aproximado)'}"><i class="fas fa-map-location-dot"></i></a>` : ''}</span></div>
+                    <div><strong>Estado</strong><span data-tgn-work-state="${escapeHtmlSimples(estado)}">${escapeHtmlSimples(estados[estado] || estado)}</span></div>
+                    <div><strong>Agendamento</strong><span>${escapeHtmlSimples(agendamento)}</span></div>
+                    ${(typeof _contratosInstalacaoHTML === 'function' ? _contratosInstalacaoHTML(os) : '') || '<div><strong>N.º do contrato</strong><span>—</span></div>'}
                 </div>
-                <div id="verOsConteudo"></div>
-                <div data-survey-os-slot="${escapeHtmlSimples(os.id)}"></div>
+                ${globalThis.TGUnsuccessfulVisits?.panel(os) || ''}
+                <div class="tgn-work-layout" data-readonly="true" data-active-tab="resumo">
+                 <div class="tgn-work-tabs" role="group" aria-label="Menu da ordem de serviço">
+                    <button type="button" class="btn btn-sm" id="verOsBtnResumo" onclick="_verOsMostrar('${osId}','resumo')" aria-pressed="true"><i class="fas fa-file-lines"></i> Resumo</button>
+                    <button type="button" class="btn btn-sm" id="verOsBtnFolhas" onclick="_verOsMostrar('${osId}','folhas')"><i class="fas fa-clipboard-list"></i> Folhas de obra</button>
+                    <button type="button" class="btn btn-sm" id="verOsBtnRelatorios" onclick="_verOsMostrar('${osId}','relatorios')"><i class="fas fa-file-signature"></i> Relatórios</button>
+                    ${express ? '' : `
+                    <button type="button" class="btn btn-sm" id="verOsBtnMateriais" onclick="_verOsMostrar('${osId}','materiais')"><i class="fas fa-boxes-stacked"></i> Materiais</button>
+                    <button type="button" class="btn btn-sm" id="verOsBtnChecklist" onclick="_verOsMostrar('${osId}','checklist')"><i class="fas fa-clipboard-check"></i> Checklist</button>
+                    <button type="button" class="btn btn-sm" id="verOsBtnFotos" onclick="_verOsMostrar('${osId}','fotos')"><i class="fas fa-camera"></i> Fotografias${(os.fotos || []).length ? ' (' + os.fotos.length + ')' : ''}</button>
+                    `}
+                 </div>
+                 <div id="verOsPainel">
+                    <div id="verOsConteudo"></div>
+                    <div data-survey-os-slot="${escapeHtmlSimples(os.id)}"></div>
+                 </div>
+                </div>
             `;
-            if (form) form.onsubmit = e => { e.preventDefault(); _fecharModalGenerico(); };
-            const _bgVerOs = document.querySelector('#modalGenericoOverlay .modal-actions .btn-success'); if (_bgVerOs) { _bgVerOs.style.display = ''; _bgVerOs.innerHTML = '<i class="fas fa-check"></i> Finalizar'; }
+            const _bgVerOs = document.querySelector('#modalGenericoOverlay .modal-actions .btn-success');
+            if (form) form.onsubmit = e => { e.preventDefault(); if (_bgVerOs && e.submitter === _bgVerOs) _fecharModalGenerico(); };
+            if (_bgVerOs) { _bgVerOs.style.display = ''; _bgVerOs.textContent = 'Fechar'; }
+            const _cancelarVerOs = document.querySelector('#modalGenericoOverlay .modal-actions button[type="button"]');
+            if (_cancelarVerOs) _cancelarVerOs.textContent = 'Fechar';
             overlay.classList.add('open', 'modal-veros');
-            _verOsMostrar(osId, 'folhas');
+            _verOsMostrar(osId, 'resumo');
             window.TGOSSurveys?.mountOS?.();
         }
         function _saldosPlanoOS(os) {
@@ -7005,16 +7029,37 @@ function _assistEstado(value) {
             const os = dados.servicos?.find(s => s.id === osId); if (!os) return;
             const cont = document.getElementById('verOsConteudo');
             if (!cont) return;
+            const btnResumo = document.getElementById('verOsBtnResumo');
+            const layout = cont.closest('.tgn-work-layout');
+            if (layout) layout.dataset.activeTab = aba;
             const btnFolhas = document.getElementById('verOsBtnFolhas');
             const btnRelatorios = document.getElementById('verOsBtnRelatorios');
             const btnMateriais = document.getElementById('verOsBtnMateriais');
             const btnChecklist = document.getElementById('verOsBtnChecklist');
             const btnFotos = document.getElementById('verOsBtnFotos');
-            [['folhas', btnFolhas], ['relatorios', btnRelatorios], ['materiais', btnMateriais], ['checklist', btnChecklist], ['fotos', btnFotos]].forEach(([chave, btn]) => {
+            [['resumo', btnResumo], ['folhas', btnFolhas], ['relatorios', btnRelatorios], ['materiais', btnMateriais], ['checklist', btnChecklist], ['fotos', btnFotos]].forEach(([chave, btn]) => {
                 if (!btn) return;
                 btn.style.background = aba === chave ? '#0ea5e9' : '#f1f5f9';
                 btn.style.color = aba === chave ? '#fff' : '#334155';
+                btn.setAttribute('aria-pressed', String(aba === chave));
             });
+            if (aba === 'resumo') {
+                const folhas = (dados.folhasObra || []).filter(f => f.servicoId === osId && f.adminId === os.adminId);
+                const relat = (dados.relatoriosEspecialidade || []).filter(r => r.servicoId === osId && r.adminId === os.adminId);
+                const total = typeof _horasContabilizadasOSPorPessoa === 'function'
+                    ? Object.values(_horasContabilizadasOSPorPessoa(osId)).reduce((acc,h) => acc + (Number(h) || 0), 0)
+                    : folhas.reduce((acc,f) => acc + (Number(f.horasTrabalhadas) || 0), 0);
+                const horas = typeof _formatarTempoTrabalhado === 'function' ? _formatarTempoTrabalhado(total) : total.toFixed(2) + ' h';
+                const metrics = [['fa-clipboard-list','Folhas registadas',folhas.length,'folhas'],['fa-clock','Horas trabalhadas',horas,''],['fa-file-signature','Relatórios assinados',relat.filter(r => !r.rascunho).length,'relatorios']];
+                if (btnFotos) metrics.push(['fa-camera','Fotografias',(os.fotos || []).length,'fotos']);
+                cont.innerHTML = `<section class="tgn-work-summary"><h3>Resumo da ordem de serviço</h3>
+                    ${os.descricao ? `<div class="tgn-os-description"><strong>Trabalho a realizar</strong><p>${escapeHtmlSimples(os.descricao)}</p></div>` : ''}
+                    <div class="tgn-work-kpis">${metrics.map(([icon,label,value,target]) => `<div><span><i class="fas ${icon}" aria-hidden="true"></i> ${label}</span><strong>${escapeHtmlSimples(String(value))}</strong>${target ? `<button type="button" class="tgn-work-kpi-link" onclick="_verOsMostrar('${osId}','${target}')">Consultar <i class="fas fa-chevron-right" aria-hidden="true"></i></button>` : ''}</div>`).join('')}</div>
+                    ${window.TGPassport?.osButton(os) || ''}
+                    ${_podeGerirRegisto(os) ? `<div class="tgn-os-danger"><button type="button" class="btn btn-sm btn-danger" onclick="excluirEntidade('servico','${os.id}').then(apagada => { if (apagada && this.isConnected) _fecharModalGenerico(); })"><i class="fas fa-trash"></i> Apagar OS</button></div>` : ''}
+                </section>`;
+                return;
+            }
             if (aba === 'fotos') {
                 cont.innerHTML = `
                     <p class="help-text" style="margin-bottom:10px;">Fotos tiradas com o telemóvel ou carregadas da galeria, ligadas a esta OS. Ficam sempre comprimidas antes de guardar, para ocupar pouco espaço.</p>
