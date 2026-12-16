@@ -12974,6 +12974,17 @@ function _assistEstado(value) {
         // A agenda e os painéis visíveis verificam as versões das tabelas a cada 2 s.
         // Os outros ecrãs mantêm o intervalo de 30 s.
         let _dadosPollEmCurso = false, _dadosPollUltima = 0, _dadosPollIdentidade = '', _dadosPollGeracao = 0;
+        let _agendaPollPendente = false;
+        function _agendaPollVisivel() {
+            if (!['admin', 'subadmin', 'encarregado', 'funcionario'].includes(usuarioLogado?.role)) return false;
+            const agenda = document.getElementById('secao-agenda-obras');
+            return !!agenda && (agenda.classList.contains('active') || agenda.style.display === 'block');
+        }
+        function _solicitarAtualizacaoAgenda() {
+            if (!_agendaPollVisivel() || document.hidden) return;
+            _agendaPollPendente = true;
+            if (_dadosPollTimer) void _pollDadosGerais(true);
+        }
         function _painelAtividadeVisivel() {
             if (!['admin', 'subadmin', 'encarregado'].includes(usuarioLogado?.role)) return false;
             const central = document.getElementById('secao-dashboard-central');
@@ -12993,7 +13004,8 @@ function _assistEstado(value) {
             if (_dadosPollIdentidade !== identidade) {
                 _dadosPollIdentidade = identidade; _ultimasVersoesPorTabela = {}; _ultimaVersaoConhecida = null; _dadosPollUltima = 0;
             }
-            const intervalo = _painelAtividadeVisivel() ? 2000 : 30000;
+            const atualizarAgenda = _agendaPollPendente && _agendaPollVisivel();
+            const intervalo = atualizarAgenda || _painelAtividadeVisivel() ? 2000 : 30000;
             if (!urgente && Date.now() - _dadosPollUltima < intervalo) return;
             _dadosPollUltima = Date.now();
             _dadosPollEmCurso = true;
@@ -13015,6 +13027,19 @@ function _assistEstado(value) {
                     });
                     if (atualizados) renderizarTudo();
                     return;
+                }
+                // Ao abrir/retomar a Agenda, confirmar as OS e picagens mesmo sem
+                // alteração de versão: a cache poderá estar desatualizada.
+                if (atualizarAgenda) {
+                    _agendaPollPendente = false;
+                    const resultados = await Promise.allSettled(['servicos', 'ponto'].map(col => carregarTabelaEspecifica(col, true)));
+                    const falha = resultados.find(r => r.status === 'rejected');
+                    if (falha) throw falha.reason;
+                    if (mesmaConta()) {
+                        if (document.querySelector('.modal-overlay.open')) _agendaPollPendente = true;
+                        else if (_agendaPollVisivel()) renderizarAgendaObras();
+                    }
+                    return; // A verificação normal de versões continua no próximo ciclo.
                 }
                 const tabelasMudaram = await _tabelasQueMudaram();
                 if (!mesmaConta()) return;
@@ -13043,11 +13068,18 @@ function _assistEstado(value) {
                 if (mesmaConta()) renderizarTudo();
             } catch (e) {
                 // Retry failed reads on the next tick; never consume an unconfirmed version.
-                if (mesmaConta()) { _ultimasVersoesPorTabela = versoesAntes; _ultimaVersaoConhecida = versaoAntes; }
+                if (mesmaConta()) {
+                    _ultimasVersoesPorTabela = versoesAntes; _ultimaVersaoConhecida = versaoAntes;
+                    if (atualizarAgenda) _agendaPollPendente = true;
+                }
                 console.warn('Poll de dados gerais falhou:', e);
             } finally { _dadosPollEmCurso = false; }
         }
-        function _retomarPollDadosGerais() { if (_dadosPollTimer) void _pollDadosGerais(true); }
+        function _retomarPollDadosGerais() {
+            if (!_dadosPollTimer || document.hidden) return;
+            if (_agendaPollVisivel()) _solicitarAtualizacaoAgenda();
+            else void _pollDadosGerais(true);
+        }
         function iniciarPollDadosGerais() {
             if (_dadosPollTimer || !usuarioLogado) return;
             _dadosPollTimer = setInterval(() => { void _pollDadosGerais(); }, 2000);
@@ -13064,6 +13096,7 @@ function _assistEstado(value) {
         function pararPollDadosGerais() {
             if (_dadosPollTimer) clearInterval(_dadosPollTimer);
             _dadosPollTimer = null; _dadosPollUltima = 0; _dadosPollIdentidade = ''; _dadosPollGeracao++;
+            _agendaPollPendente = false;
             _ultimasVersoesPorTabela = {}; _ultimaVersaoConhecida = null;
             document.removeEventListener('visibilitychange', _retomarPollDadosGerais);
             window.removeEventListener('focus', _retomarPollDadosGerais);
@@ -37007,6 +37040,7 @@ window._relPrefill = function(msg){
             }
             if (nome === 'agenda-obras') {
                 prepararAgendaObras();
+                _solicitarAtualizacaoAgenda();
                 setTimeout(() => {
                     const hojeCol = document.querySelector('#secao-agenda-obras .agenda-hoje');
                     if (hojeCol) hojeCol.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
