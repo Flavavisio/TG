@@ -165,3 +165,18 @@ body.tg-nexus #secao-contratos td:nth-child(8),body.tg-nexus #secao-contratos td
 
 /* The management home uses its existing shortcuts without a second favourites menu. */
 body.tg-favoritos-ocultos #homeFavoritos,body.tg-favoritos-ocultos #favoritosBar,body.tg-favoritos-ocultos .tg-fav-star{display:none!important}
+
+/* Christmas snow: purely decorative, only on the Nexus home screen. */
+#nxSeasonalSnow{display:none}
+body.tg-nexus #tgHome>#nxSeasonalSnow{display:block;position:fixed;inset:72px 0 0;z-index:2;overflow:hidden;pointer-events:none;user-select:none;contain:strict}
+body.tg-nexus.com-sidebar #tgHome>#nxSeasonalSnow{left:228px}
+body.tg-nexus.com-sidebar.tg-sidebar-collapsed #tgHome>#nxSeasonalSnow{left:72px}
+#nxSeasonalSnow span{position:absolute;top:-18px;left:var(--flake-x);font-size:var(--flake-size);line-height:1;color:#fff;text-shadow:0 0 2px #7597b9,0 1px 3px #8ca4bc;opacity:.72;animation:nxSeasonalFall var(--flake-duration) var(--flake-delay) linear infinite;pointer-events:none}
+#nxSeasonalSnow span::before{content:"❄"}
+#nxSeasonalSnow span:nth-child(3n)::before{content:"•"}
+@keyframes nxSeasonalFall{from{transform:translate3d(0,0,0) rotate(0deg)}to{transform:translate3d(var(--flake-drift),100vh,0) rotate(140deg)}}
+@media(max-width:900px){
+    body.tg-nexus.com-sidebar #tgHome>#nxSeasonalSnow,body.tg-nexus.com-sidebar.tg-sidebar-collapsed #tgHome>#nxSeasonalSnow{left:0}
+    #nxSeasonalSnow span:nth-child(n+11){display:none}
+}
+@media(prefers-reduced-motion:reduce),print{body.tg-nexus #tgHome>#nxSeasonalSnow{display:none!important}#nxSeasonalSnow span{animation:none}}
