@@ -17066,7 +17066,9 @@ function _assistEstado(value) {
             const obra = (dados.obras || []).find(o => o.id === obraId); if (!obra) return;
             document.getElementById('modalGenericoOverlay').dataset.obraAtual = obraId;
             document.getElementById('modalGenericoOverlay').classList.add('open');
-            const estLabel = e => e === 'concluida' ? 'Concluída' : e === 'suspensa' ? 'Suspensa' : e === 'preparacao' ? 'Preparação' : 'Ativa';
+            const estLabel = e => e === 'concluida' ? 'Concluída' : e === 'suspensa' ? 'Suspensa' : e === 'preparacao' ? 'Preparação' : e === 'pausa para almoço' ? 'Pausa para almoço' : 'Ativa';
+            const local = obra.localId ? (dados.locais || []).find(l => l.id === obra.localId && l.adminId === obra.adminId && l.clienteId === obra.clienteId && !l.apagadoSuperAdmin) : null;
+            const nomeLocal = obra.localId ? local?.nome || 'Instalação indisponível' : 'Sede';
             const horas = totalHorasObra(obraId);
             const _obrasAv = obrasAvancadoAtivo(dados.administradores?.find(a => a.id === obra.adminId));
             const _emAtraso = _obrasAv && obra.dataFimPrevista && obra.estado !== 'concluida' && obra.dataFimPrevista < getDataHoje();
@@ -17075,14 +17077,15 @@ function _assistEstado(value) {
             document.getElementById('modalGenericoTitulo').innerHTML = '<i class="fas fa-building-shield"></i> ' + escapeHtmlSimples(obra.nome);
             document.getElementById('modalGenericoCampos').innerHTML = `
                 ${_emAtraso ? `<div style="background:#fef2f2;border:1px solid #fecaca;color:#991b1b;border-radius:8px;padding:8px 12px;margin-bottom:12px;font-size:.85rem;"><i class="fas fa-triangle-exclamation"></i> Obra em atraso — fim previsto era ${obra.dataFimPrevista.split('-').reverse().join('/')}.</div>` : ''}
-                ${typeof _contratosInstalacaoHTML === 'function' ? _contratosInstalacaoHTML(obra) : ''}
-                <div style="display:flex;flex-wrap:wrap;gap:16px;margin-bottom:14px;">
-                    <div><strong>Cliente:</strong> ${obra.clienteId ? obterNomeCliente(obra.clienteId) : '—'}</div>
-                    <div><strong>Atribuídos:</strong> ${_nomesAtribuidosObraColorido(obra)}</div>
-                    <div><strong>Morada:</strong> ${_moradaCompletaObra(obra)}</div>
-                    <div><strong>Estado:</strong> ${estLabel(obra.estado)}</div>
-                    <div><strong>Total de horas:</strong> ${_formatarTempoTrabalhado(horas)}</div>
-                    ${(_obrasAv && (obra.dataInicioPrevista || obra.dataFimPrevista)) ? `<div><strong>Previsto:</strong> ${obra.dataInicioPrevista ? obra.dataInicioPrevista.split('-').reverse().join('/') : '—'} a ${obra.dataFimPrevista ? obra.dataFimPrevista.split('-').reverse().join('/') : '—'}</div>` : ''}
+                <div class="tgn-work-meta">
+                    <div><strong>Cliente</strong><span>${obra.clienteId ? escapeHtmlSimples(obterNomeCliente(obra.clienteId)) : '—'}</span></div>
+                    <div><strong>Local da instalação</strong><span>${escapeHtmlSimples(nomeLocal)}</span></div>
+                    <div><strong>Equipa atribuída</strong><span>${_nomesAtribuidosObraColorido(obra)}</span></div>
+                    <div><strong>Morada</strong><span>${_moradaCompletaObra(obra)}</span></div>
+                    <div class="tgn-work-state"><strong>Estado</strong><span data-tgn-work-state="${escapeHtmlSimples(obra.estado || '')}">${estLabel(obra.estado)}</span></div>
+                    <div class="tgn-work-hours"><strong>Total de horas</strong><span data-tgn-work-hours>${_formatarTempoTrabalhado(horas)}</span></div>
+                    ${(_obrasAv && (obra.dataInicioPrevista || obra.dataFimPrevista)) ? `<div class="tgn-work-dates"><strong>Planeamento</strong><span>${obra.dataInicioPrevista ? escapeHtmlSimples(obra.dataInicioPrevista.split('-').reverse().join('/')) : '—'} – ${obra.dataFimPrevista ? escapeHtmlSimples(obra.dataFimPrevista.split('-').reverse().join('/')) : '—'}</span></div>` : ''}
+                    ${(typeof _contratosInstalacaoHTML === 'function' ? _contratosInstalacaoHTML(obra) : '') || '<div><strong>N.º do contrato</strong><span>—</span></div>'}
                 </div>
                 ${(_obrasAv && obra.marcos && obra.marcos.length) ? (() => {
                     const _concl = obra.marcos.filter(m => m.concluido).length;
@@ -17092,7 +17095,7 @@ function _assistEstado(value) {
                         <div style="background:#e2e8f0;border-radius:99px;height:8px;overflow:hidden;"><div style="background:${_pct === 100 ? '#16a34a' : '#0ea5e9'};height:100%;width:${_pct}%;"></div></div>
                     </div>`;
                 })() : ''}
-                <div style="margin-bottom:14px;">${_botaoPontoObraHTML(obra)}</div>
+                <div class="tgn-work-clock">${_botaoPontoObraHTML(obra)}</div>
                 <div style="display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap;">
                     <button type="button" class="btn btn-sm" id="verObraBtnFolhas" onclick="_verObraMostrar('${obraId}','folhas')" style="flex:1;min-width:100px;background:#0ea5e9;color:#fff;"><i class="fas fa-clipboard-list"></i> Folhas de obra</button>
                     <button type="button" class="btn btn-sm" id="verObraBtnMateriais" onclick="_verObraMostrar('${obraId}','materiais')" style="flex:1;min-width:100px;background:#f1f5f9;color:#334155;"><i class="fas fa-boxes-stacked"></i> Materiais</button>
@@ -17116,7 +17119,9 @@ function _assistEstado(value) {
                 return concluir ? concluir() : finalizarObraLonga(obraId);
             };
             const _bg = document.querySelector('#modalGenericoOverlay .modal-actions .btn-success');
-            if (_bg) { _bg.style.display = ''; _bg.innerHTML = podeFinalizar ? '<i class="fas fa-check"></i> Finalizar' : 'Fechar'; }
+            if (_bg) { _bg.style.display = ''; _bg.innerHTML = podeFinalizar ? '<i class="fas fa-check"></i> Finalizar obra' : 'Fechar'; }
+            const _cancelarObra = document.querySelector('#modalGenericoOverlay .modal-actions button[type="button"]');
+            if (_cancelarObra) _cancelarObra.textContent = 'Fechar';
             document.getElementById('modalGenericoOverlay').classList.add('open', 'modal-veros');
             return _verObraMostrar(obraId, abaInicial, !!concluir);
         }
