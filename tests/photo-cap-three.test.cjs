@@ -74,14 +74,32 @@ test('limite é verificado novamente no servidor e não apaga fotografias existe
 });
 
 test('administrador vê atalho Fotografias nos detalhes de cada obra',async()=>{
- const w=new JSDOM('<body><div id="verObraConteudo"></div></body>',{url:'https://tg.example/',runScripts:'outside-only'}).window;
+ const w=new JSDOM('<body><div id="modalGenericoOverlay"><div id="modalGenericoCampos"><div id="verObraConteudo"></div></div></div></body>',{url:'https://tg.example/',runScripts:'outside-only'}).window;
  w.usuarioLogado={id:'a',adminId:'a',role:'admin'};
  w.dados={obras:[{id:'obra1',adminId:'a',nome:'Obra 1'},{id:'obra2',adminId:'a',nome:'Obra 2'}]};
- w.abrirObraLongaDetalhe=id=>Promise.resolve(id);
+ w.abrirObraLongaDetalhe=id=>{w.document.getElementById('modalGenericoOverlay').dataset.obraAtual=id;return Promise.resolve(id);};
  w.eval(fs.readFileSync('tg-entity-photos.js','utf8'));
  await w.abrirObraLongaDetalhe('obra1');await new Promise(resolve=>setTimeout(resolve,0));
  assert.match(w.document.querySelector('[data-tg-work-photo-shortcut]').textContent,/máx\. 3/);
  await w.abrirObraLongaDetalhe('obra2');await new Promise(resolve=>setTimeout(resolve,0));
  assert.equal(w.document.querySelectorAll('[data-tg-work-photo-shortcut]').length,1);
  w.close();
+});
+
+test('atalho nativo não duplica o novo botão de fotografias e uma abertura antiga não altera a ficha atual',async()=>{
+ const w=new JSDOM('<body><div id="modalGenericoOverlay"><div id="modalGenericoCampos"><div id="verObraConteudo"></div></div></div></body>',{url:'https://tg.example/',runScripts:'outside-only'}).window;
+ try{
+  w.usuarioLogado={id:'a',adminId:'a',role:'admin'};
+  w.dados={obras:[{id:'w',adminId:'a'},{id:'other',adminId:'a'}]};
+  const overlay=w.document.getElementById('modalGenericoOverlay'),fields=w.document.getElementById('modalGenericoCampos');
+  w.abrirObraLongaDetalhe=id=>{overlay.dataset.obraAtual=id;return Promise.resolve(id);};
+  w.eval(fs.readFileSync('tg-entity-photos.js','utf8'));
+  fields.insertAdjacentHTML('afterbegin','<button data-tgn-work-photos="w">Fotografias</button>');
+  await w.abrirObraLongaDetalhe('w');await Promise.resolve();
+  assert.equal(fields.querySelectorAll('[data-tg-work-photo-shortcut]').length,0);
+  assert(w.TGEntityPhotos.canOpenObra('w'));assert(!w.TGEntityPhotos.canOpenObra('missing'));
+  fields.querySelector('[data-tgn-work-photos]').remove();
+  const pending=w.abrirObraLongaDetalhe('w');overlay.dataset.obraAtual='other';await pending;await Promise.resolve();
+  assert.equal(fields.querySelectorAll('[data-tg-work-photo-shortcut]').length,0);
+ }finally{w.close()}
 });

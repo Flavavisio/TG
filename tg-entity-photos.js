@@ -150,7 +150,8 @@
    const id=args[0];
    Promise.resolve(result).then(()=>{
     const box=$('verObraConteudo');
-    if(!box||!entry('obra',id))return;
+    if(!box||$('modalGenericoOverlay')?.dataset.obraAtual!==id||!entry('obra',id))return;
+    if(document.querySelector('#modalGenericoCampos [data-tgn-work-photos]'))return;
     let btn=box.querySelector('[data-tg-work-photo-shortcut]');
     if(btn)btn.remove();
     btn=document.createElement('button');btn.type='button';
@@ -167,5 +168,5 @@
  }
  installWorkShortcut();
  document.addEventListener('tg:interface-updated',()=>{if(modal&&!valid())close();installWorkShortcut();});
- root.TGEntityPhotos={open,openObra:id=>open('obra',id),openAssistencia:id=>open('assistencia',id),close};
+ root.TGEntityPhotos={open,canOpenObra:id=>!!entry('obra',id),openObra:id=>open('obra',id),openAssistencia:id=>open('assistencia',id),close};
 })(window);

@@ -244,14 +244,19 @@
     }
     function workSelection(tab) {
         const legacy={folhas:'verObraBtnFolhas',materiais:'verObraBtnMateriais',documentos:'verObraBtnDocumentos',autos:'verObraBtnAutos',financeiro:'verObraBtnFinanceiro',marcos:'verObraBtnMarcos',checklist:'verObraBtnChecklist'};
+        const layout=document.querySelector('#modalGenericoCampos .tgn-work-layout');
+        if(layout)layout.dataset.activeTab=tab;
         document.querySelectorAll('#modalGenericoCampos [id^="verObraBtn"]').forEach(button=>{const selected=button.dataset.tgnWorkTab===tab||button.id===legacy[tab];button.style.background=selected?'#1a5f7a':'#f1f5f9';button.style.color=selected?'#fff':'#334155';button.setAttribute('aria-pressed',String(selected));});
     }
     function workTab(id, tab) {
         const ctx=workContext(id),content=$('verObraConteudo');if(!ctx||!content)return false;
         workSelection(tab);
         if(tab==='resumo'){
-            const hours=ctx.sheets.reduce((sum,f)=>sum+(Number(f.horasTrabalhadas)||0),0);
-            content.innerHTML=`<section class="tgn-work-summary"><h3>Resumo da obra</h3><div class="tgn-work-kpis"><div><strong>${ctx.os.length}</strong><span>OS associadas</span></div><div><strong>${ctx.sheets.length}</strong><span>Folhas registadas</span></div><div><strong>${horasMinutos(hours)}</strong><span>Horas registadas</span></div></div><p class="help-text">Consulta as OS, folhas, relatórios e materiais nos separadores desta obra.</p></section>`;
+            const hours=document.querySelector('#modalGenericoCampos [data-tgn-work-hours]')?.textContent || horasMinutos(ctx.sheets.reduce((sum,f)=>sum+(Number(f.horasTrabalhadas)||0),0));
+            const start=Date.parse(ctx.work.dataInicioPrevista||''),end=Date.parse(ctx.work.dataFimPrevista||'');
+            const days=document.querySelector('#modalGenericoCampos .tgn-work-dates')&&Number.isFinite(start)&&Number.isFinite(end)&&end>=start?Math.round((end-start)/86400000)+1:null;
+            const metrics=[['fa-clipboard-list','OS associadas',ctx.os.length,'os'],['fa-file-lines','Folhas registadas',ctx.sheets.length,'folhas'],['fa-clock','Horas trabalhadas',hours,''],...(days===null?[]:[['fa-calendar-days','Dias planeados',days,'']])];
+            content.innerHTML=`<section class="tgn-work-summary"><h3>Resumo da obra</h3><div class="tgn-work-kpis">${metrics.map(([icon,label,value,target])=>`<div${target?' class="tgn-work-kpi-action"':''}><span><i class="fas ${icon}" aria-hidden="true"></i> ${label}</span><strong>${esc(value)}</strong>${target?`<button type="button" class="tgn-work-kpi-link" data-tgn-work-go="${target}">Consultar <i class="fas fa-chevron-right" aria-hidden="true"></i></button>`:''}</div>`).join('')}</div></section>`;
         } else if(tab==='os'){
             content.innerHTML='<h3>Ordens de serviço da obra</h3><div class="tgn-work-list">'+(ctx.os.map(os=>`<button type="button" class="tgn-tile" data-tgn-work-os="${esc(os.id)}"><span><strong>${esc(os.numeroRegisto||os.descricao||'Ordem de serviço')}</strong><small>${esc(os.data||'Por agendar')} · ${esc(os.status||'Pendente')}</small></span><span>Ver OS ›</span></button>`).join('')||'<p class="help-text">Sem OS disponíveis para o teu perfil nesta obra.</p>')+'</div>';
         } else if(tab==='relatorios'){
@@ -260,18 +265,28 @@
         return true;
     }
     function enhanceWork(id, initial) {
-        const first=$('verObraBtnFolhas');if(!first||!workContext(id))return;
+        const first=$('verObraBtnFolhas'),ctx=workContext(id),content=$('verObraConteudo');if(!first||!ctx||!content)return;
         const parent=first.parentElement;
         [['resumo','Resumo','fa-building'],['os','OS','fa-wrench'],['relatorios','Relatórios','fa-file-lines']].forEach(([key,label,icon])=>{
             const button=document.createElement('button');button.type='button';button.className='btn btn-sm';button.id='verObraBtnTgn'+key;button.dataset.tgnWorkTab=key;button.innerHTML=`<i class="fas ${icon}" aria-hidden="true"></i> ${label}`;button.onclick=()=>_verObraMostrar(id,key);parent.append(button);
         });
-        ['Tgnresumo','Tgnos','Folhas','Tgnrelatorios','Materiais','Autos'].forEach(key=>{const button=$('verObraBtn'+key);if(button)parent.append(button);});
-        const options=document.createElement('details');options.className='tgn-work-options';options.innerHTML='<summary>Mais opções da obra</summary><div class="tgn-work-extra"></div>';
-        ['Documentos','Financeiro','Marcos','Checklist'].forEach(key=>{const button=$('verObraBtn'+key);if(button)options.querySelector('div').append(button);});
-        options.addEventListener('click',event=>{if(event.target.closest('button'))options.open=false;});parent.after(options);
+        let photo=null;
+        if(window.TGEntityPhotos?.canOpenObra?.(id)){
+            photo=document.createElement('button');photo.type='button';photo.className='btn btn-sm';photo.dataset.tgnWorkPhotos=id;
+            photo.innerHTML='<i class="fas fa-camera" aria-hidden="true"></i> Fotografias';photo.title='Fotografias da obra (máx. 3)';
+            photo.onclick=()=>{if(workContext(id)&&window.TGEntityPhotos?.canOpenObra?.(id))window.TGEntityPhotos.openObra(id);};
+        }
+        ['Tgnresumo','Tgnos','Folhas','Tgnrelatorios','Materiais','Fotos','Documentos','Financeiro','Autos','Marcos','Checklist'].forEach(key=>{
+            const button=key==='Fotos'?photo:$('verObraBtn'+key);if(button)parent.append(button);
+        });
+        parent.classList.add('tgn-work-tabs');parent.removeAttribute('style');parent.setAttribute('role','group');parent.setAttribute('aria-label','Menu da obra');
+        const layout=document.createElement('div');layout.className='tgn-work-layout';
+        const submit=$('modalGenericoAcoes')?.querySelector('button[type="submit"]');
+        if(submit&&submit.textContent.trim()==='Fechar')layout.dataset.readonly='true';
+        parent.before(layout);layout.append(parent,content);
         // O registo de entrada faz-se nos trabalhos atribuídos, não no detalhe desta obra.
         document.querySelectorAll('#modalGenericoCampos button[onclick*="obraLongaPicarEntrada"]').forEach(button=>button.remove());
-        parent.classList.add('tgn-work-tabs');workSelection(initial);
+        workSelection(initial);
         if(['resumo','os','relatorios'].includes(initial))workTab(id,initial);
     }
     function wrap(name, callback) {const original=window[name];if(typeof original==='function')window[name]=function(...args){return callback.call(this,original,args);};}
@@ -292,6 +307,8 @@
     wrap('_abrirObraLongaDetalheReal',function(original,args){const initial=args[1]||'resumo';const result=original.call(this,args[0],['resumo','os','relatorios'].includes(initial)?'folhas':initial,args[2]);enhanceWork(args[0],initial);return result;});
     wrap('_verObraMostrar',function(original,args){if(['resumo','os','relatorios'].includes(args[1])&&workTab(args[0],args[1]))return;document.querySelectorAll('[data-tgn-work-tab]').forEach(button=>{button.style.background='#f1f5f9';button.style.color='#334155';button.setAttribute('aria-pressed','false');});const result=original.apply(this,args);workSelection(args[1]);return result;});
     document.addEventListener('click',event=>{
+        const go=event.target.closest('[data-tgn-work-go]');
+        if(go){const id=$('modalGenericoOverlay')?.dataset.obraAtual;if(workContext(id))return _verObraMostrar(id,go.dataset.tgnWorkGo);return;}
         const workAction=event.target.closest('[data-tgn-work-os],[data-tgn-work-report]');
         if(workAction){const ctx=workContext($('modalGenericoOverlay')?.dataset.obraAtual);if(!ctx)return;
             if(workAction.dataset.tgnWorkOs&&ctx.os.some(os=>os.id===workAction.dataset.tgnWorkOs))return abrirVerOS(workAction.dataset.tgnWorkOs);
