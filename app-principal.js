@@ -17108,8 +17108,11 @@ function _assistEstado(value) {
                 <div id="verObraConteudo"></div>
             `;
             const podeFinalizar = _podeFinalizarObra(obra);
+            const _bg = document.querySelector('#modalGenericoOverlay .modal-actions .btn-success');
             document.getElementById('modalGenericoForm').onsubmit = function (ev) {
                 ev.preventDefault();
+                // Só a ação no rodapé pode finalizar a obra; nunca um botão de consulta.
+                if (!_bg || ev.submitter !== _bg) return;
                 if (!podeFinalizar) return _fecharModalGenerico();
                 const formGastos = document.querySelector('#verObraConteudo [data-gasto-form]');
                 if (formGastos?.querySelector('[data-guardar-gasto]').disabled) return;
@@ -17118,7 +17121,6 @@ function _assistEstado(value) {
                 }
                 return concluir ? concluir() : finalizarObraLonga(obraId);
             };
-            const _bg = document.querySelector('#modalGenericoOverlay .modal-actions .btn-success');
             if (_bg) { _bg.style.display = ''; _bg.innerHTML = podeFinalizar ? '<i class="fas fa-check"></i> Finalizar obra' : 'Fechar'; }
             const _cancelarObra = document.querySelector('#modalGenericoOverlay .modal-actions button[type="button"]');
             if (_cancelarObra) _cancelarObra.textContent = 'Fechar';
@@ -17166,16 +17168,16 @@ function _assistEstado(value) {
                 <td>${_finEur(a.valorMaoDeObra)}</td>
                 <td style="font-weight:700;">${_finEur(a.valorTotal)}</td>
                 <td style="white-space:nowrap;">
-                    <button class="btn btn-sm btn-outline" onclick="verDetalheAutoMedicao('${a.id}')" title="Ver detalhe"><i class="fas fa-eye"></i></button>
-                    <button class="btn btn-sm btn-outline" onclick="imprimirAutoMedicao('${a.id}')" title="Imprimir PDF deste Auto de Medição"><i class="fas fa-print"></i></button>
+                    <button type="button" class="btn btn-sm btn-outline" onclick="verDetalheAutoMedicao('${a.id}')" title="Ver detalhe"><i class="fas fa-eye"></i></button>
+                    <button type="button" class="btn btn-sm btn-outline" onclick="imprimirAutoMedicao('${a.id}')" title="Imprimir PDF deste Auto de Medição"><i class="fas fa-print"></i></button>
                     ${a.faturaMoloniUrl ? `<a href="${a.faturaMoloniUrl}" target="_blank" class="btn btn-sm btn-outline" title="Ver PDF da fatura"><i class="fas fa-file-pdf"></i></a>` : ''}
                     ${a.faturaMoloniId
-                        ? (podeeFaturar ? `<button class="btn btn-sm btn-outline" onclick="faturarAutoMedicao('${a.id}')" title="Já faturado — emitir fatura nova"><i class="fas fa-file-invoice"></i></button>` : '')
-                        : (podeeFaturar ? `<button class="btn btn-sm" style="background:#7c3aed;color:#fff;" onclick="faturarAutoMedicao('${a.id}')" title="Faturar este auto na Moloni"><i class="fas fa-file-invoice"></i> Faturar</button>` : '')}
+                        ? (podeeFaturar ? `<button type="button" class="btn btn-sm btn-outline" onclick="faturarAutoMedicao('${a.id}')" title="Já faturado — emitir fatura nova"><i class="fas fa-file-invoice"></i></button>` : '')
+                        : (podeeFaturar ? `<button type="button" class="btn btn-sm" style="background:#7c3aed;color:#fff;" onclick="faturarAutoMedicao('${a.id}')" title="Faturar este auto na Moloni"><i class="fas fa-file-invoice"></i> Faturar</button>` : '')}
                     ${a.faturaMoloniId ? (
                         a.pago
-                            ? `<button class="btn btn-sm" style="background:var(--green-bg);color:#16a34a;" onclick="alternarPagoAutoMedicao('${a.id}')" title="Marcar como não pago"><i class="fas fa-circle-check"></i> Pago</button>`
-                            : `<button class="btn btn-sm" style="background:#fef3c7;color:#92400e;" onclick="alternarPagoAutoMedicao('${a.id}')" title="Marcar como pago"><i class="fas fa-circle-exclamation"></i> Não pago</button>`
+                            ? `<button type="button" class="btn btn-sm" style="background:var(--green-bg);color:#16a34a;" onclick="alternarPagoAutoMedicao('${a.id}')" title="Marcar como não pago"><i class="fas fa-circle-check"></i> Pago</button>`
+                            : `<button type="button" class="btn btn-sm" style="background:#fef3c7;color:#92400e;" onclick="alternarPagoAutoMedicao('${a.id}')" title="Marcar como pago"><i class="fas fa-circle-exclamation"></i> Não pago</button>`
                     ) : ''}
                 </td>
             </tr>`).join('') : `<tr><td colspan="7" style="text-align:center;color:#94a3b8;">Ainda sem Autos de Medição.</td></tr>`;
@@ -17237,8 +17239,8 @@ function _assistEstado(value) {
                     <td>${(Number(f.horasTrabalhadas) || 0).toFixed(1)}h</td>
                     <td>${suspeita ? '<span style="color:#dc2626;font-weight:600;"><i class="fas fa-triangle-exclamation"></i> Sem descrição — excluída do Auto de Medição</span>' : `${(f.descricao || '').slice(0, 60)}${(f.descricao || '').length > 60 ? '…' : ''}`}</td>
                     <td>
-                        <button class="btn btn-sm btn-outline" onclick="abrirFolhaDetalhe('${f.id}')"><i class="fas fa-eye"></i></button>
-                        ${suspeita ? `<button class="btn btn-sm" style="background:#fee2e2;color:#991b1b;" onclick="_eliminarFolhaSuspeita('${f.id}','${obraId}')" title="Eliminar este registo suspeito"><i class="fas fa-trash"></i></button>` : ''}
+                        <button type="button" class="btn btn-sm btn-outline" onclick="abrirFolhaDetalhe('${f.id}')"><i class="fas fa-eye"></i></button>
+                        ${suspeita ? `<button type="button" class="btn btn-sm" style="background:#fee2e2;color:#991b1b;" onclick="_eliminarFolhaSuspeita('${f.id}','${obraId}')" title="Eliminar este registo suspeito"><i class="fas fa-trash"></i></button>` : ''}
                     </td>
                 </tr>`;
             }).join('') : `<tr><td colspan="5" style="text-align:center;color:#94a3b8;">Ainda sem folhas de obra registadas.</td></tr>`;
