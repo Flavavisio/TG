@@ -16002,6 +16002,8 @@ function _assistEstado(value) {
             const resposta = await perguntarSaidaObra('Saída da obra "' + obra.nome + '" às ' + hora + '.\n\nO que aconteceu?');
             if (resposta == null) return; // cancelou
             if (aberto.data < getDataHoje()) return _obraLongaRegistarSaida(obraId);
+            if (_obraLongaPontoAberto(obraId) !== aberto) return;
+            const anteriorSaida = { saida: aberto.saida ?? null, latSaida: aberto.latSaida ?? null, lngSaida: aberto.lngSaida ?? null, kmFim: aberto.kmFim ?? null };
             const _saidaConfirmada = await _obraLongaRegistarSaida(obraId); // fecha sempre a própria entrada, seja qual for a resposta
             if (!_saidaConfirmada) return; // já foi avisado do problema — não avança com o resto do fluxo
 
@@ -16036,7 +16038,7 @@ function _assistEstado(value) {
                 alert('Só um responsável de obra pode finalizar. Fala com o admin, sub-admin ou encarregado.');
                 return;
             }
-            criarFolhaDaObra(obraId, resposta === true);
+            criarFolhaDaObra(obraId, resposta === true, { pontoId: aberto.id, adminId: aberto.adminId, funcionarioId: aberto.funcionarioId, data: aberto.data, entrada: aberto.entrada, saida: aberto.saida, anterior: anteriorSaida });
         }
         let _modalSimNaoObraLongaResolve = null;
         function perguntarSaidaObraLonga(texto) {
@@ -28853,19 +28855,48 @@ async function salvarAdmin(e) {
             }
         }
 
+        // A reversão pertence à picagem exata que originou a folha, nunca à primeira
+        // picagem histórica da OS/obra (que pode pertencer a outro dia ou técnico).
+        function _reverterSaidaFolha(pendente, tipo) {
+            if (!pendente?.pontoId || pendente.adminId !== _tenantId() || pendente.funcionarioId !== usuarioLogado?.id) return false;
+            const pontos = tipo === 'os' ? dados.ponto : dados.obraPontoLonga;
+            const ponto = (pontos || []).find(p => p.id === pendente.pontoId &&
+                p.adminId === pendente.adminId && p.funcionarioId === pendente.funcionarioId &&
+                p.data === pendente.data && p.entrada === pendente.entrada &&
+                (tipo === 'os' ? p.servicoId === pendente.osId : p.obraId === pendente.obraId));
+            if (!ponto) return false;
+            if (!ponto.saida) return true; // já revertida, por exemplo após sincronização
+            if (ponto.saida !== pendente.saida) return false; // foi alterada entretanto
+            const outraAberta = [...(dados.ponto || []).filter(p => p.servicoId || p.obraId), ...(dados.obraPontoLonga || [])]
+                .some(p => p.id !== ponto.id && p.adminId === ponto.adminId && p.funcionarioId === ponto.funcionarioId && p.entrada && !p.saida);
+            if (outraAberta) return false; // nunca criar duas intervenções abertas para a mesma pessoa
+            Object.assign(ponto, pendente.anterior);
+            return true;
+        }
+        async function _cancelarSaidaFolha(pendente, tipo) {
+            if (!_reverterSaidaFolha(pendente, tipo)) {
+                alert('Não foi possível identificar ou reabrir em segurança a picagem desta folha. Consulta o registo de ponto ou contacta a administração.');
+                return false;
+            }
+            try { await guardarDados(dados); } catch (e) {
+                alert('A saída foi revertida neste dispositivo. A confirmação no servidor está pendente de sincronização.');
+            }
+            renderizarTudo();
+            renderizarAgendaObras();
+            if (typeof renderizarPonto === 'function') renderizarPonto();
+            return true;
+        }
         async function fecharModal() {
             if (_bloquearFechoGravacaoPendente(document.getElementById('fo_descricao'))) return;
             _wsTentarVoltar();
             if (_folhaOSPendente) {
                 if (!await tgConfirm('Cancelar? A folha de obra não vai ser guardada e a saída picada será revertida.', { titulo: 'Cancelar folha' })) return;
-                const aberto = (dados.ponto || []).find(p => p.servicoId === _folhaOSPendente.osId && p.entrada && p.saida);
-                if (aberto) { aberto.saida = null; aberto.latSaida = null; aberto.lngSaida = null; guardarDados(dados); renderizarAgendaObras(); if (typeof renderizarPonto === 'function') renderizarPonto(); }
+                if (!await _cancelarSaidaFolha(_folhaOSPendente, 'os')) return;
                 _folhaOSPendente = null;
             }
             if (typeof _folhaObraPendente !== 'undefined' && _folhaObraPendente) {
                 if (!await tgConfirm('Cancelar? A folha de obra não vai ser guardada e a saída picada será revertida.', { titulo: 'Cancelar folha' })) return;
-                const abertoObra = (dados.obraPontoLonga || []).find(p => p.obraId === _folhaObraPendente.obraId && p.entrada && p.saida);
-                if (abertoObra) { abertoObra.saida = null; abertoObra.latSaida = null; abertoObra.lngSaida = null; guardarDados(dados); renderizarTudo(); }
+                if (!await _cancelarSaidaFolha(_folhaObraPendente, 'obra')) return;
                 _folhaObraPendente = null;
             }
             if (_novaOSObraId && !window._osObraCriadaComSucesso) {
@@ -30285,6 +30316,7 @@ async function salvarAdmin(e) {
                 if (!aberto) { alert('Não há entrada em aberto para esta OS.'); return; }
                 const adminObjSai = dados.administradores?.find(a => a.id === adminId);
                 const _prosseguirSaidaOS = async (kmSai) => {
+                const anteriorSaida = { saida: aberto.saida ?? null, latSaida: aberto.latSaida ?? null, lngSaida: aberto.lngSaida ?? null, kmFim: aberto.kmFim ?? null };
                 aberto.saida = hora;
                 if (loc) { aberto.latSaida = loc.lat; aberto.lngSaida = loc.lng; }
                 const resposta = await perguntarSaidaObra('Saída da OS' + (os.numeroRegisto ? ' #' + os.numeroRegisto : '') + '.\n\nO que pretendes fazer?', os.id);
@@ -30353,7 +30385,7 @@ async function salvarAdmin(e) {
                     return;
                 }
                 const terminou = resposta === true;
-                _folhaOSPendente = { osId, terminou };
+                _folhaOSPendente = { osId, terminou, pontoId: aberto.id, adminId: aberto.adminId, funcionarioId: aberto.funcionarioId, data: aberto.data, entrada: aberto.entrada, saida: aberto.saida, anterior: anteriorSaida };
                 if (os.pagamentoLocal) {
                     const _valorTxtLembrete = os.valor != null ? _finEur(os.valor) : 'combinado';
                     await tgAlert('💶 Não te esqueças de receber o pagamento de ' + _valorTxtLembrete + ' correspondente à OS ' + (os.numeroRegisto ? 'nº ' + os.numeroRegisto : '') + '.', { titulo: 'Pagamento no local', tipo: 'aviso', icone: 'fa-euro-sign' });
@@ -33053,10 +33085,10 @@ window._relPrefill = function(msg){
             return _horasPicadasPessoa('obra', obraId, pessoaId, data, excluirFolhaId);
         }
         let _folhaObraPendente = null;
-        function criarFolhaDaObra(obraId, terminou) {
+        function criarFolhaDaObra(obraId, terminou, contextoSaida) {
             const obra = (dados.obras || []).find(o => o.id === obraId);
             if (!obra) { alert('Obra não encontrada.'); return; }
-            _folhaObraPendente = typeof terminou === 'boolean' ? { obraId, terminou } : null;
+            _folhaObraPendente = typeof terminou === 'boolean' && contextoSaida ? { obraId, terminou, ...contextoSaida } : null;
             _foHorasCorrigidasManualmente = false;
             entidadeAtual = 'folha';
             _foMatExtra = [];
