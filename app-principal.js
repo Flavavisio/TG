@@ -13329,6 +13329,15 @@ function _assistEstado(value) {
         }
         let _agendaVistaObras = 'semana';
         function _escolherVistaAgendaObras(vista) {
+            const ref = new Date(_semanaAgenda || Date.now());
+            const agora = new Date();
+            if (vista === 'dia' && _agendaVistaObras !== 'dia') {
+                const inicio = _segundaDaSemana(ref);
+                const fim = new Date(inicio); fim.setDate(fim.getDate()+7);
+                if (agora >= inicio && agora < fim) _semanaAgenda = agora.setHours(0,0,0,0);
+            } else if (vista === 'semana' || vista === 'gantt') {
+                _semanaAgenda = _segundaDaSemana(ref).getTime();
+            }
             _agendaVistaObras = vista;
             _atualizarSeletorVistaAgenda();
             renderizarAgendaObras();
@@ -13356,9 +13365,9 @@ function _assistEstado(value) {
                 d.setDate(1); d.setMonth(d.getMonth() + delta);
                 _semanaAgenda = d.getTime();
             } else if (_agendaVistaObras === 'dia') {
-                _semanaAgenda = (_semanaAgenda || Date.now()) + delta * 86400000;
+                const d = new Date(_semanaAgenda || Date.now()); d.setDate(d.getDate()+delta); _semanaAgenda = d.getTime();
             } else {
-                _semanaAgenda = (_semanaAgenda || _segundaDaSemana(new Date()).getTime()) + delta * 7 * 86400000;
+                const d = _segundaDaSemana(new Date(_semanaAgenda || Date.now())); d.setDate(d.getDate()+delta*7); _semanaAgenda = d.getTime();
             }
             renderizarAgendaObras();
         }
@@ -13426,7 +13435,12 @@ function _assistEstado(value) {
         function _aplicarFiltrosAgenda(oss) {
             const resp = document.getElementById('ag_filtro_resp')?.value || '__todos';
             const est = document.getElementById('ag_filtro_estado')?.value || '__todos';
-            return oss.filter(s => (resp === '__todos' || s.funcionarioId === resp || (s.funcionariosIds || []).includes(resp)) && (est === '__todos' || (s.obraId && Number(s.duracaoDias)>1) || (s.status || 'pendente') === est));
+            const tipo = document.getElementById('ag_filtro_tipo')?.value || '__todos';
+            const norm = v => String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+            const busca = norm(document.getElementById('ag_filtro_pesquisa')?.value).trim();
+            const categoria = s => s.obraId?'obra':s.contratoId?'manutencao':s.origem==='assistencia'||s.assistenciaId?'assistencia':s.propostaId||s.origem==='proposta'?'instalacao':'os';
+            return oss.filter(s => (resp === '__todos' || s.funcionarioId === resp || (s.funcionariosIds || []).includes(resp)) && (est === '__todos' || (s.obraId && Number(s.duracaoDias)>1) || (s.status || 'pendente') === est) &&
+                (tipo === '__todos' || categoria(s) === tipo) && (!busca || norm([s.numeroRegisto,_nomeClienteOS(s.clienteId),_agendaLocalInstalacao(s),_tipoOSResumoDetalhado(s)].join(' ')).includes(busca)));
         }
         function _agendaFiltroDia(s, dia, hoje) {
             if (!_osDiaPlaneado(s,dia,hoje)) return false;
@@ -13786,6 +13800,177 @@ function _assistEstado(value) {
                 return `<div class="agenda-ferias" title="Férias — ${nome}"><i class="fas fa-umbrella-beach" aria-hidden="true"></i> Férias${pessoaId ? '' : ' — ' + nome}</div>`;
             }).join('');
         }
+        // Desktop planning: use the same OS, dates, attendance and mutation handlers as the
+        // compact calendar. No synthetic records or changes to the persistence model.
+        let _agendaSelecaoModerna = null;
+        function _agendaModernaEstado(s, dia, pessoaId, hoje) {
+            const geral = _agendaEstadoDia(s, dia, dados.ponto || [], hoje);
+            if (!pessoaId || geral === 'concluído' || dia > hoje) return geral;
+            const ps = (dados.ponto || []).filter(p => p.adminId === s.adminId && p.servicoId === s.id &&
+                p.funcionarioId === pessoaId && p.data === dia && p.entrada && !globalThis.TGUnsuccessfulVisits?.failedPoint(s,p.id));
+            if (ps.some(p => !p.saida)) return 'em andamento';
+            if (ps.length) {
+                const ultimo = ps.slice().sort((a,b) => b.entrada.localeCompare(a.entrada))[0];
+                return dia === hoje && ultimo.pausaAlmoco ? 'pausa para almoço' : 'terminado por hoje';
+            }
+            return geral === 'em andamento' || geral === 'pausa para almoço' || geral === 'terminado por hoje'
+                ? (dia < hoje ? 'não realizada' : 'planeada') : geral;
+        }
+        function _agendaModernaSegmentos(oss, dias, hoje) {
+            const segmentos = [];
+            for (const s of oss.filter(s => s.obraId && Number(s.duracaoDias)>1)) {
+                let atual = null;
+                dias.forEach((dia,i) => {
+                    if (!_agendaFiltroDia(s,dia,hoje)) { atual = null; return; }
+                    if (!atual) { atual = {s, inicio:i, fim:i, dias:[]}; segmentos.push(atual); }
+                    atual.fim=i; atual.dias.push(dia);
+                });
+            }
+            return segmentos;
+        }
+        function _renderAgendaModerna(cont, oss, hoje, conflitos, pessoas, feriasDoDia) {
+            const esc = escapeHtmlSimples, arg = escapeArgumentoEvento;
+            const vista = _agendaVistaObras;
+            const ref = new Date(_semanaAgenda || Date.now());
+            const dataRef = _fmtDataAg(ref);
+            const nomes = ['Segunda','Terça','Quarta','Quinta','Sexta','Sábado','Domingo'];
+            const diasDe = (base,n) => Array.from({length:n},(_,i) => {const d=new Date(base);d.setDate(d.getDate()+i);return _fmtDataAg(d);});
+            const seg = _segundaDaSemana(ref), semana = diasDe(seg,7);
+            const short = d => d.slice(8,10)+'/'+d.slice(5,7);
+            const full = d => new Date(d+'T12:00:00').toLocaleDateString('pt-PT',{weekday:'long',day:'numeric',month:'long'});
+            const ids = s => s.funcionariosIds?.length ? s.funcionariosIds : [s.funcionarioId].filter(Boolean);
+            const multi = s => s.obraId && Number(s.duracaoDias)>1;
+            const inDay = (s,d) => _agendaFiltroDia(s,d,hoje);
+            const team = s => ids(s).map(id => pessoas.find(p=>p.id===id)?.nome || obterNomeFuncionario(id)).join(', ') || 'Sem responsável';
+            const pessoasFiltro = document.getElementById('ag_filtro_resp')?.value || '__todos';
+            const visiveis = pessoas.filter(p=>pessoasFiltro==='__todos'||p.id===pessoasFiltro);
+            if (usuarioLogado?.role === 'encarregado' && window.TGSupervisorHome?.people) {
+                const permitidos = new Set(window.TGSupervisorHome.people(_tenantId(),true).map(p=>p.id));
+                for (let i=visiveis.length-1;i>=0;i--) if (!permitidos.has(visiveis[i].id)) visiveis.splice(i,1);
+            }
+            const linhas = [...visiveis];
+            if (oss.some(s=>!ids(s).length)) linhas.unshift({id:null,nome:'Sem responsável'});
+            const pertence = (s,p) => p.id ? ids(s).includes(p.id) : !ids(s).length;
+            const badge = estado => {
+                const [cls,label] = ({
+                    'pendente':['planned','Planeada'],'planeada':['planned','Planeada'],
+                    'em andamento':['active','Em andamento'],'pausa para almoço':['paused','Em pausa'],
+                    'terminado por hoje':['done','Terminado por hoje'],'concluído':['closed','Concluída'],
+                    'stand by':['planned','Em espera'],'não realizada':['late','Não realizada']
+                })[estado] || ['planned',estado || 'Planeada'];
+                return {cls,label:esc(label),html:`<span class="agm-badge agm-${cls}">${esc(label)}</span>`};
+            };
+            const tempo = s => {
+                if (!s.hora) return '';
+                const inicio = _horaMin(s.hora), dur = Number(s.duracao);
+                if (!(dur>0) || inicio+dur>=1440) return s.hora;
+                const fim = inicio+dur;
+                return s.hora+' – '+String(Math.floor(fim/60)).padStart(2,'0')+':'+String(fim%60).padStart(2,'0');
+            };
+            const drag = s => !_osBloqueada(s) && !(multi(s) && (dados.ponto||[]).some(p=>p.adminId===s.adminId && p.servicoId===s.id && p.entrada))
+                ? `data-tg-agenda-drag draggable="true" ondragstart="agendaDragStart(event,${arg(s.id)})" ondragend="agendaDragEnd()"` : '';
+            const drop = (d,p,porPessoa=false) => `data-tg-agenda-drop ondragover="agendaDragOver(event)" ondragleave="agendaDragLeave(event)" ondrop="${porPessoa?'agendaDropGantt(event,'+arg(d)+','+(p?arg(p):'null')+')':'agendaDrop(event,'+arg(d)+')'}"`;
+            const select = (s,d,p) => `data-agm-select="${esc(s.id)}" data-agm-dia="${esc(d||'')}" data-agm-pessoa="${esc(p||'')}"`;
+            const add = d => `<button type="button" class="agm-add" aria-label="Criar OS em ${short(d)}" data-agm-add="${d}">+</button>`;
+            const card = (s,d,p,compact=false) => {
+                const b=badge(_agendaModernaEstado(s,d,p,hoje));
+                return `<div class="agm-event agm-${b.cls}${conflitos.has(s.id)?' agm-conflict':''}" role="button" tabindex="0" ${select(s,d,p)} ${drag(s)} title="${esc(_tipoOSResumoDetalhado(s))}">
+                    ${s.hora&&!multi(s)?`<small>${esc(tempo(s))}</small>`:''}
+                    <strong>${esc(s.numeroRegisto||'OS')}</strong><span>${esc(_nomeClienteOS(s.clienteId))}</span>
+                    <small class="agenda-os-installation">${esc(_agendaLocalInstalacao(s))}</small>
+                    ${!compact&&!p?`<small>${esc(team(s))}</small>`:''}
+                    ${!compact?b.html:''}${conflitos.has(s.id)?'<small class="agm-alert">Conflito no planeamento</small>':''}
+                </div>`;
+            };
+            const grid = (dates, subset, p, timeCol=false) => _agendaModernaSegmentos(subset,dates,hoje).map(({s,inicio,fim,dias}) => {
+                const offset=timeCol?2:1;
+                return `<div class="agm-span-row" style="grid-column:1/-1;--agm-cols:${dates.length}">
+                    ${timeCol?'<div class="agm-axis">Vários dias</div>':''}
+                    <div class="agm-span" style="grid-column:${inicio+offset}/${fim+offset+1}" role="button" tabindex="0" ${select(s,dias.includes(hoje)?hoje:dias[0],p)} ${drag(s)}>
+                        <strong>${esc(_tipoOSResumoDetalhado(s))} · ${esc(s.numeroRegisto||'OS')}</strong>
+                        <small>${esc(_nomeClienteOS(s.clienteId))} · ${esc(_agendaLocalInstalacao(s))} · ${esc(team(s))} · ${esc(s.duracaoDias)} dias</small>
+                    </div>
+                    ${dias.map((d,i)=>`<button type="button" class="agm-day-state" style="grid-column:${inicio+i+offset}" ${select(s,d,p)}>${badge(_agendaModernaEstado(s,d,p,hoje)).html}</button>`).join('')}
+                </div>`;
+            }).join('');
+            const head = dates => dates.map((d,i)=>`<div class="agm-head${d===hoje?' agm-today':''}${i>=5?' agm-weekend':''}"><span>${nomes[i]}</span><b>${short(d)}</b>${d===hoje?'<small>Hoje</small>':''}${add(d)}</div>`).join('');
+            let calendario='', label='', datasVista=[];
+            if (vista==='gantt') {
+                datasVista=semana; label=short(semana[0])+' a '+short(semana[6]);
+                calendario=`<div class="agm-board agm-gantt"><div class="agm-row agm-gantt-row"><div class="agm-head">Técnico</div>${head(semana)}</div>`;
+                for (const p of linhas) {
+                    const jobs=oss.filter(s=>pertence(s,p));
+                    calendario+=`<div class="agm-person"><div class="agm-person-name"><strong>${esc(p.nome)}</strong><small>${jobs.filter(s=>semana.some(d=>inDay(s,d))).length} OS</small></div><div class="agm-person-grid">
+                    ${grid(semana,jobs,p.id)}
+                    <div class="agm-row">${semana.map((d,i)=>`<div class="agm-cell${d===hoje?' agm-today':''}${i>=5?' agm-weekend':''}" ${drop(d,p.id,true)}>${p.id?feriasDoDia(d,p.id):''}${jobs.filter(s=>!multi(s)&&inDay(s,d)).sort(_ordenarPorHora).map(s=>card(s,d,p.id)).join('')}</div>`).join('')}</div></div></div>`;
+                }
+                calendario+='</div>';
+            } else if(vista==='mes') {
+                const primeiro=new Date(ref.getFullYear(),ref.getMonth(),1), ultimo=new Date(ref.getFullYear(),ref.getMonth()+1,0);
+                const inicio=_segundaDaSemana(primeiro), count=Math.ceil(((primeiro.getDay()+6)%7+ultimo.getDate())/7)*7;
+                datasVista=diasDe(inicio,count); label=primeiro.toLocaleDateString('pt-PT',{month:'long',year:'numeric'});
+                calendario='<div class="agm-board agm-month"><div class="agm-row">'+nomes.map(n=>`<div class="agm-head">${n}</div>`).join('')+'</div>';
+                for(let i=0;i<count;i+=7) {
+                    const ds=datasVista.slice(i,i+7);
+                    calendario+=`<section class="agm-month-week"><div class="agm-row">${ds.map(d=>`<div class="agm-month-day${d===hoje?' agm-today':''}${d.slice(5,7)!==dataRef.slice(5,7)?' agm-outside':''}" ${drop(d)}><button type="button" class="agm-date" data-agm-date="${d}">${Number(d.slice(8))}</button>${add(d)}</div>`).join('')}</div>${grid(ds,oss,null)}
+                    <div class="agm-row">${ds.map((d,j)=>{const jobs=oss.filter(s=>!multi(s)&&inDay(s,d)).sort(_ordenarPorHora);return `<div class="agm-cell${d===hoje?' agm-today':''}${j>=5?' agm-weekend':''}" ${drop(d)}>${feriasDoDia(d)}${jobs.slice(0,3).map(s=>card(s,d,null,true)).join('')}${jobs.length>3?`<button type="button" class="agm-more" data-agm-date="${d}">+${jobs.length-3} OS</button>`:''}</div>`;}).join('')}</div></section>`;
+                }
+                calendario+='</div>';
+            } else {
+                const diaria=vista==='dia'; datasVista=diaria?[dataRef]:semana;
+                label=diaria?full(dataRef):short(semana[0])+' a '+short(semana[6]);
+                const cols=diaria?linhas.map(p=>({p,d:dataRef})):semana.map(d=>({d,p:null}));
+                const jobsFor=({p,d})=>oss.filter(s=>inDay(s,d)&&(!p||pertence(s,p))).sort(_ordenarPorHora);
+                const timed=oss.filter(s=>!multi(s)&&s.hora&&datasVista.some(d=>inDay(s,d)));
+                const hours=timed.map(s=>Math.floor(_horaMin(s.hora)/60)).filter(h=>h>=0&&h<24);
+                const start=Math.min(8,...hours),end=Math.max(18,...hours);
+                const cell=(c,inner,extra='')=>`<div class="agm-cell${c.d===hoje?' agm-today':''} ${extra}" ${drop(c.d,c.p?.id,diaria)}>${inner}</div>`;
+                calendario=`<div class="agm-board agm-time" style="--agm-cols:${Math.max(1,cols.length)}"><div class="agm-row"><div class="agm-head agm-axis"></div>${diaria?cols.map(({p})=>`<div class="agm-head"><b>${esc(p.nome)}</b>${add(dataRef)}</div>`).join(''):head(semana)}</div>
+                ${diaria?'':grid(semana,oss,null,true)}
+                <div class="agm-row"><div class="agm-axis">Sem hora</div>${cols.map(c=>cell(c,feriasDoDia(c.d,c.p?.id)+jobsFor(c).filter(s=>diaria?(multi(s)||!s.hora):(!multi(s)&&!s.hora)).map(s=>card(s,c.d,c.p?.id)).join(''))).join('')}</div>`;
+                const now=new Date(), nowHour=now.getHours(), nowMinute=now.getMinutes();
+                for(let h=start;h<=end;h++) {
+                    const current=datasVista.includes(hoje)&&h===nowHour;
+                    calendario+=`<div class="agm-row"><div class="agm-axis">${String(h).padStart(2,'0')}:00${current?`<small class="agm-now">${String(h).padStart(2,'0')}:${String(nowMinute).padStart(2,'0')}</small>`:''}</div>${cols.map(c=>cell(c,jobsFor(c).filter(s=>!multi(s)&&s.hora&&Math.floor(_horaMin(s.hora)/60)===h).map(s=>card(s,c.d,c.p?.id)).join(''),current&&c.d===hoje?'agm-current-hour':'')).join('')}</div>`;
+                }
+                calendario+='</div>';
+            }
+            const labelEl=document.getElementById('agendaObrasLabel'); if(labelEl) labelEl.textContent=label;
+            const semData=oss.filter(s=>!s.data);
+            if(semData.length) calendario+=`<details class="agm-unscheduled"><summary>Por agendar (${semData.length})</summary><div>${semData.map(s=>card(s,'',null)).join('')}</div></details>`;
+            const account=_tenantId();
+            const renderDetails=(id,d,p)=> {
+                const panel=cont.querySelector('.agm-details'); if(!panel)return;
+                const s=oss.find(x=>x.id===id && (!d||inDay(x,d)));
+                _agendaSelecaoModerna={account,id:s?.id||null,dia:d,pessoa:p};
+                const diaJobs=d?oss.filter(x=>inDay(x,d)).sort(_ordenarPorHora):[];
+                panel.innerHTML=`<div class="agm-detail-head"><strong>${d?esc(full(d)):'Detalhes da intervenção'}</strong><button type="button" data-agm-close aria-label="Fechar detalhes">×</button></div>`+
+                    (!s?(diaJobs.length?diaJobs.map(x=>card(x,d,null)).join(''):'<p>Seleciona uma OS para consultar os detalhes.</p>'):
+                    `<h3>${esc(_tipoOSResumoDetalhado(s))}</h3><dl><dt>Ordem de serviço</dt><dd>${esc(s.numeroRegisto||'—')}</dd><dt>Cliente</dt><dd>${esc(_nomeClienteOS(s.clienteId))}</dd><dt>Local da instalação</dt><dd>${esc(_agendaLocalInstalacao(s))}</dd><dt>Responsáveis</dt><dd>${esc(team(s))}</dd><dt>Planeamento</dt><dd>${s.data?esc(short(s.data)+(multi(s)?' – '+short(_osFimPlaneado(s.data,s.duracaoDias))+' · '+s.duracaoDias+' dias':'')):'Por agendar'} ${!multi(s)?esc(tempo(s)):''}</dd></dl>
+                    ${badge(_agendaModernaEstado(s,d,p,hoje)).html}
+                    ${conflitos.has(s.id)?'<p class="agm-alert">Conflito no planeamento</p>':''}
+                    <div class="agm-actions"><button type="button" class="btn" data-agm-open>Abrir OS</button>${!_osBloqueada(s)?'<button type="button" class="btn btn-outline" data-agm-edit>Editar planeamento</button><button type="button" class="btn btn-outline" data-agm-assign>Editar responsáveis</button>':''}</div>`);
+                panel.querySelector('[data-agm-open]')?.addEventListener('click',()=>abrirVerOS(s.id));
+                panel.querySelector('[data-agm-edit]')?.addEventListener('click',()=>abrirModal('servico',s.id));
+                panel.querySelector('[data-agm-assign]')?.addEventListener('click',()=>abrirEditarAtribuidosOS(s.id));
+                panel.querySelector('[data-agm-close]')?.addEventListener('click',()=>{_agendaSelecaoModerna={account,id:null,dia:null,pessoa:null,closed:true};panel.hidden=true;});
+                panel.hidden=false;
+            };
+            cont.innerHTML=`<div class="agm-layout"><div class="agm-main">${calendario}</div><aside class="agm-details" aria-label="Detalhes da intervenção"></aside></div>`;
+            const old=_agendaSelecaoModerna?.account===account?_agendaSelecaoModerna:null;
+            const day=old&&datasVista.includes(old.dia)?old.dia:datasVista.includes(hoje)?hoje:datasVista[0];
+            const selected=old&&oss.find(s=>s.id===old.id&&(old.dia?inDay(s,day):!s.data));
+            renderDetails(selected?.id||null,selected&&!selected.data?'':day,selected?old.pessoa:null);
+            if(old?.closed){cont.querySelector('.agm-details').hidden=true;_agendaSelecaoModerna=old;}
+            cont.onclick=e=>{
+                const el=e.target.closest('[data-agm-select],[data-agm-date],[data-agm-add]');
+                if(!el||!cont.contains(el))return;
+                if(el.hasAttribute('data-agm-add'))novaOSNoDia(el.dataset.agmAdd);
+                else if(el.hasAttribute('data-agm-date'))renderDetails(null,el.dataset.agmDate,null);
+                else renderDetails(el.dataset.agmSelect,el.dataset.agmDia,el.dataset.agmPessoa||null);
+            };
+            cont.onkeydown=e=>{if((e.key==='Enter'||e.key===' ')&&e.target.matches('[role="button"][data-agm-select]')){e.preventDefault();e.target.click();}};
+        }
         function renderizarAgendaObras() {
             const cont = document.getElementById('agendaObrasConteudo');
             if (!cont) return;
@@ -13802,6 +13987,14 @@ function _assistEstado(value) {
             oss = _aplicarFiltrosAgenda(oss);
             const pessoas = _pessoasTenantAg();
             const feriasDoDia = _prepararFeriasAgenda(adminId, pessoas);
+            // Compact field/TV layouts retain their existing clock-in actions and touch flow.
+            if (!readOnly && ['admin','subadmin','encarregado'].includes(usuarioLogado?.role) &&
+                typeof window.matchMedia === 'function' && window.matchMedia('(min-width: 900px)').matches) {
+                _renderAgendaModerna(cont, oss, hojeStr, conflitos, pessoas, feriasDoDia);
+                return;
+            }
+            cont.onclick = null; cont.onkeydown = null;
+
             if (_agendaVistaObras === 'mes') { renderAgendaMes(cont, oss, hojeStr, conflitos, readOnly, feriasDoDia); return; }
             if (_agendaVistaObras === 'gantt') { renderAgendaGantt(cont, oss, hojeStr, conflitos, readOnly, feriasDoDia); return; }
             if (_agendaVistaObras === 'dia') { renderAgendaDia(cont, oss, hojeStr, conflitos, readOnly, feriasDoDia); return; }
