@@ -13878,6 +13878,7 @@ function _assistEstado(value) {
                     ${s.hora&&!multi(s)?`<small>${esc(tempo(s))}</small>`:''}
                     <strong>${esc(s.numeroRegisto||'OS')}</strong><span>${esc(_nomeClienteOS(s.clienteId))}</span>
                     <small class="agenda-os-installation">${esc(_agendaLocalInstalacao(s))}</small>
+                    ${multi(s)&&d&&vista==='dia'?`<small>Dia ${Math.round((Date.parse(d+'T12:00:00Z')-Date.parse(s.data+'T12:00:00Z'))/86400000)+1} de ${esc(s.duracaoDias)}</small>`:''}
                     ${!compact&&!p?`<small>${esc(team(s))}</small>`:''}
                     ${!compact?b.html:''}${conflitos.has(s.id)?'<small class="agm-alert">Conflito no planeamento</small>':''}
                 </div>`;
@@ -13925,7 +13926,7 @@ function _assistEstado(value) {
                 const hours=timed.map(s=>Math.floor(_horaMin(s.hora)/60)).filter(h=>h>=0&&h<24);
                 const start=Math.min(8,...hours),end=Math.max(18,...hours);
                 const cell=(c,inner,extra='')=>`<div class="agm-cell${c.d===hoje?' agm-today':''} ${extra}" ${drop(c.d,c.p?.id,diaria)}>${inner}</div>`;
-                calendario=`<div class="agm-board agm-time" style="--agm-cols:${Math.max(1,cols.length)}"><div class="agm-row"><div class="agm-head agm-axis"></div>${diaria?cols.map(({p})=>`<div class="agm-head"><b>${esc(p.nome)}</b>${add(dataRef)}</div>`).join(''):head(semana)}</div>
+                calendario=`<div class="agm-board agm-time${diaria?' agm-daily':''}" style="--agm-cols:${Math.max(1,cols.length)}"><div class="agm-row"><div class="agm-head agm-axis"></div>${diaria?cols.map(({p})=>`<div class="agm-head"><b>${esc(p.nome)}</b>${add(dataRef)}</div>`).join(''):head(semana)}</div>
                 ${diaria?'':grid(semana,oss,null,true)}
                 <div class="agm-row"><div class="agm-axis">Sem hora</div>${cols.map(c=>cell(c,feriasDoDia(c.d,c.p?.id)+jobsFor(c).filter(s=>diaria?(multi(s)||!s.hora):(!multi(s)&&!s.hora)).map(s=>card(s,c.d,c.p?.id)).join(''))).join('')}</div>`;
                 const now=new Date(), nowHour=now.getHours(), nowMinute=now.getMinutes();
@@ -13960,7 +13961,7 @@ function _assistEstado(value) {
             const old=_agendaSelecaoModerna?.account===account?_agendaSelecaoModerna:null;
             const day=old&&datasVista.includes(old.dia)?old.dia:datasVista.includes(hoje)?hoje:datasVista[0];
             const selected=old&&oss.find(s=>s.id===old.id&&(old.dia?inDay(s,day):!s.data));
-            renderDetails(selected?.id||null,selected&&!selected.data?'':day,selected?old.pessoa:null);
+            renderDetails(selected?.id||null,selected&&!selected.data?'':day,selected&&['dia','gantt'].includes(vista)?old.pessoa:null);
             if(old?.closed){cont.querySelector('.agm-details').hidden=true;_agendaSelecaoModerna=old;}
             cont.onclick=e=>{
                 const el=e.target.closest('[data-agm-select],[data-agm-date],[data-agm-add]');

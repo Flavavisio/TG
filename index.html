@@ -163,7 +163,7 @@
     <link rel="apple-touch-icon" href="apple-touch-icon.png" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css" integrity="sha384-5e2ESR8Ycmos6g3gAKr1Jvwye8sW4U1u/cAKulfVJnkakCcMqhOudbtPnvJ+nbv7" crossorigin="anonymous" media="print" onload="this.media='all'" />
     <noscript><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css" integrity="sha384-5e2ESR8Ycmos6g3gAKr1Jvwye8sW4U1u/cAKulfVJnkakCcMqhOudbtPnvJ+nbv7" crossorigin="anonymous" /></noscript>
-    <link rel="stylesheet" href="styles.css?v=20261216-agenda-layout" />
+    <link rel="stylesheet" href="styles.css?v=20261216-agenda-layout-v2" />
     <link rel="stylesheet" href="tg-materiais-partilhados.css?v=20261122-excedentes-os" />
     <link rel="stylesheet" href="vendor/leaflet-markercluster-1.5.3.css">
     <link rel="stylesheet" href="tg-team-map.css?v=1.0.0">
@@ -1971,21 +1971,19 @@
                     </button>
                 </div>
                 <div class="ag-data-nav">
-                    <button class="btn btn-outline" onclick="agendaObrasSemana(-1)"><i class="fas fa-chevron-left"></i></button>
+                    <button type="button" class="btn btn-outline agm-nav-arrow" onclick="agendaObrasSemana(-1)" aria-label="Período anterior">‹</button>
                     <strong id="agendaObrasLabel" style="min-width:170px;text-align:center;">—</strong>
-                    <button class="btn btn-outline" onclick="agendaObrasSemana(1)"><i class="fas fa-chevron-right"></i></button>
+                    <button type="button" class="btn btn-outline agm-nav-arrow" onclick="agendaObrasSemana(1)" aria-label="Período seguinte">›</button>
                     <button class="btn btn-outline" onclick="agendaObrasSemana(0, true)" title="Hoje">Hoje</button><button type="button" class="btn agm-new-os" onclick="novaOSNoDia(_fmtDataAg(new Date(_semanaAgenda || Date.now())))"><i class="fas fa-plus"></i> Nova OS</button>
                 </div>
             </div>
         </div>
         <p style="color:#64748b;font-size:.85rem;margin:-4px 0 12px;">Arrasta uma OS para outro dia, ou usa os seletores. Clica no <strong>+</strong> de um dia para criar uma OS já com essa data.</p>
-        <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px;align-items:flex-end;">
+        <div class="agm-filters">
             <div class="form-group" style="margin:0;min-width:180px;"><label style="font-size:.8rem;">Responsável</label><select id="ag_filtro_resp" onchange="renderizarAgendaObras()"><option value="__todos">Todos</option></select></div>
             <div class="form-group" style="margin:0;min-width:160px;"><label style="font-size:.8rem;">Estado</label><select id="ag_filtro_estado" onchange="renderizarAgendaObras()"><option value="__todos">Todos</option><option value="pendente">Pendente</option><option value="em andamento">Em andamento</option><option value="pausa para almoço">Em pausa</option><option value="terminado por hoje">Terminado por hoje</option><option value="concluído">Concluído</option></select></div>
-        </div>
-        <div class="agm-extra-filters">
-            <label>Tipo<select id="ag_filtro_tipo" onchange="renderizarAgendaObras()"><option value="__todos">Todos</option><option value="obra">Obra</option><option value="manutencao">Manutenção</option><option value="assistencia">Assistência</option><option value="instalacao">Instalação</option><option value="os">OS</option></select></label>
-            <label>Pesquisar<input id="ag_filtro_pesquisa" type="search" placeholder="Cliente, instalação, obra ou OS" oninput="renderizarAgendaObras()"></label>
+            <div class="form-group agm-type"><label for="ag_filtro_tipo">Tipo</label><select id="ag_filtro_tipo" onchange="renderizarAgendaObras()"><option value="__todos">Todos</option><option value="obra">Obra</option><option value="manutencao">Manutenção</option><option value="assistencia">Assistência</option><option value="instalacao">Instalação</option><option value="os">OS</option></select></div>
+            <div class="form-group agm-search"><label for="ag_filtro_pesquisa">Pesquisar</label><input id="ag_filtro_pesquisa" type="search" placeholder="Cliente, instalação, obra ou OS" oninput="renderizarAgendaObras()"></div>
         </div>
         <div id="agendaObrasConteudo"></div>
         <div class="agm-legend"><span class="agm-badge agm-planned">Planeada</span><span class="agm-badge agm-active">Em andamento</span><span class="agm-badge agm-paused">Em pausa</span><span class="agm-badge agm-done">Terminado por hoje</span><span class="agm-badge agm-closed">Concluída</span><span class="agm-badge agm-late">Não realizada</span></div>
@@ -2851,7 +2849,7 @@
 <script src="tg-unsuccessful-visits.js?v=1.2.0-reschedule-notify"></script>
 <script src="tg-materiais-partilhados.js?v=20261122-excedentes-os"></script>
 <script src="tg-anexos.js?v=20261127-triagem-superadmin"></script>
-<script src="app-principal.js?v=20261216-agenda-layout"></script>
+<script src="app-principal.js?v=20261216-agenda-layout-v2"></script>
 <link rel="stylesheet" href="tg-superadmin.css?v=1.3.0">
 <link rel="stylesheet" href="tg-admin-create.css?v=1.0.0">
 <script src="tg-admin-create.js?v=1.0.0"></script>

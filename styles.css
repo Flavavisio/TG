@@ -1969,10 +1969,16 @@ body.dark-mode .obras-estado-contador[aria-pressed="true"]{background:#183b4d;bo
 }
 
 /* Agenda de trabalho — desktop planning layouts, scoped to the new renderer. */
-.agm-extra-filters{display:flex;gap:12px;flex-wrap:wrap;margin:0 0 14px;align-items:end}
-.agm-extra-filters label{display:grid;gap:4px;font-size:.8rem;font-weight:600;min-width:160px}
-.agm-extra-filters label:last-child{flex:1;min-width:220px}
-.agm-extra-filters input,.agm-extra-filters select{width:100%;margin:0}
+.agm-filters{display:flex;gap:10px;flex-wrap:wrap;margin:0 0 14px;align-items:flex-end;text-align:left}
+.agm-filters .form-group{margin:0;min-width:160px;flex:0 1 190px}
+.agm-filters .form-group label{display:block;font-size:.8rem;font-weight:600;margin-bottom:4px;text-align:left}
+.agm-filters .agm-search{flex:1;min-width:220px}
+.agm-filters input,.agm-filters select{width:100%;margin:0;min-height:40px}
+.agm-nav-arrow{min-width:39px;font-size:1.35rem;line-height:1;font-weight:500;justify-content:center}
+.agm-daily .agm-cell.agm-today{background:var(--agm-bg)!important}
+.agm-board>.agm-row:first-child{position:sticky;top:0;z-index:3}
+.agm-board{overflow:visible!important}
+@media(max-width:640px){.agm-filters .form-group{flex:1 1 140px;min-width:0!important}.agm-filters .agm-search{flex-basis:100%}}
 .agm-new-os,.agm-legend{display:none!important}
 #secao-agenda-obras:has(.agm-layout) .agm-new-os{display:inline-flex!important;background:#155e75;color:white}
 #secao-agenda-obras:has(.agm-layout) .agm-legacy-legend{display:none!important}
