@@ -2032,3 +2032,9 @@ body.dark-mode .obras-estado-contador[aria-pressed="true"]{background:#183b4d;bo
 body.dark-mode .agm-layout{--agm-border:#334155;--agm-text:#e2e8f0;--agm-bg:#172334;--agm-muted:#a4b5c8;--agm-subtle:#111c2c;--agm-highlight:#1c354c}
 body.dark-mode .agm-event.agm-active,body.dark-mode .agm-event.agm-paused,body.dark-mode .agm-event.agm-done,body.dark-mode .agm-event.agm-closed{background:var(--agm-bg)}
 @media(max-width:1190px){.agm-layout{grid-template-columns:minmax(0,1fr)}.agm-details{max-width:none}.agm-main{max-height:65vh}}
+
+/* Contract references are explicit and wrap without enlarging the calendar columns. */
+.agenda-os-contract{display:block;max-width:100%;font-size:.72rem;line-height:1.35;font-weight:650;color:#155e75;white-space:normal;overflow-wrap:anywhere}
+body.dark-mode .agenda-os-contract{color:#7dd3e7}
+.agm-span .agenda-os-contract{color:#114b52}
+.agm-details .agenda-os-contract{font-size:.85rem}

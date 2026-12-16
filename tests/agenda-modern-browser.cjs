@@ -12,18 +12,22 @@ function fn(name){const start=source.search(new RegExp('        (?:async )?funct
  await page.setContent('<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">'+section.replace('class="section-container"','class="section-container" style="display:block"'));
  await page.addStyleTag({path:'styles.css'});
  await page.addScriptTag({content:`
- var usuarioLogado={role:'admin'},_agendaSelecaoModerna=null,_agendaVistaObras='semana',_semanaAgenda=new Date('2026-12-16T12:00:00').getTime(),calls=[];
+ var usuarioLogado={role:'admin',id:'a'},_agendaSelecaoModerna=null,_agendaVistaObras='semana',_semanaAgenda=new Date('2026-12-16T12:00:00').getTime(),calls=[];
  var dados={ponto:[{adminId:'a',servicoId:'multi',funcionarioId:'t1',data:'2026-12-15',entrada:'08:00',saida:'17:00'},{adminId:'a',servicoId:'multi',funcionarioId:'t1',data:'2026-12-16',entrada:'08:00',saida:'12:00'},{adminId:'a',servicoId:'multi',funcionarioId:'t2',data:'2026-12-16',entrada:'08:00'}]};
- const jobs=[{id:'multi',adminId:'a',obraId:'w',data:'2026-12-15',duracaoDias:4,status:'em andamento',funcionariosIds:['t1','t2'],numeroRegisto:'OS-MULTI',clienteId:'c'}, {id:'one',adminId:'a',data:'2026-12-16',hora:'15:15',duracao:45,status:'pendente',funcionarioId:'t1',numeroRegisto:'OS-ONE',clienteId:'c'}];
+ const jobs=[{id:'multi',adminId:'a',obraId:'w',data:'2026-12-15',duracaoDias:4,status:'em andamento',funcionariosIds:['t1','t2'],numeroRegisto:'OS-MULTI',clienteId:'c',localId:'l1'}, {id:'one',adminId:'a',data:'2026-12-16',hora:'15:15',duracao:45,status:'pendente',funcionarioId:'t1',numeroRegisto:'OS-ONE',clienteId:'c',localId:'l2',contratoId:'ct'}];
+ dados.clientes=[{id:'c',adminId:'a'}];dados.locais=[{id:'l1',adminId:'a',clienteId:'c'},{id:'l2',adminId:'a',clienteId:'c'}];
+ dados.contratos=[{id:'ct',adminId:'a',clienteId:'c',localId:'l2',numero:'CT-123'},{id:'ct2',adminId:'a',clienteId:'c',localId:'l1',numero:'CT-456'},{id:'ct3',adminId:'a',clienteId:'c',localId:'l1',numero:'CT-789'},{id:'foreign',adminId:'b',clienteId:'c',localId:'l1',numero:'SECRET'},{id:'expired',adminId:'a',clienteId:'c',localId:'l1',numero:'OLD',validadeContrato:'2026-01-01'}];
  const pessoas=[{id:'t1',nome:'Vanda Ribeiro'},{id:'t2',nome:'João Silva'}]; dados.servicos=jobs; dados.pedidos=[];
  const _pessoasTenantAg=()=>pessoas, _calcularConflitos=()=>new Set();
  function renderAgendaDia(cont){cont.innerHTML='legacy';calls.push('legacy-day');} function renderAgendaMes(){calls.push('legacy-month');} function renderAgendaGantt(){calls.push('legacy-gantt');}
  const _tenantId=()=> 'a',getDataHoje=()=> '2026-12-16',_nomeClienteOS=()=> 'Churrasqueira Jaime',_agendaLocalInstalacao=()=> 'LOJA 30',_tipoOSResumoDetalhado=s=>s.obraId?'Obra — TESTE':'OS',obterNomeFuncionario=id=>id,_osBloqueada=s=>s.status==='concluído',abrirVerOS=id=>calls.push('open:'+id),abrirModal=(t,id)=>calls.push('edit:'+id),abrirEditarAtribuidosOS=id=>calls.push('assign:'+id),novaOSNoDia=d=>calls.push('new:'+d);
- ${['_segundaDaSemana','_fmtDataAg','_horaMin','_ordenarPorHora','_osFimPlaneado','_agendaDataConclusao','_osDiaPlaneado','_agendaEstadoDia','_agendaFiltroDia','escapeHtmlSimples','escapeArgumentoEvento','_agendaModernaEstado','_agendaModernaSegmentos','_renderAgendaModerna','_aplicarFiltrosAgenda','_estadoOSAgenda','_prepararFeriasAgenda','renderizarAgendaObras','_escolherVistaAgendaObras','_atualizarSeletorVistaAgenda','agendaObrasSemana','prepararAgendaObras'].map(fn).join('\n')}
+ ${['_segundaDaSemana','_fmtDataAg','_horaMin','_ordenarPorHora','_osFimPlaneado','_agendaDataConclusao','_osDiaPlaneado','_agendaEstadoDia','_agendaFiltroDia','escapeHtmlSimples','escapeArgumentoEvento','_agendaModernaEstado','_agendaModernaSegmentos','_contratoLocalIds','_contratoAbrangeLocal','_contratosDaInstalacao','_agendaContratos','_agendaContratoTexto','_agendaContratoHTML','_renderAgendaModerna','_aplicarFiltrosAgenda','_estadoOSAgenda','_prepararFeriasAgenda','renderizarAgendaObras','_escolherVistaAgendaObras','_atualizarSeletorVistaAgenda','agendaObrasSemana','prepararAgendaObras'].map(fn).join('\n')}
  function render(v){_agendaVistaObras=v;renderizarAgendaObras();} prepararAgendaObras();
  `});
  await page.evaluate(()=>render('semana'));
  assert.equal(await page.locator('.agm-span').count(),1);
+ assert.match(await page.locator('.agm-span').innerText(),/CT-456 · CT-789/);
+ assert.equal(await page.locator('.agm-main [data-agm-select="one"] .agenda-os-contract').innerText(),'N.º contrato: CT-123');
  assert.equal(await page.locator('.agm-day-state').count(),4);
  assert.equal(await page.locator('.agm-day-state').nth(1).innerText(),'Em andamento');
  await page.locator('.agm-day-state').nth(1).click();
@@ -46,7 +50,7 @@ function fn(name){const start=source.search(new RegExp('        (?:async )?funct
  await page.locator('.agm-date[data-agm-date="2026-12-16"]').click();
  assert.match(await page.locator('.agm-details').innerText(),/OS-ONE/);
  await page.screenshot({path:'/tmp/agenda-modern-month.png'});
- await page.locator('#ag_filtro_pesquisa').fill('OS-ONE');
+ await page.locator('#ag_filtro_pesquisa').fill('CT-123');
  assert.equal(await page.locator('.agm-span').count(),0);
  assert.equal(await page.locator('.agm-event[data-agm-select="one"]').count(),2); // one in month, one in selected-date details
  await page.locator('#ag_filtro_pesquisa').fill('');

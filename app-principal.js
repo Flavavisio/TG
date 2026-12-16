@@ -13440,7 +13440,7 @@ function _assistEstado(value) {
             const busca = norm(document.getElementById('ag_filtro_pesquisa')?.value).trim();
             const categoria = s => s.obraId?'obra':s.contratoId?'manutencao':s.origem==='assistencia'||s.assistenciaId?'assistencia':s.propostaId||s.origem==='proposta'?'instalacao':'os';
             return oss.filter(s => (resp === '__todos' || s.funcionarioId === resp || (s.funcionariosIds || []).includes(resp)) && (est === '__todos' || (s.obraId && Number(s.duracaoDias)>1) || (s.status || 'pendente') === est) &&
-                (tipo === '__todos' || categoria(s) === tipo) && (!busca || norm([s.numeroRegisto,_nomeClienteOS(s.clienteId),_agendaLocalInstalacao(s),_tipoOSResumoDetalhado(s)].join(' ')).includes(busca)));
+                (tipo === '__todos' || categoria(s) === tipo) && (!busca || norm([s.numeroRegisto,_nomeClienteOS(s.clienteId),_agendaLocalInstalacao(s),_tipoOSResumoDetalhado(s),_agendaContratoTexto(s)].join(' ')).includes(busca)));
         }
         function _agendaFiltroDia(s, dia, hoje) {
             if (!_osDiaPlaneado(s,dia,hoje)) return false;
@@ -13531,10 +13531,6 @@ function _assistEstado(value) {
 
         function _origemInfoHTML(s) {
             const partes = [];
-            if (s.contratoId) {
-                const c = dados.contratos?.find(c => c.id === s.contratoId);
-                if (c) partes.push(`<i class="fas fa-file-contract"></i> Contrato ${c.numero || ''}`);
-            }
             if (s.obraId) {
                 const o = dados.obras?.find(o => o.id === s.obraId);
                 if (o) partes.push(`<i class="fas fa-helmet-safety"></i> Obra: ${o.nome}`);
@@ -13549,7 +13545,7 @@ function _assistEstado(value) {
         // dá a palavra sozinha, usada nos cartões reduzidos/mini).
         function _tipoOSResumoDetalhado(s) {
             if (s.obraId) { const o = dados.obras?.find(x => x.id === s.obraId); return 'Obra' + (o ? ' — ' + o.nome : ''); }
-            if (s.contratoId) { const c = dados.contratos?.find(x => x.id === s.contratoId); return 'Manutenção' + (c && c.numero ? ' — Contrato ' + c.numero : ''); }
+            if (s.contratoId) return 'Manutenção';
             if (s.origem === 'assistencia' || s.assistenciaId) return 'Assistência';
             if (s.propostaId || s.origem === 'proposta') return 'Instalação';
             return 'OS';
@@ -13564,6 +13560,29 @@ function _assistEstado(value) {
                 .sort((a, b) => b.entrada.localeCompare(a.entrada));
             if (pontos.some(p => !p.saida)) return false;
             return !!(pontos[0]?.saida && !pontos[0].pausaAlmoco && !['pausa','saida'].includes(pontos[0].motivoSaida));
+        }
+        function _agendaContratos(s) {
+            const adminId = _tenantId();
+            if (!adminId || s.adminId !== adminId || !s.clienteId) return { numeros: [], associado: false };
+            const assistencias = (dados.assistencias || []).filter(a => a.adminId === adminId && a.clienteId === s.clienteId && !a.apagadoSuperAdmin);
+            const assistencia = s.assistenciaId ? assistencias.find(a => a.id === s.assistenciaId) :
+                (s.id ? assistencias.find(a => a.osGeradaId === s.id) : null);
+            const contratoId = s.contratoId || assistencia?.testeContratoId;
+            const contrato = contratoId && (dados.contratos || []).find(c => c.id === contratoId && c.adminId === adminId && c.clienteId === s.clienteId && !c.apagadoSuperAdmin);
+            if (contrato) return { numeros: contrato.numero != null && String(contrato.numero).trim() ? [String(contrato.numero)] : [], associado: true };
+            const obra = s.obraId ? (dados.obras || []).find(o => o.id === s.obraId && o.adminId === adminId && o.clienteId === s.clienteId && !o.apagadoSuperAdmin) : null;
+            const localId = s.localId !== undefined ? s.localId : (obra?.localId ?? assistencia?.localId);
+            const numeros = [...new Set(_contratosDaInstalacao(s.clienteId, localId || '').map(c => String(c.numero ?? '').trim()).filter(Boolean))];
+            return { numeros, associado: false };
+        }
+        function _agendaContratoTexto(s) {
+            const { numeros, associado } = _agendaContratos(s);
+            if (!numeros.length) return '';
+            return (associado ? 'N.º contrato: ' : numeros.length > 1 ? 'Contratos da instalação: ' : 'Contrato da instalação: ') + numeros.join(' · ');
+        }
+        function _agendaContratoHTML(s) {
+            const texto = _agendaContratoTexto(s);
+            return texto ? `<span class="agenda-os-contract">${escapeHtmlSimples(texto)}</span>` : '';
         }
         function _agendaLocalInstalacao(s) {
             const adminId = _tenantId();
@@ -13625,6 +13644,7 @@ function _assistEstado(value) {
                     ${emConf ? '<div class="ag-conflito-badge"><i class="fas fa-exclamation-triangle"></i> Conflito no planeamento</div>' : ''}
                     <div style="font-weight:600;font-size:.85rem;margin-top:3px;">${s.numeroRegisto ? ('#' + s.numeroRegisto + ' ') : ''}${cliente}</div>
                     <div class="agenda-os-installation" style="font-size:.78rem;color:#475569;">Local da instalação: ${escapeHtmlSimples(_agendaLocalInstalacao(s))}</div>
+                    ${_agendaContratoHTML(s)}
                     ${_tiposTrabalhoBadgesHTML(s)}
                     <div style="font-size:.8rem;color:#475569;margin:2px 0;" title="${escapeHtmlSimples(s.descricao || '')}">${escapeHtmlSimples((s.descricao || '').slice(0, 110))}</div>
                     ${_origemInfoHTML(s)}
@@ -13655,6 +13675,7 @@ function _assistEstado(value) {
                 <div style="font-weight:700;font-size:.82rem;margin-top:4px;">OS #${s.numeroRegisto || '—'}</div>
                 <div style="font-size:.78rem;color:#475569;">${escapeHtmlSimples(numClienteTxt)}</div>
                     <div class="agenda-os-installation" style="font-size:.78rem;color:#475569;">Local da instalação: ${escapeHtmlSimples(_agendaLocalInstalacao(s))}</div>
+                    ${_agendaContratoHTML(s)}
                 <div style="font-size:.74rem;color:#0f172a;font-weight:600;margin-top:1px;">${escapeHtmlSimples(_tipoOSResumoDetalhado(s))}</div>
                 <div class="ag-atribuidos" style="font-size:.78rem;color:#334155;margin-top:5px;padding:5px 7px;background:#f8fafc;border-radius:6px;${bloqueada ? '' : 'cursor:pointer;'}" ${bloqueada ? '' : `onclick="event.stopPropagation();abrirEditarAtribuidosOS('${s.id}')"`} title="${bloqueada ? '' : 'Clica para mudar quem está atribuído'}">
                     <i class="fas fa-users"></i> ${_nomesAtribuidosOSColorido(s, dia)} ${bloqueada ? '' : '<i class="fas fa-pen" style="opacity:.5;font-size:.75em;margin-left:4px;"></i>'}
@@ -13712,7 +13733,7 @@ function _assistEstado(value) {
             const fullHtml = _cardOSAgenda(s, optPessoas, conflitos, readOnly,dia);
             return `<div class="agenda-os-mini-wrap">
                 <div class="agenda-os-mini ag-est-${cls}" onclick="_agendaAlternarMini(this)" title="Clica para ver os detalhes">
-                    <span class="agenda-os-hora">${s.hora || '--:--'}</span> <b>${tecnico}</b> — ${cliente} <span class="mini-tipo">(${tipo})</span>
+                    <span class="agenda-os-hora">${s.hora || '--:--'}</span> <b>${tecnico}</b> — ${cliente} <span class="mini-tipo">(${tipo})</span>${_agendaContratoHTML(s)}
                 </div>
                 <div class="agenda-os-full-escondido" style="display:none;">${fullHtml}<div class="agenda-os-recolher" onclick="_agendaAlternarMini(this)"><i class="fas fa-chevron-up"></i> Recolher</div></div>
             </div>`;
@@ -13878,6 +13899,7 @@ function _assistEstado(value) {
                     ${s.hora&&!multi(s)?`<small>${esc(tempo(s))}</small>`:''}
                     <strong>${esc(s.numeroRegisto||'OS')}</strong><span>${esc(_nomeClienteOS(s.clienteId))}</span>
                     <small class="agenda-os-installation">${esc(_agendaLocalInstalacao(s))}</small>
+                    ${_agendaContratoHTML(s)}
                     ${multi(s)&&d&&vista==='dia'?`<small>Dia ${Math.round((Date.parse(d+'T12:00:00Z')-Date.parse(s.data+'T12:00:00Z'))/86400000)+1} de ${esc(s.duracaoDias)}</small>`:''}
                     ${!compact&&!p?`<small>${esc(team(s))}</small>`:''}
                     ${!compact?b.html:''}${conflitos.has(s.id)?'<small class="agm-alert">Conflito no planeamento</small>':''}
@@ -13890,6 +13912,7 @@ function _assistEstado(value) {
                     <div class="agm-span" style="grid-column:${inicio+offset}/${fim+offset+1}" role="button" tabindex="0" ${select(s,dias.includes(hoje)?hoje:dias[0],p)} ${drag(s)}>
                         <strong>${esc(_tipoOSResumoDetalhado(s))} · ${esc(s.numeroRegisto||'OS')}</strong>
                         <small>${esc(_nomeClienteOS(s.clienteId))} · ${esc(_agendaLocalInstalacao(s))} · ${esc(team(s))} · ${esc(s.duracaoDias)} dias</small>
+                        ${_agendaContratoHTML(s)}
                     </div>
                     ${dias.map((d,i)=>`<button type="button" class="agm-day-state" style="grid-column:${inicio+i+offset}" ${select(s,d,p)}>${badge(_agendaModernaEstado(s,d,p,hoje)).html}</button>`).join('')}
                 </div>`;
@@ -13947,7 +13970,7 @@ function _assistEstado(value) {
                 const diaJobs=d?oss.filter(x=>inDay(x,d)).sort(_ordenarPorHora):[];
                 panel.innerHTML=`<div class="agm-detail-head"><strong>${d?esc(full(d)):'Detalhes da intervenção'}</strong><button type="button" data-agm-close aria-label="Fechar detalhes">×</button></div>`+
                     (!s?(diaJobs.length?diaJobs.map(x=>card(x,d,null)).join(''):'<p>Seleciona uma OS para consultar os detalhes.</p>'):
-                    `<h3>${esc(_tipoOSResumoDetalhado(s))}</h3><dl><dt>Ordem de serviço</dt><dd>${esc(s.numeroRegisto||'—')}</dd><dt>Cliente</dt><dd>${esc(_nomeClienteOS(s.clienteId))}</dd><dt>Local da instalação</dt><dd>${esc(_agendaLocalInstalacao(s))}</dd><dt>Responsáveis</dt><dd>${esc(team(s))}</dd><dt>Planeamento</dt><dd>${s.data?esc(short(s.data)+(multi(s)?' – '+short(_osFimPlaneado(s.data,s.duracaoDias))+' · '+s.duracaoDias+' dias':'')):'Por agendar'} ${!multi(s)?esc(tempo(s)):''}</dd></dl>
+                    `<h3>${esc(_tipoOSResumoDetalhado(s))}</h3><dl><dt>Ordem de serviço</dt><dd>${esc(s.numeroRegisto||'—')}</dd><dt>Cliente</dt><dd>${esc(_nomeClienteOS(s.clienteId))}</dd><dt>Local da instalação</dt><dd>${esc(_agendaLocalInstalacao(s))}</dd>${_agendaContratoTexto(s)?`<dt>Contrato</dt><dd>${_agendaContratoHTML(s)}</dd>`: ''}<dt>Responsáveis</dt><dd>${esc(team(s))}</dd><dt>Planeamento</dt><dd>${s.data?esc(short(s.data)+(multi(s)?' – '+short(_osFimPlaneado(s.data,s.duracaoDias))+' · '+s.duracaoDias+' dias':'')):'Por agendar'} ${!multi(s)?esc(tempo(s)):''}</dd></dl>
                     ${badge(_agendaModernaEstado(s,d,p,hoje)).html}
                     ${conflitos.has(s.id)?'<p class="agm-alert">Conflito no planeamento</p>':''}
                     <div class="agm-actions"><button type="button" class="btn" data-agm-open>Abrir OS</button>${!_osBloqueada(s)?'<button type="button" class="btn btn-outline" data-agm-edit>Editar planeamento</button><button type="button" class="btn btn-outline" data-agm-assign>Editar responsáveis</button>':''}</div>`);
@@ -14077,7 +14100,7 @@ function _assistEstado(value) {
                     const conf = conflitos && conflitos.has(s.id);
                     const bloq = _osBloqueada(s);
                     const dragAttrM = (!readOnly && !bloq) ? `data-tg-agenda-drag draggable="true" ondragend="agendaDragEnd()" ondragstart="agendaDragStart(event,'${s.id}')"` : '';
-                    html += `<div class="agenda-mes-os ${cls}" ${dragAttrM} title="${s.hora || ''} ${_nomeClienteOS(s.clienteId)} — ${_agendaEstadoDia(s,ds)}${conf ? ' (conflito no planeamento)' : ''}${bloq ? ' (bloqueada)' : ''}">${bloq ? '🔒 ' : ''}${conf ? '⚠ ' : ''}${s.hora ? s.hora + ' ' : ''}${_nomeClienteOS(s.clienteId).slice(0, 12)}</div>`;
+                    html += `<div class="agenda-mes-os ${cls}" ${dragAttrM} title="${s.hora || ''} ${_nomeClienteOS(s.clienteId)} — ${_agendaEstadoDia(s,ds)}${conf ? ' (conflito no planeamento)' : ''}${bloq ? ' (bloqueada)' : ''}">${bloq ? '🔒 ' : ''}${conf ? '⚠ ' : ''}${s.hora ? s.hora + ' ' : ''}${_nomeClienteOS(s.clienteId).slice(0, 12)}${_agendaContratoHTML(s)}</div>`;
                 });
                 if (doDia.length > 4) html += `<div style="font-size:.68rem;color:#64748b;margin-top:2px;">+${doDia.length - 4} mais</div>`;
                 html += `</div>`;
@@ -14116,6 +14139,7 @@ function _assistEstado(value) {
                 return `<div class="agenda-gantt-chip ag-est-${cls}${emConf ? ' conflito' : ''}${bloqueada ? ' bloqueada' : ''}" ${draggableAttr} onclick="_agendaClickOS('${s.id}')" title="${s.hora || '--:--'} ${cliente} — ${tipo}${emConf ? ' — conflito no planeamento' : ''}">
                     ${bloqueada ? '<i class="fas fa-lock"></i> ' : ''}${emConf ? '<i class="fas fa-triangle-exclamation"></i> ' : ''}<span style="font-weight:700;">${s.hora || '--:--'}</span> ${cliente} <span class="gantt-chip-tipo">(${tipo})</span>${climaSpanChip}
                     <div class="agenda-os-installation" style="font-size:.72rem;line-height:1.3;white-space:normal;overflow-wrap:anywhere;opacity:.85;margin-top:2px;">Local da instalação: ${escapeHtmlSimples(_agendaLocalInstalacao(s))}</div>
+                    ${_agendaContratoHTML(s)}
                 </div>`;
             };
 
