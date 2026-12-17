@@ -4,11 +4,15 @@
 let identity='', modalIdentity='', tab='assistencias', assistBucket='', assistSortKey='date', assistSortDirection=-1;
 const actor=()=>typeof usuarioLogado==='undefined'||!usuarioLogado?'':JSON.stringify([_tenantId(),usuarioLogado.id,usuarioLogado.role]);
 const allowed=()=>!!window.TGModules?.allowed('assistencias');
-const createOnly=()=>typeof usuarioLogado!=='undefined'&&usuarioLogado?.role==='encarregado';
-function assertManage(){if(createOnly())throw Error('O perfil de encarregado só pode criar assistências.');}
+const isForeman=()=>typeof usuarioLogado!=='undefined'&&usuarioLogado?.role==='encarregado';
+function assertManage(){if(isForeman())throw Error('Esta ação está reservada à administração.');}
 function assertAccess(expected){if(!allowed()||(expected&&expected!==actor()))throw Error('A sessão ou o acesso às Assistências mudou. Volta a abrir o módulo.');}
 function item(id){return (dados.assistencias||[]).find(a=>a.id===id&&a.adminId===_tenantId()&&!a.apagadoSuperAdmin);}
-function persist(){assertAccess(modalIdentity);return createOnly()?guardarDados(dados,{exigirServidor:true}):guardarDados();}
+function assistOSPeople(){const tid=_tenantId(),staff=(dados.funcionarios||[]).filter(f=>f.adminId===tid&&!f.suspenso);if(!isForeman())return staff;const enc=(dados.encarregados||[]).find(e=>e.id===usuarioLogado.id&&e.adminId===tid&&!e.suspenso);if(!enc)return [];return [{id:enc.id,nome:enc.nome+' (eu)'},...staff.filter(f=>enc.funcionariosIds?.includes(f.id)&&!['admin','superadmin'].includes(f.role)&&f.ativo!==false)];}
+function linkedOS(a){const services=(dados.servicos||[]).filter(s=>s.adminId===a.adminId&&s.clienteId===a.clienteId);return services.find(s=>s.id===a.osGeradaId)||services.find(s=>s.assistenciaId===a.id);}
+function canCreateOS(a){return !!a&&!a.osGeradaId&&!linkedOS(a)&&_assistEstado(a.estado)!=='resolvida';}
+function canViewOS(os){if(!os||os.adminId!==_tenantId())return false;if(!isForeman())return true;const ids=os.funcionariosIds?.length?os.funcionariosIds:[os.funcionarioId].filter(Boolean);return !ids.length||ids.some(id=>assistOSPeople().some(p=>p.id===id));}
+function persist(){assertAccess(modalIdentity);return isForeman()?guardarDados(dados,{exigirServidor:true}):guardarDados();}
 function _crmNotificar(id,title,message){assertAccess(modalIdentity);_notificarFuncionario(id,title,message,_tenantId());return Promise.resolve();}
 function mostrarStatusCRM(message){const e=document.getElementById('tgAssistStatus');if(e){e.textContent=message;e.hidden=false;}}
 function refreshHost(){render();renderizarTudo();}
@@ -23,7 +27,7 @@ function setupForm(){
  const actions=document.getElementById('modalGenericoAcoes');actions.style.display='flex';
  actions.innerHTML='<button type="button" class="btn btn-outline" onclick="_fecharModalGenerico()">Cancelar</button><button type="submit" class="btn btn-success"><i class="fas fa-save"></i> Guardar</button>';
 }
-function guard(fn,record=false,form=false,manage=false){return function(...args){try{assertAccess(form?modalIdentity:undefined);if(manage||(record&&args[0]))assertManage();if(record&&args[0]&&!item(args[0]))return;return fn(...args);}catch(e){alert(e.message);}}}
+function guard(fn,record=false,form=false,manage=false){return function(...args){try{assertAccess(form?modalIdentity:undefined);if(manage===true||(manage==='existing'&&args[0]))assertManage();if(record&&args[0]&&!item(args[0]))return;return fn(...args);}catch(e){alert(e.message);}}}
 function _assistEstado(value) {
     return ['resolvida', 'fechada', 'concluida', 'concluido', 'terminada', 'terminado'].includes(String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim()) ? 'resolvida' : 'aberta';
 }
@@ -198,7 +202,7 @@ const SHELL="<div class=\"section-header\"><h2><i class=\"fas fa-headset\"></i> 
             if (!Number.isFinite(inicio.getTime())) return alert('Data ou hora inválida.');
             const fim = new Date(inicio.getTime() + duracao * 60000);
             const pessoa = _pessoasParaAtribuir(tid);
-            const tecnicos = pessoa.filter(p => (dados.funcionarios || []).some(f => f.id === p.id && !f.suspenso && f.ativo !== false))
+            const tecnicos = pessoa.filter(p => (!isForeman()||assistOSPeople().some(x=>x.id===p.id))&&(dados.funcionarios || []).some(f => f.id === p.id && !f.suspenso && f.ativo !== false))
                 .map(p => {
                     const f = dados.funcionarios.find(f => f.id === p.id);
                     return { id:p.id, name:p.nome, tenantId:tid, active:true,
@@ -238,7 +242,7 @@ const SHELL="<div class=\"section-header\"><h2><i class=\"fas fa-headset\"></i> 
             }
         }
         function abrirModalAssistencia(id) {
-            if(id)assertManage();
+            if(id&&isForeman())return abrirDetalheAssistencia(id);
             setupForm();
             const tid = _tenantId();
             const item = id ? dados.assistencias?.find(a => a.id === id) : null;
@@ -264,7 +268,7 @@ const SHELL="<div class=\"section-header\"><h2><i class=\"fas fa-headset\"></i> 
                     <div class="form-group" style="flex:1;"><label>Prioridade</label>
                         <select id="assist_prioridade">${Object.entries(ASSIST_PRIORIDADES).map(([k, v]) => `<option value="${k}" ${(item?.prioridade || 'normal') === k ? 'selected' : ''}>${v.label}</option>`).join('')}</select>
                     </div>
-                    ${createOnly()?'<input type="hidden" id="assist_estado" value="aberta">':`<div class="form-group" style="flex:1;"><label>Estado</label>
+                    ${isForeman()?'<input type="hidden" id="assist_estado" value="aberta">':`<div class="form-group" style="flex:1;"><label>Estado</label>
                         <select id="assist_estado">${Object.entries(ASSIST_ESTADOS).map(([k, v]) => `<option value="${k}" ${_assistEstado(item?.estado) === k ? 'selected' : ''}>${v.label}</option>`).join('')}</select>
                     </div>`}
                 </div>
@@ -274,6 +278,18 @@ const SHELL="<div class=\"section-header\"><h2><i class=\"fas fa-headset\"></i> 
             `;
             window.TGAssistContracts?.form(item);
             document.getElementById('modalGenericoForm').onsubmit = _protegerSubmit(() => guardarAssistencia(id));
+            document.getElementById('modalGenericoOverlay').classList.add('open');
+        }
+        function abrirDetalheAssistencia(id){
+            const a=item(id);if(!a)return;
+            setupForm();
+            const info=_assistResumoDados(a),os=linkedOS(a);
+            const field=(label,value)=>`<div class="form-group"><label>${label}</label><div style="white-space:pre-wrap;overflow-wrap:anywhere">${escapeHtmlSimples(value||'—')}</div></div>`;
+            document.getElementById('modalGenericoTitulo').textContent=a.numero||'Assistência';
+            document.getElementById('modalGenericoCampos').innerHTML=field('Cliente',info.cliente)+field('Instalação',info.local)+field('Assunto',a.assunto)+field('Descrição',a.descricao)+field('Estado',ASSIST_ESTADOS[_assistEstado(a.estado)].label)+field('Prioridade',(ASSIST_PRIORIDADES[a.prioridade]||ASSIST_PRIORIDADES.normal).label)+field('Técnicos',assistTechnicians(a))+field('Contrato',assistContractNumbers(a))+field('OS associada',os?.numeroRegisto|| (a.osGeradaId?'OS associada':'Sem OS'))+field('Criada em',assistPrintDate(a.dataCriacao))+field('Histórico / notas internas',(a.notas||[]).map(n=>[n.texto,n.autor,assistPrintDate(n.data)].filter(Boolean).join(' · ')).join('\n'));
+            document.getElementById('modalGenericoAcoes').innerHTML='<button type="button" class="btn btn-outline" onclick="_fecharModalGenerico()">Fechar</button>'+(canCreateOS(a)?'<button type="button" class="btn btn-primary" id="assistDetalheCriarOS">Criar OS</button>':'');
+            const btn=document.getElementById('assistDetalheCriarOS');if(btn)btn.onclick=()=>window.TGAssistNative.criarOSDeAssistencia(id);
+            document.getElementById('modalGenericoForm').onsubmit=ev=>ev.preventDefault();
             document.getElementById('modalGenericoOverlay').classList.add('open');
         }
         function _assistBadgeSLA(item) {
@@ -356,7 +372,7 @@ const SHELL="<div class=\"section-header\"><h2><i class=\"fas fa-headset\"></i> 
             const prioridade=document.getElementById('assist_prioridade').value;
             if(!Object.hasOwn(ASSIST_PRIORIDADES,prioridade))return alert('Escolhe uma prioridade válida.');
             let context=null,visit=null;
-            if(createOnly()&&!window.TGAssistContracts)return alert('Não foi possível carregar as instalações. Atualiza a aplicação.');
+            if(isForeman()&&!window.TGAssistContracts)return alert('Não foi possível carregar as instalações. Atualiza a aplicação.');
             if(window.TGAssistContracts){
                 context=TGAssistContracts.selected();
                 if(!context.chosen)return alert('Escolhe a instalação do cliente.');
@@ -372,7 +388,7 @@ const SHELL="<div class=\"section-header\"><h2><i class=\"fas fa-headset\"></i> 
             item.assunto = assunto;
             item.descricao = document.getElementById('assist_descricao').value.trim() || null;
             item.prioridade = prioridade;
-            item.estado = createOnly()?'aberta':_assistEstado(document.getElementById('assist_estado').value);
+            item.estado = isForeman()?'aberta':_assistEstado(document.getElementById('assist_estado').value);
             if (novo) item.atribuidoId = null;
             item.dataModificacao = Date.now();
 
@@ -383,13 +399,13 @@ const SHELL="<div class=\"section-header\"><h2><i class=\"fas fa-headset\"></i> 
         }
         function criarOSDeAssistencia(assistId) {
             setupForm();
-            const a = dados.assistencias?.find(x => x.id === assistId);
+            const a = item(assistId);
             if (!a) return;
-            if(a.osGeradaId || _assistEstado(a.estado)==='resolvida') return alert('Esta assistência já tem uma OS ou está resolvida.');
+            if(!canCreateOS(a)) return alert('Esta assistência já tem uma OS ou está resolvida.');
             const tid = _tenantId();
-            const cliente = a.clienteId ? dados.clientes?.find(c => c.id === a.clienteId) : null;
-            const clientesTenant = (dados.clientes || []).filter(c => c.adminId === tid);
-            const funcionariosTenant = (dados.funcionarios || []).filter(f => f.adminId === tid && !f.suspenso);
+            const cliente = a.clienteId ? dados.clientes?.find(c => c.id === a.clienteId && c.adminId === tid && !c.apagadoSuperAdmin) : null;
+            const clientesTenant = (dados.clientes || []).filter(c => c.adminId === tid && !c.apagadoSuperAdmin);
+            const funcionariosTenant = assistOSPeople();
             const contratosSite=window.TGAssistContracts?.contracts(a.clienteId,a.localId)||[];
             document.getElementById('modalGenericoTitulo').innerHTML = '<i class="fas fa-hard-hat"></i> Criar OS a partir da assistência';
             document.getElementById('modalGenericoCampos').innerHTML = `
@@ -398,7 +414,7 @@ const SHELL="<div class=\"section-header\"><h2><i class=\"fas fa-headset\"></i> 
                 </div>
                 <div class="form-group"><label>Instalação</label><input type="text" id="assistOsLocalNome" value="${escapeHtmlSimples((dados.locais||[]).find(l=>l.id===a.localId&&l.adminId===tid&&l.clienteId===a.clienteId)?.nome || 'Sede')}" readonly><input type="hidden" id="assistOsLocal" value="${escapeHtmlSimples(a.localId||'')}"></div>
                 <div class="form-group"><label>Morada</label><input type="text" id="assistOsMorada" value="${escapeHtmlSimples((dados.locais||[]).find(l=>l.id===a.localId&&l.adminId===tid&&l.clienteId===a.clienteId)?.morada || cliente?.morada || '')}" readonly></div>
-                ${!a.testeContratoId && contratosSite.length ? `<div class="form-group"><label>Contrato de manutenção</label><select id="assistOsContrato">${contratosSite.map(c=>`<option value="${escapeHtmlSimples(c.id)}">${escapeHtmlSimples(c.numero||c.id)}</option>`).join('')}</select><small class="help-text">A visita só é descontada após a conclusão da OS.</small></div>` : ''}
+                ${!isForeman() && !a.testeContratoId && contratosSite.length ? `<div class="form-group"><label>Contrato de manutenção</label><select id="assistOsContrato">${contratosSite.map(c=>`<option value="${escapeHtmlSimples(c.id)}">${escapeHtmlSimples(c.numero||c.id)}</option>`).join('')}</select><small class="help-text">A visita só é descontada após a conclusão da OS.</small></div>` : ''}
                 <div class="form-group"><label>Data</label><input type="date" id="assistOsData" value="${getDataHoje()}"></div>
                 <div class="form-group"><label>Hora</label><input type="time" id="assistOsHora" value="09:00"></div>
                 <div class="form-group"><label>Descrição</label><textarea id="assistOsDescricao" rows="3">${escapeHtmlSimples((a.assunto || '') + (a.descricao ? ' — ' + a.descricao : ''))}</textarea></div>
@@ -417,27 +433,28 @@ const SHELL="<div class=\"section-header\"><h2><i class=\"fas fa-headset\"></i> 
         }
         async function _confirmarCriarOSDeAssistencia(assistId) {
             assertAccess(modalIdentity);
-            const a = dados.assistencias?.find(x => x.id === assistId);
-            if (!a) return;
+            const a = item(assistId);
+            if (!canCreateOS(a)) return alert('Esta assistência já tem uma OS ou está resolvida.');
             const tid = _tenantId();
             const clienteIdEscolhido = a.clienteId || null;
             if((document.getElementById('assistOsCliente')?.value||null)!==clienteIdEscolhido)return alert('O cliente é o da assistência e não pode ser alterado aqui.');
             if((document.getElementById('assistOsLocal')?.value||null)!==(a.localId||null))return alert('A instalação é a da assistência e não pode ser alterada aqui.');
             if(a.localId&&!(dados.locais||[]).some(l=>l.id===a.localId&&l.clienteId===a.clienteId&&l.adminId===tid))return alert('A instalação da assistência já não está disponível.');
             const funcionariosIds = [...document.querySelectorAll('.assist-os-func-chk:checked')].map(el => el.value);
-            const contractId=a.testeContratoId||document.getElementById('assistOsContrato')?.value||null;
+            const contractId=a.testeContratoId||(!isForeman()?document.getElementById('assistOsContrato')?.value:null)||null;
             if(!a.testeContratoId&&contractId&&!window.TGAssistContracts?.contracts(a.clienteId,a.localId).some(c=>c.id===contractId))return alert('Escolhe um contrato ativo desta instalação.');
             const identityBeforeNumber = actor(),localBeforeNumber=a.localId||null;
-            if(clienteIdEscolhido && !(dados.clientes||[]).some(c=>c.id===clienteIdEscolhido&&c.adminId===tid))return alert('Seleciona um cliente da empresa.');
-            if(funcionariosIds.some(id=>!(dados.funcionarios||[]).some(f=>f.id===id&&f.adminId===tid&&!f.suspenso)))return alert('Seleciona técnicos da empresa.');
+            if(clienteIdEscolhido && !(dados.clientes||[]).some(c=>c.id===clienteIdEscolhido&&c.adminId===tid&&!c.apagadoSuperAdmin))return alert('Seleciona um cliente da empresa.');
+            if(funcionariosIds.some(id=>!assistOSPeople().some(f=>f.id===id)))return alert('Seleciona técnicos autorizados da tua equipa.');
             if(_bloquearSeAusenteEmOS(funcionariosIds,document.getElementById('assistOsData').value))return;
             let numeroOS;
             try { numeroOS = await gerarNumeroRegistoServidor(); } catch (e) { numeroOS = gerarNumeroRegisto(); }
             assertAccess(identityBeforeNumber);
             const currentAssist = item(assistId);
-            if(!currentAssist || currentAssist.osGeradaId || _assistEstado(currentAssist.estado)==='resolvida') return;
+            if(!canCreateOS(currentAssist)) return;
+            if(funcionariosIds.some(id=>!assistOSPeople().some(f=>f.id===id)))return alert('A equipa mudou. Volta a criar a OS.');
             if(currentAssist.clienteId!==clienteIdEscolhido||(currentAssist.localId||null)!==localBeforeNumber)throw Error('O cliente ou a instalação da assistência mudou. Volta a abrir a criação da OS.');
-            if(!currentAssist.testeContratoId&&contractId){
+            if(!isForeman()&&!currentAssist.testeContratoId&&contractId){
                 if(!window.TGAssistContracts?.contracts(currentAssist.clienteId,currentAssist.localId).some(c=>c.id===contractId))return alert('O contrato desta instalação mudou. Volta a criar a OS.');
                 currentAssist.testeContratoId=contractId;currentAssist.testeVisitaAno=Number(getDataHoje().slice(0,4));
             }
@@ -461,7 +478,7 @@ const SHELL="<div class=\"section-header\"><h2><i class=\"fas fa-headset\"></i> 
             currentAssist.atribuidoId = funcionariosIds[0] || null;
             currentAssist.dataModificacao = Date.now();
 
-            const clienteNomeOS = clienteIdEscolhido ? (dados.clientes?.find(c => c.id === clienteIdEscolhido)?.nome || '') : '';
+            const clienteNomeOS = clienteIdEscolhido ? (dados.clientes?.find(c => c.id === clienteIdEscolhido && c.adminId === tid)?.nome || '') : '';
             for (const fid of funcionariosIds) {
                 await _crmNotificar(fid, '🛠️ Nova Ordem de Serviço', `Foste atribuído à OS ${numeroOS}${clienteNomeOS ? ' — ' + clienteNomeOS : ''}, criada a partir da assistência ${a.numero}.`);
             }
@@ -644,23 +661,23 @@ function renderizarAssistencias(){
   const n=value?all.filter(a=>assistGroup(a)===value).length:all.length;
   const active=tab!=='potential'&&(value?assistBucket===value:!assistBucket&&!state);
   return `<button type="button" class="obras-estado-contador tg-assist-metric" data-assist-action="filter" data-state="${value}" aria-pressed="${active}"><strong>${n}</strong><span>${label}</span></button>`;
- }).join('')+(window.TGAssistContracts?`<button type="button" class="obras-estado-contador tg-assist-metric" data-assist-action="potential" aria-pressed="${tab==='potential'}"><strong>${TGAssistContracts.potential().length}</strong><span>Potencial para contrato</span></button>`:'');
+ }).join('')+(!isForeman()&&window.TGAssistContracts?`<button type="button" class="obras-estado-contador tg-assist-metric" data-assist-action="potential" aria-pressed="${tab==='potential'}"><strong>${TGAssistContracts.potential().length}</strong><span>Potencial para contrato</span></button>`:'');
  document.getElementById('tgAssistResults').innerHTML=list.length?`<div class="table-wrapper tg-assist-table"><table><thead><tr>${assistSortHeaders()}<th>Ações</th></tr></thead><tbody>${list.map(a=>`<tr><td>${_assistResumoHtml(a)}</td><td class="tg-assist-contract-number" style="overflow-wrap:anywhere;max-width:180px;">${escapeHtmlSimples(assistContractNumbers(a))}</td><td>${priorityBadge(a)}</td><td>${stateBadge(a)}</td><td>${escapeHtmlSimples(assistTechnicians(a))}</td><td>${escapeHtmlSimples(assistLocality(a).name)}</td><td>${a.dataCriacao?new Date(a.dataCriacao).toLocaleDateString('pt-PT'):'—'}</td><td>${actions(a)}</td></tr>`).join('')}</tbody></table></div><div class="tg-assist-cards">${list.map(a=>`<article class="tg-assist-card"><div class="tg-assist-card-top"><span>${escapeHtmlSimples(a.numero||'Assistência')}</span>${priorityBadge(a)}</div>${_assistResumoHtml(a)}<p class="tg-assist-contract-number" style="font-size:13px;overflow-wrap:anywhere;"><strong>N.º do contrato:</strong> ${escapeHtmlSimples(assistContractNumbers(a))}</p><div class="tg-assist-card-state">${stateBadge(a)}<span>${escapeHtmlSimples(assistTechnicians(a))}</span></div><p class="tg-assist-card-locality"><strong>Localidade:</strong> ${escapeHtmlSimples(assistLocality(a).name)}</p><div class="tg-assist-card-actions">${actions(a)}</div></article>`).join('')}</div>`:'<p class="help-text tg-assist-empty">Sem assistências para os filtros selecionados.</p>';
 }
 function stateBadge(a){const s=ASSIST_ESTADOS[_assistEstado(a.estado)]||ASSIST_ESTADOS.aberta;return `<span class="tg-assist-badge" style="--assist-color:${s.cor}">${s.label}</span>`;}
 function priorityBadge(a){const p=ASSIST_PRIORIDADES[a.prioridade]||ASSIST_PRIORIDADES.normal;return `<span class="tg-assist-badge" style="--assist-color:${p.cor}">${p.label}</span>`;}
-function actions(a){const id=escapeHtmlSimples(a.id);return `<button type="button" class="btn btn-sm btn-outline" data-assist-action="photos" data-id="${id}"><i class="fas fa-camera"></i> Fotografias (máx. 3)</button><button type="button" class="btn btn-sm btn-outline" data-assist-action="edit" data-id="${id}"><i class="fas fa-pen"></i> Ver / editar</button><button type="button" class="btn btn-sm btn-outline" data-assist-action="print" data-id="${id}"><i class="fas fa-print"></i> Imprimir</button>${!a.osGeradaId&&_assistEstado(a.estado)!=='resolvida'?`<button type="button" class="btn btn-sm btn-primary" data-assist-action="os" data-id="${id}"><i class="fas fa-helmet-safety"></i> Criar OS</button>`:a.osGeradaId?`<button type="button" class="btn btn-sm btn-outline" data-assist-action="viewOS" data-id="${id}"><i class="fas fa-file-lines"></i> Ver OS</button>`:''}<button type="button" class="btn btn-sm btn-outline" data-assist-action="delete" data-id="${id}" aria-label="Eliminar assistência"><i class="fas fa-trash"></i></button>`;}
-function mudarTabCRM(value){tab=['dashboard','potential'].includes(value)?value:'assistencias';document.querySelectorAll('#secao-assistencias [data-assist-tab]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.assistTab===tab)));document.getElementById('tgAssistListPane').hidden=tab!=='assistencias';document.getElementById('tgAssistDashboardPane').hidden=tab!=='dashboard';render();}
-function render(){if(!allowed())return;const section=document.getElementById('secao-assistencias');if(!section)return;if(createOnly())return;renderizarAssistencias();if(tab==='dashboard')renderizarDashboardAssist();if(tab==='potential'){window.TGAssistContracts?.renderPotential();document.getElementById('tgAssistListPane').hidden=false;document.getElementById('tgAssistResults').hidden=true;document.querySelector('#secao-assistencias .tg-assist-filters').hidden=true;document.getElementById('tgAssistCount').hidden=true;}else{document.getElementById('tgAssistResults').hidden=false;document.querySelector('#secao-assistencias .tg-assist-filters').hidden=false;document.getElementById('tgAssistCount').hidden=false;}const potential=document.getElementById('tgAssistPotentialPane');if(potential)potential.hidden=tab!=='potential';}
+function actions(a){const id=escapeHtmlSimples(a.id),os=linkedOS(a),foreman=isForeman();return `${foreman?'':`<button type="button" class="btn btn-sm btn-outline" data-assist-action="photos" data-id="${id}"><i class="fas fa-camera"></i> Fotografias (máx. 3)</button>`}<button type="button" class="btn btn-sm btn-outline" data-assist-action="edit" data-id="${id}"><i class="fas fa-${foreman?'eye':'pen'}"></i> ${foreman?'Ver':'Ver / editar'}</button>${foreman?'':`<button type="button" class="btn btn-sm btn-outline" data-assist-action="print" data-id="${id}"><i class="fas fa-print"></i> Imprimir</button>`}${canCreateOS(a)?`<button type="button" class="btn btn-sm btn-primary" data-assist-action="os" data-id="${id}"><i class="fas fa-helmet-safety"></i> Criar OS</button>`:canViewOS(os)?`<button type="button" class="btn btn-sm btn-outline" data-assist-action="viewOS" data-id="${id}"><i class="fas fa-file-lines"></i> Ver OS</button>`:a.osGeradaId||os?'<span class="help-text">OS associada</span>':''}${foreman?'':`<button type="button" class="btn btn-sm btn-outline" data-assist-action="delete" data-id="${id}" aria-label="Eliminar assistência"><i class="fas fa-trash"></i></button>`}`;}
+
+function mudarTabCRM(value){if(value==='potential'&&isForeman()){alert('Esta ação está reservada à administração.');return;}tab=['dashboard','potential'].includes(value)?value:'assistencias';document.querySelectorAll('#secao-assistencias [data-assist-tab]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.assistTab===tab)));document.getElementById('tgAssistListPane').hidden=tab!=='assistencias';document.getElementById('tgAssistDashboardPane').hidden=tab!=='dashboard';render();}
+function render(){if(!allowed())return;const section=document.getElementById('secao-assistencias');if(!section)return;renderizarAssistencias();if(tab==='dashboard')renderizarDashboardAssist();if(tab==='potential'){window.TGAssistContracts?.renderPotential();document.getElementById('tgAssistListPane').hidden=false;document.getElementById('tgAssistResults').hidden=true;document.querySelector('#secao-assistencias .tg-assist-filters').hidden=true;document.getElementById('tgAssistCount').hidden=true;}else{document.getElementById('tgAssistResults').hidden=false;document.querySelector('#secao-assistencias .tg-assist-filters').hidden=false;document.getElementById('tgAssistCount').hidden=false;}const potential=document.getElementById('tgAssistPotentialPane');if(potential)potential.hidden=tab!=='potential';}
 function prepare(id){
  if(!allowed())return false;
  const identityNow=actor();let section=document.getElementById('secao-assistencias');
- if(identity!==identityNow){section?.remove();identity=identityNow;modalIdentity='';assistBucket='';assistSortKey='date';assistSortDirection=-1;}
+ if(identity!==identityNow){section?.remove();identity=identityNow;modalIdentity='';tab='assistencias';assistBucket='';assistSortKey='date';assistSortDirection=-1;}
  section=document.getElementById('secao-assistencias');
- if(!section){section=document.createElement('section');section.id='secao-assistencias';section.className='section-container tg-assist-native';section.setAttribute('aria-label','Assistências');section.innerHTML=createOnly()?'<div class="section-header"><h2><i class="fas fa-headset"></i> Assistências</h2><button type="button" class="btn btn-primary" data-assist-action="new"><i class="fas fa-plus"></i> Nova assistência</button></div><p class="help-text">Regista um pedido de assistência para a empresa. A atribuição e o tratamento são feitos pela administração.</p><p id="tgAssistStatus" role="status" hidden></p>':SHELL;document.body.appendChild(section);
+ if(!section){section=document.createElement('section');section.id='secao-assistencias';section.className='section-container tg-assist-native';section.setAttribute('aria-label','Assistências');section.innerHTML=SHELL;document.body.appendChild(section);
   section.addEventListener('click',event=>{
    const b=event.target.closest('[data-assist-action],[data-assist-tab]');if(!b)return;
-   if(createOnly()){if(b.dataset.assistAction==='new')window.TGAssistNative.abrirModalAssistencia(null);return;}
    if(b.dataset.assistAction==='sort'){
     assertAccess(identity);
     const key=b.dataset.sortKey;
@@ -672,17 +689,17 @@ function prepare(id){
    if(b.dataset.assistAction==='potential'){mudarTabCRM('potential');return;}
    if(b.dataset.assistTab){mudarTabCRM(b.dataset.assistTab);return;}
    if(b.dataset.assistAction==='filter'){assistBucket=b.dataset.state;document.getElementById('assistFiltroEstado').value=assistBucket==='resolvida'?'resolvida':assistBucket?'aberta':'';mudarTabCRM('assistencias');return;}
-   const a=item(b.dataset.id);switch(b.dataset.assistAction){case 'new':window.TGAssistNative.abrirModalAssistencia(null);break;case 'edit':window.TGAssistNative.abrirModalAssistencia(a?.id);break;case 'print':if(a)window.TGAssistNative.imprimirAssistencia(a.id);break;case 'photos':if(a)window.TGEntityPhotos?.openAssistencia(a.id);break;case 'os':if(a)window.TGAssistNative.criarOSDeAssistencia(a.id);break;case 'delete':if(a)window.TGAssistNative.excluirAssistencia(a.id);break;case 'viewOS':if(a?.osGeradaId&&(dados.servicos||[]).some(s=>s.id===a.osGeradaId&&s.adminId===_tenantId()))abrirVerOS(a.osGeradaId);break;}
+   const a=item(b.dataset.id);switch(b.dataset.assistAction){case 'new':window.TGAssistNative.abrirModalAssistencia(null);break;case 'edit':if(a)window.TGAssistNative.abrirModalAssistencia(a.id);break;case 'print':if(a)window.TGAssistNative.imprimirAssistencia(a.id);break;case 'photos':if(a&&!isForeman())window.TGEntityPhotos?.openAssistencia(a.id);break;case 'os':if(a)window.TGAssistNative.criarOSDeAssistencia(a.id);break;case 'delete':if(a)window.TGAssistNative.excluirAssistencia(a.id);break;case 'viewOS':if(a&&canViewOS(linkedOS(a)))abrirVerOS(linkedOS(a).id);break;}
   });
   section.querySelectorAll('select').forEach(e=>e.addEventListener('change',()=>{if(e.id==='assistFiltroEstado')assistBucket=e.value==='resolvida'?'resolvida':'';render();}));section.querySelector('#tgAssistSearch')?.addEventListener('input',render);
  }
- render();if(!createOnly()&&id&&item(id))setTimeout(()=>{if(allowed()&&actor()===identityNow)window.TGAssistNative.criarOSDeAssistencia(id)},0);
+ render();if(id&&item(id))setTimeout(()=>{if(allowed()&&actor()===identityNow)window.TGAssistNative.criarOSDeAssistencia(id)},0);
  return true;
 }
 function validate(){
  if(identity&&(!allowed()||identity!==actor())){
   const section=document.getElementById('secao-assistencias'),active=section?.classList.contains('active');section?.remove();identity='';
-  const overlay=document.getElementById('modalGenericoOverlay');if(overlay?.dataset.tgAssistNative==='1'&&overlay.querySelector('#assist_assunto,#assistOsDescricao')){overlay.classList.remove('open');delete overlay.dataset.tgAssistNative;}
+  const overlay=document.getElementById('modalGenericoOverlay');if(overlay?.dataset.tgAssistNative==='1'){overlay.classList.remove('open');delete overlay.dataset.tgAssistNative;}
   if(active&&typeof usuarioLogado!=='undefined'&&usuarioLogado)irParaInicio();
  }
 }
@@ -699,7 +716,6 @@ document.addEventListener('tg:interface-updated',()=>{validate();if(document.get
 // editing them so the migration cannot replace an existing history with [].
 let notesRequest=0;
 async function openAssist(id){
- if(id)assertManage();
  const before=actor(),ticket=++notesRequest,a=id?item(id):null;
  if(a && a.notas===undefined){
   try{
@@ -715,10 +731,10 @@ async function openAssist(id){
 }
 
 window.TGAssistNative={prepare,render,validate,
- mudarTabCRM:guard(mudarTabCRM,false,false,true),imprimirAssistencia:guard(imprimirAssistencia,true,false,true),
- abrirModalAssistencia:guard(openAssist,true),guardarAssistencia:guard(guardarAssistencia,true,true),
- adicionarNotaAssistencia:guard(adicionarNotaAssistencia,true,true,true),criarOSDeAssistencia:guard(criarOSDeAssistencia,true,false,true),
- _confirmarCriarOSDeAssistencia:guard(_confirmarCriarOSDeAssistencia,true,true,true),excluirAssistencia:guard(excluirAssistencia,true,false,true),
+ mudarTabCRM:guard(mudarTabCRM),imprimirAssistencia:guard(imprimirAssistencia,true,false,true),
+ abrirModalAssistencia:guard(openAssist,true),guardarAssistencia:guard(guardarAssistencia,true,true,'existing'),
+ adicionarNotaAssistencia:guard(adicionarNotaAssistencia,true,true,true),criarOSDeAssistencia:guard(criarOSDeAssistencia,true),
+ _confirmarCriarOSDeAssistencia:guard(_confirmarCriarOSDeAssistencia,true,true),excluirAssistencia:guard(excluirAssistencia,true,false,true),
  clienteBuscaInput:guard(clienteBuscaInput,false,true),clienteBuscaFoco:guard(clienteBuscaFoco,false,true),clienteBuscaEsconder:guard(clienteBuscaEsconder,false,true),
  _assistAtualizarContactosRapidos:guard(_assistAtualizarContactosRapidos,false,true),_tgAssistSugestao:guard(_tgAssistSugestao,false,true)
 };
