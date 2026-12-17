@@ -3,7 +3,7 @@
     'use strict';
     const modules = {
         crm: { title: 'CRM Comercial', page: 'TOTALGEST_CRM.html', roles: ['admin','subadmin','vendedor'] },
-        assistencias: { title: 'Assistências', page: 'TOTALGEST_ASSIST.html', version: '1.0.1-encarregados', roles: ['admin','subadmin'] }
+        assistencias: { title: 'Assistências', page: 'TOTALGEST_ASSIST.html', version: '1.0.2-encarregados', roles: ['admin','subadmin','encarregado'] }
     };
     const frames = new Map();
     let pending = null;
