@@ -2085,3 +2085,18 @@ body.dark-mode #secao-calendario-equipa{--cal-border:#334155;--cal-bg:#172334;--
 .cal-free{background:#d9f3e5;color:#166534}.cal-balance{padding:9px;border:1px solid var(--cal-border);border-radius:7px;margin:8px 0}.cal-balance div{display:grid;gap:6px;margin-top:8px}.cal-balance span{display:flex;justify-content:space-between}
 @media(max-width:1190px){.cal-layout{grid-template-columns:minmax(0,1fr)}.cal-panel{max-height:none}}
 @media(max-width:600px){.cal-stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.cal-stat{padding:9px}.cal-filters label{min-width:120px}.cal-scroll{max-height:55vh}}
+
+/* Agenda: realce discreto apenas das intervenções em andamento, não da legenda. */
+@keyframes agmIntervencaoAtiva {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(37,99,235,.30); }
+    50% { box-shadow: 0 0 0 3px rgba(37,99,235,.14); }
+}
+.agm-event.agm-active,
+.agm-day-state .agm-badge.agm-active,
+.agm-details .agm-badge.agm-active {
+    animation: agmIntervencaoAtiva 1.8s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+    .agm-event.agm-active, .agm-day-state .agm-badge.agm-active,
+    .agm-details .agm-badge.agm-active, .ag-estado.andamento { animation: none; }
+}
