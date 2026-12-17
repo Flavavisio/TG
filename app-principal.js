@@ -5997,7 +5997,7 @@ function _assistEstado(value) {
         // Criar uma assistência sem sair do workspace — fica logo válida "por atribuir" (sem
         // técnico definido ainda), tal como já é possível fazer no Total Gest Assist.
         function _wsAssistAcesso(clienteId) {
-            return !!window.TGModules?.allowed('assistencias') && !!window.TGAssistContracts &&
+            return ['admin','subadmin'].includes(usuarioLogado?.role) && !!window.TGModules?.allowed('assistencias') && !!window.TGAssistContracts &&
                 (dados.clientes || []).some(c => c.id === clienteId && c.adminId === _tenantId() && !c.apagadoSuperAdmin);
         }
         function _wsAssistNovoForm(clienteId, assistId) {
@@ -23260,7 +23260,7 @@ function _assistEstado(value) {
                     return;
                 }
                 if (cardName === 'assistencias') {
-                    card.classList.toggle('hidden-card', !(isAdmin && moduloAssistAtivo(adminAtual())));
+                    card.classList.toggle('hidden-card', !((isAdmin || isEncarregado) && moduloAssistAtivo(adminDoUtilizador())));
                     return;
                 }
                 if (cardName === 'rondas') {
