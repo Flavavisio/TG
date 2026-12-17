@@ -26,5 +26,6 @@ test('documentation warnings depend on enabled modules and real expiry data',()=
 });
 test('both application entries have matching controls and cache version',()=>{
  for(const path of ['index.html','login.html']){const html=fs.readFileSync(path,'utf8');for(const id of ['tgfContadores','tg-search-funcionarios','tgfPerfil','tgfEstado','tgfExportar','tabelaFuncionarios'])assert(html.includes('id="'+id+'"'),path+' '+id);}
- for(const path of ['index.html','login.html','sw.js'])assert(fs.readFileSync(path,'utf8').includes('app-principal.js?v=20261217-funcionarios'));
+ const versions=['index.html','login.html','sw.js'].map(path=>{const match=fs.readFileSync(path,'utf8').match(/app-principal\.js\?v=([\w.-]+)/);assert(match,path+' app-principal version');return match[1];});
+ assert.equal(new Set(versions).size,1,'both entries and service worker must reference the same application version');
 });
