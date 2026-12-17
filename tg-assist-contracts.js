@@ -5,6 +5,7 @@ const esc=v=>escapeHtmlSimples(String(v??''));
 const own=(key,id)=>(dados[key]||[]).find(x=>x.id===id&&x.adminId===_tenantId()&&!x.apagadoSuperAdmin);
 const licensed=()=>typeof moduloContratosAtivo==='function'&&moduloContratosAtivo(adminAtual());
 const localKey=id=>id||'';
+const createOnly=()=>typeof usuarioLogado!=='undefined'&&usuarioLogado?.role==='encarregado';
 let potentialClient='';
 function locations(clienteId){
  const c=own('clientes',clienteId);if(!c)return [];
@@ -45,6 +46,7 @@ function syncForm(prompt=false,prefix='assist'){
 }
 function syncContract(prompt=false,prefix='assist'){
  const box=document.getElementById(prefix+'ContractSummary');if(!box)return;
+ if(createOnly()){box.textContent='O contrato de manutenção será tratado pela administração.';return;}
  const {clientId,localId,chosen}=selected(prefix);if(!clientId||!chosen){box.textContent='Escolhe o cliente e a instalação para verificar o contrato.';return;}
  const matches=contracts(clientId,localId),previous=document.getElementById(prefix+'_contrato')?.value;
  const saved=box.dataset.contract;
@@ -67,6 +69,7 @@ function form(item,prefix='assist'){
 }
 function booking(existing,clientId,localId,prefix='assist'){
  if(!own('clientes',clientId)||!locations(clientId).some(l=>localKey(l.id)===localKey(localId)))throw Error('Escolhe uma instalação válida deste cliente.');
+ if(createOnly()){if(existing)throw Error('O encarregado não pode alterar assistências.');return {};}
  if(existing?.osGeradaId&&(existing.clienteId!==clientId||localKey(existing.localId)!==localKey(localId)))throw Error('O cliente e a instalação já estão associados à OS e não podem ser alterados.');
  const same=existing?.clienteId===clientId&&localKey(existing?.localId)===localKey(localId);
  if(same&&existing?.testeContratoId)return {testeContratoId:existing.testeContratoId,testeVisitaAno:existing.testeVisitaAno};
@@ -76,6 +79,7 @@ function booking(existing,clientId,localId,prefix='assist'){
  return {testeContratoId:c?.id||null,testeVisitaAno:c?Number(getDataHoje().slice(0,4)):null};
 }
 function openContract(clientId,localId){
+ if(createOnly())return;
  if(!own('clientes',clientId)||!locations(clientId).some(l=>localKey(l.id)===localKey(localId)))return;
  if(!licensed()){alert('Ativa o módulo de Contratos de Manutenção para criar o contrato.');return;}
  abrirModalContrato(null);
@@ -84,6 +88,7 @@ function openContract(clientId,localId){
  onClienteContratoChange();document.getElementById('ct_local').value=localKey(localId);onLocalContratoChange();
 }
 function renderPotential(){
+ if(createOnly())return;
  const root=document.getElementById('secao-assistencias');if(!root)return;
  let panel=document.getElementById('tgAssistPotentialPane');if(!panel){panel=document.createElement('div');panel.id='tgAssistPotentialPane';root.appendChild(panel);
   panel.addEventListener('click',e=>{const b=e.target.closest('[data-potential-action]');if(!b)return;
