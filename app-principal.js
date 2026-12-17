@@ -16892,6 +16892,8 @@ function _assistEstado(value) {
             const _obraTemPontoAbertoMeu = obraId => (dados.obraPontoLonga || []).some(p => p.obraId === obraId && p.funcionarioId === meuId && p.data === hoje && p.entrada && !p.saida);
             const minhasObras = (dados.obras || []).filter(o => o.adminId === adminId && (o.estado !== 'concluida' || _obraTemPontoAbertoMeu(o.id))
                 && (_vejoTudo || (((o.responsaveisIds && o.responsaveisIds.length) ? o.responsaveisIds : [o.responsavelId].filter(Boolean)).includes(meuId))));
+            // A gestão usa o Resumo do Dia; só mantém aqui a saída de obras longas já iniciadas pelo próprio.
+            const obrasNaHome = _vejoTudo ? minhasObras.filter(o => _obraTemPontoAbertoMeu(o.id)) : minhasObras;
             const _botaoMapa = (urlInfo, servicoId) => urlInfo ? `<a href="${urlInfo.url}" target="_blank" rel="noopener" onclick="event.stopPropagation();${servicoId ? `_registarKmViagemOS('${servicoId}');` : ''}" class="tgm-btn-mapa" title="${urlInfo.exato ? 'Navegar (Google Maps)' : 'Navegar por morada (Google Maps)'}"><i class="fas fa-diamond-turn-right"></i></a>${urlInfo?.wazeUrl ? `<a href="${urlInfo.wazeUrl}" target="_blank" rel="noopener" onclick="event.stopPropagation();${servicoId ? `_registarKmViagemOS('${servicoId}');` : ''}" class="tgm-btn-mapa" title="Navegar no Waze"><i class="fas fa-w" style="font-family:sans-serif;font-style:normal;font-weight:800;">W</i></a>` : ''}` : '';
 
             const linhaOS = s => {
@@ -17083,10 +17085,10 @@ function _assistEstado(value) {
                 ${['admin', 'subadmin'].includes(usuarioLogado.role) ? _htmlPainelAdminHoje(adminId, hoje) : ''}
                 ${['admin', 'subadmin'].includes(usuarioLogado.role) ? _htmlResumoEquipaHoje(adminId, hoje) : ''}
                 ${usuarioLogado.role === 'encarregado' ? (window.TGSupervisorHome?.html(adminId, hoje) || '') : ''}
-                ${_expressoMeuDia ? '' : `<div class="tgm-panel tgm-panel--obras">
+                ${_expressoMeuDia || (_vejoTudo && !obrasNaHome.length) ? '' : `<div class="tgm-panel tgm-panel--obras">
                     <div class="tgm-eyebrow">Em curso</div>
-                    <div class="tgm-title tgm-title--sm"><i class="fas fa-hard-hat"></i> Obras Ativas</div>
-                    ${minhasObras.length ? `<div class="tgm-lista">${minhasObras.map(linhaObra).join('')}</div>` : `<p class="tgm-vazio">${_vejoTudo ? 'Sem obras ativas de momento.' : 'Sem obras ativas atribuídas a ti.'}</p>`}
+                    <div class="tgm-title tgm-title--sm"><i class="fas fa-hard-hat"></i> ${_vejoTudo ? 'Intervenções próprias por terminar' : 'Obras Ativas'}</div>
+                    ${obrasNaHome.length ? `<div class="tgm-lista">${obrasNaHome.map(linhaObra).join('')}</div>` : `<p class="tgm-vazio">${_vejoTudo ? 'Sem obras ativas de momento.' : 'Sem obras ativas atribuídas a ti.'}</p>`}
                 </div>`}
             `;
             _tgmMostrarTempo();
@@ -17104,9 +17106,10 @@ function _assistEstado(value) {
             cont.style.gap = '16px';
             cont.style.alignItems = 'stretch';
             cont.style.gridTemplateColumns = largo ? '1fr 1fr' : '1fr';
+            const temObras = !!cont.querySelector('.tgm-panel--obras');
             cont.style.gridTemplateAreas = largo
-                ? '"dia alertas" "equipa admin" "obras obras"'
-                : '"alertas" "dia" "admin" "equipa" "obras"';
+                ? '"dia alertas" "equipa admin"' + (temObras ? ' "obras obras"' : '')
+                : '"alertas" "dia" "admin" "equipa"' + (temObras ? ' "obras"' : '');
             const painelDia = cont.querySelector('.tgm-panel--dia');
             const painelAdmin = cont.querySelector('.tgm-panel--admin');
             const painelEquipa = cont.querySelector('.tgm-panel--equipa');
@@ -17374,28 +17377,30 @@ function _assistEstado(value) {
             `;
         }
         function _htmlResumoEquipaHoje(adminId, hoje) {
-            const todasOS = (dados.servicos || []).filter(s => s.adminId === adminId && s.data === hoje && s.status !== 'cancelado')
+            const todasOS = (dados.servicos || []).filter(s => s.adminId === adminId && _osDiaPlaneado(s, hoje, hoje) && !['cancelado','por aprovar'].includes(s.status))
                 .sort((a, b) => (a.hora || '99:99').localeCompare(b.hora || '99:99'));
-            const obrasEmCurso = (dados.obras || []).filter(o => o.adminId === adminId &&
+            const obrasEmCurso = (dados.obras || []).filter(o => o.adminId === adminId && !todasOS.some(s => s.obraId === o.id) &&
                 (dados.obraPontoLonga || []).some(p => p.obraId === o.id && p.adminId === adminId && p.entrada && !p.saida));
             const osRelatoriosPendentes = _osComRelatoriosPorTerminar(adminId);
             const linha = (s, obra = false) => {
                 const pontos = (obra ? dados.obraPontoLonga : dados.ponto) || [];
-                const registos = pontos.filter(p => p.adminId === adminId && (obra ? p.obraId === s.id : p.servicoId === s.id) && p.entrada);
+                const multidia = !obra && s.obraId && Number(s.duracaoDias)>1;
+                const registos = pontos.filter(p => p.adminId === adminId && (obra ? p.obraId === s.id : p.servicoId === s.id) && p.entrada && (!multidia || p.data === hoje));
                 const atribuidos = obra ? ((s.responsaveisIds?.length ? s.responsaveisIds : [s.responsavelId]).filter(Boolean))
                     : ((s.funcionariosIds?.length ? s.funcionariosIds : [s.funcionarioId]).filter(Boolean));
                 const ids = [...new Set([...atribuidos, ...registos.map(p => p.funcionarioId)])];
                 const pessoas = ids.length ? ids.map(id => {
-                    return `<span class="tgm-resumo-pessoa"><span>${escapeHtmlSimples(obterNomeFuncionario(id))}</span>${_tempoAcumuladoServicoHTML(registos, id, obra ? 'Tempo em obra:' : 'Tempo na OS:')}</span>`;
+                    return `<span class="tgm-resumo-pessoa"><span>${escapeHtmlSimples(obterNomeFuncionario(id))}</span>${_tempoAcumuladoServicoHTML(registos, id, obra ? 'Tempo em obra:' : multidia ? 'Tempo hoje:' : 'Tempo na OS:')}</span>`;
                 }).join('') : 'Sem ninguém atribuído';
-                const estado = obra ? 'em andamento' : s.status;
-                const corEstado = estado === 'concluído' ? '#16a34a' : estado === 'em andamento' ? '#f59e0b' : estado === 'stand by' ? '#94a3b8' : '#64748b';
-                const labelEstado = estado === 'concluído' ? 'Concluído' : estado === 'em andamento' ? 'Em andamento' : estado === 'stand by' ? 'Stand By' : 'Pendente';
+                const estado = obra ? 'em andamento' : _agendaEstadoDia({...s,status:_estadoOSAgenda(s,pontos,hoje)},hoje,pontos,hoje);
+                const [corEstado,labelEstado] = ({'concluído':['#16a34a','Concluído'],'em andamento':['#2563eb','Em andamento'],'pausa para almoço':['#b45309','Em pausa'],'terminado por hoje':['#166534','Terminado por hoje'],'planeada':['#64748b','Planeada'],'stand by':['#64748b','Stand By'],'não realizada':['#b91c1c','Não realizada']})[estado] || ['#64748b','Pendente'];
                 const kmOS = obra ? 0 : _kmPercorridosOS(s.id);
-                const titulo = obra ? s.nome : obterNomeCliente(s.clienteId) || 'OS';
+                const obraAssociada = !obra && s.obraId ? (dados.obras || []).find(o => o.id === s.obraId && o.adminId === adminId) : null;
+                const cliente = obterNomeCliente(s.clienteId) || 'OS';
+                const titulo = obra ? s.nome : obraAssociada ? obraAssociada.nome + ' — ' + cliente : cliente;
                 return `<div class="tgm-resumo-linha" onclick="${obra ? 'abrirObraLongaDetalhe' : 'abrirVerOS'}('${s.id}')">
-                    <span class="tgm-mono tgm-resumo-hora">${obra ? 'Obra' : s.hora || '--:--'}</span>
-                    <span class="tgm-resumo-txt"><strong>${escapeHtmlSimples(titulo)}</strong></span>
+                    <span class="tgm-mono tgm-resumo-hora">${obra || multidia || s.obraId ? 'Obra' : s.hora || '--:--'}</span>
+                    <span class="tgm-resumo-txt"><strong>${escapeHtmlSimples(titulo)}</strong>${!obra && s.obraId ? `<small style="display:block;color:#64748b;">${escapeHtmlSimples([s.numeroRegisto,_agendaLocalInstalacao(s)].filter(Boolean).join(' · '))}</small>` : ''}</span>
                     <span class="tgm-resumo-pessoas">${pessoas}</span>
                     <span class="tgm-resumo-estado">
                         <span class="tgm-resumo-badge" style="background:${corEstado};">${labelEstado}</span>
