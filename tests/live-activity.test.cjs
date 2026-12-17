@@ -132,3 +132,37 @@ test('fresh remote records restore yesterday and today individually without dupl
  assert.deepEqual(shown,['terminado por hoje','terminado por hoje','planeada','planeada']);
  assert.equal(c.dados.servicos.length,1);
 });
+
+test('daily team summary includes the same multi-day work as agenda, with daily state and time, no duplicates',()=>{
+ const {c}=setup(); const hoje='2026-12-17';
+ c.getDataHoje=()=>hoje;
+ const order={id:'os-multi',adminId:'a',obraId:'w',data:'2026-12-15',duracaoDias:4,status:'em andamento',funcionarioId:'t',numeroRegisto:'OS-MULTI',clienteId:'c'};
+ const point=(data,saida)=>({adminId:'a',servicoId:order.id,funcionarioId:'t',data,entrada:'08:00',saida});
+ c.dados={servicos:[order,{...order,id:'other-tenant',adminId:'b'},{...order,id:'future',data:'2026-12-18'},{...order,id:'cancelled',status:'cancelado'}, {id:'ordinary',adminId:'a',data:hoje,status:'concluído',clienteId:'c'}],
+ obras:[{id:'w',adminId:'a',nome:'Obra real'},{id:'legacy',adminId:'a',nome:'Obra sem OS'}],
+ ponto:[point('2026-12-16','17:00'),point(hoje,null)],
+ obraPontoLonga:[{adminId:'a',obraId:'w',entrada:'08:00'},{adminId:'a',obraId:'legacy',entrada:'08:00'}]};
+ c.escapeHtmlSimples=v=>String(v);c.obterNomeFuncionario=id=>id;c.obterNomeCliente=()=> 'Cliente';c._agendaLocalInstalacao=()=> 'LOJA 30';c._osComRelatoriosPorTerminar=()=>[];c._kmPercorridosOS=()=>0;
+ c._tempoAcumuladoServicoHTML=(ps,id,label)=>{if(label==='Tempo hoje:')assert(ps.every(p=>p.data===hoje));return label;};
+ c.Date=Date;
+ vm.runInContext(['_osFimPlaneado','_agendaDataConclusao','_osDiaPlaneado','_agendaEstadoDia','_estadoOSAgenda','_htmlResumoEquipaHoje'].map(fn).join('\n'),c);
+ const html=()=>c._htmlResumoEquipaHoje('a',hoje);
+ let h=html();assert.match(h,/Obra real — Cliente/);assert.match(h,/OS-MULTI · LOJA 30/);assert.match(h,/Em andamento/);assert.match(h,/Tempo hoje:/);assert.match(h,/Obra sem OS/);assert.match(h,/Concluído/);
+ assert.equal((h.match(/abrirVerOS\('os-multi'\)/g)||[]).length,1);assert.doesNotMatch(h,/abrirObraLongaDetalhe\('w'\)|other-tenant|future|cancelled/);
+ c.dados.ponto[1].saida='10:00';assert.match(html(),/Terminado por hoje/);
+ c.dados.ponto[1].pausaAlmoco=true;assert.match(html(),/Em pausa/);
+ c.dados.ponto.pop();assert.match(html(),/Planeada/);
+ order.status='concluído';order.checklist={__tgAgendaConclusao:'2026-12-16'};
+ c.dados.obraPontoLonga=[];assert.doesNotMatch(html(),/OS-MULTI/);
+});
+test('management home hides unused works panel and keeps personal open work escape route',()=>{
+ const renderer=fn('renderizarOMeuDia');
+ assert.match(renderer,/const obrasNaHome = _vejoTudo \? minhasObras\.filter\(o => _obraTemPontoAbertoMeu\(o.id\)\) : minhasObras;/);
+ assert.match(renderer,/_expressoMeuDia \|\| \(_vejoTudo && !obrasNaHome.length\)/);
+ assert.match(fn('_tgmAplicarGrelhaDesktop'),/temObras \? ' "obras obras"' : ''/);
+});
+test('only active agenda items pulse, with reduced-motion opt-out',()=>{
+ const css=fs.readFileSync('styles.css','utf8');
+ assert.match(css,/\.agm-event\.agm-active,\s*\.agm-day-state \.agm-badge\.agm-active,\s*\.agm-details \.agm-badge\.agm-active\s*\{\s*animation: agmIntervencaoAtiva/);
+ assert.match(css,/@media \(prefers-reduced-motion: reduce\)\s*\{[^}]*animation: none/);
+});
