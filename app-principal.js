@@ -5201,70 +5201,206 @@ function _assistEstado(value) {
             const quotaRestante = total - transitadosRestantes;
             return { transitados, transitadosRestantes, quotaAno, quotaRestante, total };
         }
-        function renderizarFuncionarios() {
-            const tbody = document.getElementById('tabelaFuncionarios');
-            const empty = document.getElementById('emptyFunc');
-            let lista = [];
-            if (usuarioLogado && (usuarioLogado.role === 'admin' || usuarioLogado.role === 'subadmin')) {
-                const encs = (dados.encarregados || []).filter(e => e.adminId === _tenantId()).map(e => ({ ...e, role: 'encarregado', _tipo: 'encarregado' }));
-                lista = [...getFuncionariosByAdmin(_tenantId()), ...encs];
-            } else if (usuarioLogado && usuarioLogado.role === 'encarregado') {
-                const encarregado = dados.encarregados?.find(e => e.id === usuarioLogado.id);
-                if (encarregado) {
-                    lista = dados.funcionarios?.filter(f =>
-                        f.adminId === encarregado.adminId &&
-                        encarregado.funcionariosIds?.includes(f.id) &&
-                        f.role !== 'admin' &&
-                        f.role !== 'superadmin'
-                    ) || [];
+        function _tgfPodeGerir() {
+            return ['admin','subadmin'].includes(usuarioLogado?.role);
+        }
+        function _tgfPessoas() {
+            if (_tgfPodeGerir()) {
+                const aid = _tenantId();
+                if (!aid) return [];
+                return [...getFuncionariosByAdmin(aid), ...(dados.encarregados || []).filter(e => e.adminId === aid).map(e => ({ ...e, role:'encarregado', _tipo:'encarregado' }))];
+            }
+            if (usuarioLogado?.role === 'encarregado') {
+                const e = (dados.encarregados || []).find(x => x.id === usuarioLogado.id && x.adminId === _tenantId());
+                return e ? (dados.funcionarios || []).filter(f => f.adminId === e.adminId && e.funcionariosIds?.includes(f.id) && !['admin','superadmin'].includes(f.role)) : [];
+            }
+            return [];
+        }
+        function _tgfPerfil(f) {
+            return f.role || 'funcionario';
+        }
+        function _tgfPerfilNome(role) {
+            return ({funcionario:'Funcionário',encarregado:'Encarregado',subadmin:'Subadministrador',vendedor:'Vendedor',vigilante:'Vigilante',supervisor_vigilantes:'Supervisor de vigilantes'})[role] || role;
+        }
+        function _tgfEstado(f) {
+            return f.suspenso ? 'suspenso' : f.contaConfirmada === false ? 'pendente' : 'ativo';
+        }
+        function _tgfEstadoNome(f) {
+            return ({suspenso:'Suspenso',pendente:'A aguardar ativação',ativo:'Ativo'})[_tgfEstado(f)];
+        }
+        function _tgfAlertas(f, admin, hoje = getDataHoje()) {
+            const avisos = [];
+            const prazo = new Date(hoje+'T12:00:00'); prazo.setDate(prazo.getDate()+30);
+            const limite = _fmtDataAg(prazo);
+            const validar = (nome, data, falta) => {
+                if (falta || !data) avisos.push(nome+' — informação em falta');
+                else if (data < hoje) avisos.push(nome+' — vencido');
+                else if (data <= limite) avisos.push(nome+' — a vencer');
+            };
+            if (admin?.segurosAtivo) {
+                validar('Seguro de acidentes de trabalho',f.apoliceValidade,!f.apoliceNumero || !f.apoliceSeguradora);
+                if (f.saudeApoliceNumero || f.saudeApoliceSeguradora || f.saudeApoliceValidade) validar('Seguro de saúde',f.saudeApoliceValidade,!f.saudeApoliceNumero || !f.saudeApoliceSeguradora);
+            }
+            if (admin?.shstAtivo) {
+                if (!f.shstUltimaConsulta) avisos.push('SHST — informação em falta');
+                else {
+                    const nasc = new Date((f.dataNascimento||'')+'T12:00:00'), dia = new Date(hoje+'T12:00:00');
+                    let idade = dia.getFullYear()-nasc.getFullYear();
+                    if (dia.getMonth()<nasc.getMonth() || (dia.getMonth()===nasc.getMonth() && dia.getDate()<nasc.getDate())) idade--;
+                    const venc = new Date(f.shstUltimaConsulta+'T12:00:00');
+                    venc.setFullYear(venc.getFullYear()+(Number.isFinite(idade)&&idade<50?2:1));
+                    if (Number.isFinite(venc.getTime())) validar('SHST',_fmtDataAg(venc),false);
+                    else avisos.push('SHST — informação em falta');
                 }
-            } else if (usuarioLogado && usuarioLogado.role === 'funcionario') {
-                lista = [];
             }
-            if (lista.length === 0) {
-                tbody.innerHTML = '';
-                empty.style.display = 'block';
-                return;
+            return avisos;
+        }
+        function _tgfFiltrados(lista) {
+            const v = id => document.getElementById(id)?.value || '';
+            const norm = x => String(x??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+            const q = norm(v('tg-search-funcionarios')).trim(), perfil=v('tgfPerfil'), estado=v('tgfEstado');
+            return _aplicarFiltroOrdenacao('funcionarios',lista.filter(f => (!perfil || perfil===_tgfPerfil(f)) && (!estado || estado===_tgfEstado(f)) &&
+                (!q || norm([f.nome,f.cargo,f.email,f.telefone,_tgfPerfilNome(_tgfPerfil(f))].join(' ')).includes(q))),
+                ['nome','cargo','email','telefone'],{
+                    nome: (a,b)=>(a.nome||'').localeCompare(b.nome||'','pt',{sensitivity:'base'}),
+                    role: (a,b)=>_tgfPerfilNome(_tgfPerfil(a)).localeCompare(_tgfPerfilNome(_tgfPerfil(b)),'pt')
+                });
+        }
+        function _tgfAcoes(f) {
+            if (!_tgfPodeGerir()) return [];
+            return [
+                ['ficha','fa-id-card','Ver ficha'],
+                ['editar','fa-pen-to-square','Editar funcionário'],
+                ...(f.role==='subadmin' && usuarioLogado.role==='admin'?[['permissoes','fa-shield-halved','Gerir permissões']]:[]),
+                ['pin','fa-hashtag','Definir PIN do modo quiosque'],
+                ['acesso','fa-key','Criar/reparar conta de acesso'],
+                ...(moduloMateriaisEntregaAtivo(adminAtual())?[['materiais','fa-people-carry-box','Materiais entregues/devolvidos']]:[]),
+                ['suspender',f.suspenso?'fa-rotate-left':'fa-user-slash',f.suspenso?'Reativar acesso':'Suspender acesso'],
+                ['eliminar','fa-trash','Eliminar funcionário']
+            ];
+        }
+        function _tgfPessoa(id,tipo) {
+            if (!_tgfPodeGerir()) return null;
+            return _tgfPessoas().find(f=>f.id===id && (f._tipo==='encarregado'?'encarregado':'funcionario')===tipo) || null;
+        }
+        function _tgfFechar() {
+            const dlg=document.getElementById('tgfDialog');
+            if (dlg?.open) dlg.close();
+        }
+        function _tgfExecutar(id,tipo,acao) {
+            const f=_tgfPessoa(id,tipo);
+            if (!f || !_tgfAcoes(f).some(a=>a[0]===acao)) { _tgfFechar(); return; }
+            _tgfFechar();
+            switch (acao) {
+                case 'ficha': return tgfAbrirFicha(id,tipo);
+                case 'editar': return tipo==='encarregado'?abrirModalEditarEncarregado(id):abrirModal('funcionario',id);
+                case 'permissoes': return abrirModalPermissoes(id);
+                case 'pin': return definirPin(tipo,id);
+                case 'acesso': return repararContaAcesso(tipo,id);
+                case 'materiais': return abrirMateriaisEntrega(id);
+                case 'suspender': return toggleSuspensaoPessoa(tipo,id);
+                case 'eliminar': return tipo==='encarregado'?excluirEncarregado(id):excluirEntidade('funcionario',id);
             }
-            empty.style.display = 'none';
-            lista = _aplicarFiltroOrdenacao('funcionarios', lista, [], {
-                nome: (a, b) => (a.nome || '').localeCompare(b.nome || '', 'pt', { sensitivity: 'base' }),
-                role: (a, b) => (a.role || 'funcionario').localeCompare(b.role || 'funcionario', 'pt', { sensitivity: 'base' })
-            });
-            const _mobileFunc = _ehPerfilMobile();
-            tbody.innerHTML = lista.map(f => {
-                const _nomeHtml = _mobileFunc ? escapeHtmlSimples(f.nome).split(' ').join('<br>') : escapeHtmlSimples(f.nome);
-                const _avatarHtml = f.foto ? `<img src="${f.foto}" style="width:38px;height:38px;border-radius:50%;object-fit:cover;border:1px solid #e2e8f0;flex:none;" />` : `<span style="width:38px;height:38px;border-radius:50%;background:#e0e7ff;color:#4f46e5;display:inline-flex;align-items:center;justify-content:center;font-weight:700;flex:none;">${escapeHtmlSimples((f.nome || '?').charAt(0).toUpperCase())}</span>`;
-                const _celulaNome = _mobileFunc
-                    ? `<div style="display:flex;flex-direction:column;align-items:center;gap:4px;text-align:center;width:74px;">${_avatarHtml}<strong style="font-size:.78rem;line-height:1.25;">${_nomeHtml}</strong>${f.suspenso ? '<span class="badge" style="background:#fee2e2;color:#991b1b;">Suspenso</span>' : ''}</div>`
-                    : `<div style="display:flex;align-items:center;gap:10px;">${_avatarHtml}<strong>${_nomeHtml}</strong>${f.suspenso ? '<span class="badge" style="background:#fee2e2;color:#991b1b;margin-left:4px;">Suspenso</span>' : ''}</div>`;
-                return `
-                    <tr style="${f.suspenso ? 'opacity:.5;' : ''}">
-                        <td>${_celulaNome}</td>
-                        <td>${escapeHtmlSimples(f.cargo || '-')}</td>
-                        <td>${escapeHtmlSimples(f.telefone || '-')}</td>
-                        <td>${escapeHtmlSimples(f.email || '-')}</td>
-                        <td><span class="badge ${f.role === 'encarregado' ? 'badge-encarregado' : 'badge-pendente'}">${f.role || 'funcionario'}</span></td>
-                        <td>${f.horasSemanais || 40}h</td>
-                        <td>${(() => { const disp = feriasDisponiveis(f.id); const tot = feriasTotaisPessoa(f.id); const cor = disp <= 0 ? '#dc2626' : (disp <= 5 ? '#d97706' : '#16a34a'); return `<span style="font-weight:700;color:${cor};">${disp}</span> <span style="color:#94a3b8;">/ ${tot}</span>`; })()}</td>
-                        <td>
-                            <div class="acoes">
-                                ${(usuarioLogado?.role === 'admin' || usuarioLogado?.role === 'subadmin') ? `
-                                    ${(f.role === 'subadmin' && usuarioLogado?.role === 'admin') ? `<button class="btn btn-sm" style="background:#0e7490;color:#fff;" onclick="abrirModalPermissoes('${f.id}')" title="Permissões deste Sub-Admin"><i class="fas fa-shield-halved"></i></button>` : ''}
-                                    <button class="btn btn-sm" style="background:${f.suspenso ? '#16a34a' : '#b45309'};color:#fff;" onclick="toggleSuspensaoPessoa('${f._tipo === 'encarregado' ? 'encarregado' : 'funcionario'}','${f.id}')" title="${f.suspenso ? 'Reativar' : 'Suspender'}"><i class="fas ${f.suspenso ? 'fa-rotate-left' : 'fa-user-slash'}"></i></button>
-                                    <button class="btn btn-sm" style="background:#6d28d9;color:#fff;" onclick="definirPin('${f._tipo === 'encarregado' ? 'encarregado' : 'funcionario'}','${f.id}')" title="Definir PIN do Modo Quiosque"><i class="fas fa-hashtag"></i></button>
-                                    <button class="btn btn-sm" style="background:#0f6b5c;color:#fff;" onclick="repararContaAcesso('${f._tipo === 'encarregado' ? 'encarregado' : 'funcionario'}','${f.id}')" title="Criar/reparar conta de acesso (login)"><i class="fas fa-key"></i></button>
-                                    ${moduloMateriaisEntregaAtivo(adminAtual()) ? `<button class="btn btn-sm" style="background:#b45309;color:#fff;" onclick="abrirMateriaisEntrega('${f.id}')" title="Materiais entregues/devolvidos"><i class="fas fa-people-carry-box"></i></button>` : ''}
-                                    ${f._tipo === 'encarregado'
-                                        ? `<button class="btn btn-sm btn-warning" onclick="abrirModalEditarEncarregado('${f.id}')"><i class="fas fa-edit"></i></button>
-                                           <button class="btn btn-sm btn-danger" onclick="excluirEncarregado('${f.id}')"><i class="fas fa-trash"></i></button>`
-                                        : `<button class="btn btn-sm btn-warning" onclick="abrirModal('funcionario','${f.id}')"><i class="fas fa-edit"></i></button>
-                                           <button class="btn btn-sm btn-danger" onclick="excluirEntidade('funcionario','${f.id}')"><i class="fas fa-trash"></i></button>`}
-                                ` : ''}
-                            </div>
-                        </td>
-                    </tr>
-                `;
+        }
+        function _tgfDialog(titulo,html,classe) {
+            let dlg=document.getElementById('tgfDialog');
+            if (!dlg) {
+                dlg=document.createElement('dialog'); dlg.id='tgfDialog'; dlg.setAttribute('aria-labelledby','tgfDialogTitle');
+                dlg.addEventListener('click',e=>{if(e.target===dlg) {const r=dlg.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)dlg.close();}});
+                document.body.appendChild(dlg);
+            }
+            dlg.dataset.actor=String(usuarioLogado?.id||'')+'|'+String(_tenantId()||'');
+            dlg.className='tgf-dialog '+classe;
+            dlg.innerHTML='<header><h2 id="tgfDialogTitle">'+escapeHtmlSimples(titulo)+'</h2><button type="button" class="tgf-icon" onclick="_tgfFechar()" aria-label="Fechar"><i class="fas fa-times"></i></button></header>'+html;
+            if (!dlg.open) dlg.showModal();
+        }
+        function tgfAbrirAcoes(id,tipo) {
+            const f=_tgfPessoa(id,tipo); if(!f)return;
+            const arg=escapeArgumentoEvento;
+            _tgfDialog(f.nome||'Funcionário','<div class="tgf-menu">'+_tgfAcoes(f).map(([a,ico,label])=>'<button type="button" class="'+(a==='eliminar'?'tgf-danger':'')+'" onclick="_tgfExecutar('+arg(id)+','+arg(tipo)+','+arg(a)+')"><i class="fas '+ico+'"></i>'+escapeHtmlSimples(label)+'</button>').join('')+'</div>','tgf-menu-dialog');
+        }
+        function tgfAbrirFicha(id,tipo,aba='dados') {
+            const f=_tgfPessoa(id,tipo); if(!f)return;
+            const esc=escapeHtmlSimples,arg=escapeArgumentoEvento,admin=adminAtual();
+            const abas=[['dados','Dados pessoais'],['prof','Profissional'],['ferias','Férias'],['assid','Assiduidade'],['docs','Documentação'],['acesso','Acessos']];
+            const campo=(label,val)=>'<div><dt>'+esc(label)+'</dt><dd>'+esc(val??'—')+'</dd></div>';
+            let conteudo='';
+            if (aba==='prof') conteudo=campo('Cargo',f.cargo||'—')+campo('Perfil',_tgfPerfilNome(_tgfPerfil(f)))+campo('Horas semanais',(f.horasSemanais||40)+' h')+(tipo==='encarregado'?campo('Equipa',(f.funcionariosIds||[]).length+' colaboradores'):'');
+            else if(aba==='ferias') {
+                const d=feriasDetalheDisponiveis(id);
+                conteudo=campo('Quota anual',d.quotaAno+' dias')+campo('Saldo transitado',d.transitados+' dias')+campo('Disponíveis',feriasDisponiveis(id)+' dias');
+            } else if(aba==='assid') {
+                const hoje=getDataHoje(), inicio=hoje.slice(0,7)+'-01';
+                if (!pontoAssiduidadeAtivo(admin)) conteudo=campo('Assiduidade','Não ativa neste plano');
+                else {
+                    const r=computarAssiduidade(id,inicio,hoje);
+                    conteudo=campo('Período',inicio+' a '+hoje)+campo('Dias com registos',r.dias.length)+campo('Horas registadas',Math.round(r.total*100)/100+' h');
+                }
+                conteudo+='<button type="button" class="btn btn-outline" onclick="_tgfFechar();abrirSecao(\'assiduidade\')">Consultar assiduidade</button>';
+            } else if(aba==='docs') {
+                if(admin?.segurosAtivo) conteudo+=campo('Seguro de acidentes de trabalho',f.apoliceNumero||'Não registado')+campo('Validade',f.apoliceValidade||'—');
+                if(admin?.segurosAtivo && (f.saudeApoliceNumero||f.saudeApoliceValidade)) conteudo+=campo('Seguro de saúde — validade',f.saudeApoliceValidade||'—');
+                if(admin?.shstAtivo) conteudo+=campo('Última consulta SHST',f.shstUltimaConsulta||'Não registada');
+                if(!conteudo) conteudo=campo('Documentação','Não existem módulos de documentação ativos para esta ficha.');
+                const avisos=_tgfAlertas(f,admin); if(avisos.length)conteudo+='<div class="tgf-warning">'+avisos.map(esc).join('<br>')+'</div>';
+            } else if(aba==='acesso') conteudo=campo('Perfil',_tgfPerfilNome(_tgfPerfil(f)))+campo('Estado',_tgfEstadoNome(f))+campo('GPS na picagem',f.gpsPonto===false?'Desativado':'Ativo')+(tipo!=='encarregado'?campo('Assinatura de relatórios',f.podeAssinarRelatorios===false?'Não permitida':'Permitida'):'');
+            else conteudo=campo('Nome',f.nome)+campo('Cargo',f.cargo||'—')+campo('Telefone',f.telefone||'—')+campo('Email',f.email||'—')+campo('Morada',f.morada||'—')+campo('Código postal',f.codigoPostal||'—');
+            const html='<nav class="tgf-tabs" aria-label="Ficha do funcionário">'+abas.map(([k,label])=>'<button type="button" aria-pressed="'+(k===aba)+'" onclick="tgfAbrirFicha('+arg(id)+','+arg(tipo)+','+arg(k)+')">'+esc(label)+'</button>').join('')+'</nav><dl class="tgf-fields">'+conteudo+'</dl><footer><button type="button" class="btn btn-primary" onclick="_tgfExecutar('+arg(id)+','+arg(tipo)+',\'editar\')"><i class="fas fa-pen"></i> Editar ficha</button></footer>';
+            _tgfDialog(f.nome||'Funcionário',html,'tgf-profile-dialog');
+        }
+        function tgfExportar() {
+            if (!_tgfPodeGerir()) return;
+            if (typeof XLSX==='undefined') { alert('Não foi possível carregar a exportação Excel.'); return; }
+            const lista=_tgfFiltrados(_tgfPessoas());
+            const linhas=[['Nome','Cargo','Telefone','Email','Perfil','Estado','Horas semanais','Férias disponíveis','Quota anual'],...lista.map(f=>[f.nome||'',f.cargo||'',f.telefone||'',f.email||'',_tgfPerfilNome(_tgfPerfil(f)),_tgfEstadoNome(f),f.horasSemanais||40,feriasDisponiveis(f.id),feriasTotaisPessoa(f.id)])];
+            const wb=XLSX.utils.book_new(), ws=XLSX.utils.aoa_to_sheet(linhas);ws['!cols']=[{wch:28},{wch:20},{wch:18},{wch:32},{wch:22},{wch:23},{wch:15},{wch:18},{wch:15}];XLSX.utils.book_append_sheet(wb,ws,'Funcionários');XLSX.writeFile(wb,'funcionarios_totalgest_'+getDataHoje()+'.xlsx');
+        }
+        function tgfVista(vista) {
+            const sec=document.getElementById('secao-funcionarios');
+            if(!sec)return;
+            sec.classList.toggle('tgf-cards',vista==='cartoes');
+            sec.querySelectorAll('[data-tgf-view]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.tgfView===vista)));
+        }
+        function renderizarFuncionarios() {
+            const tbody=document.getElementById('tabelaFuncionarios'),empty=document.getElementById('emptyFunc');
+            if(!tbody||!empty)return;
+            const gerir=_tgfPodeGerir(), toda=_tgfPessoas(), esc=escapeHtmlSimples,arg=escapeArgumentoEvento;
+            const sec=document.getElementById('secao-funcionarios'), actor=String(usuarioLogado?.id||'')+'|'+String(_tenantId()||'');
+            if(sec && sec.dataset.tgfActor!==actor){
+                sec.dataset.tgfActor=actor;
+                ['tg-search-funcionarios','tgfPerfil','tgfEstado'].forEach(id=>{const el=document.getElementById(id);if(el)el.value='';});
+                tgfVista(window.matchMedia?.('(max-width: 700px)').matches?'cartoes':'lista');
+            }
+            const dlg=document.getElementById('tgfDialog');
+            if(dlg?.open && (!gerir || dlg.dataset.actor!==String(usuarioLogado?.id||'')+'|'+String(_tenantId()||'')))dlg.close();
+            const admin=gerir?adminAtual():null, cartas=document.getElementById('tgfContadores');
+            if(cartas){
+                const cont=[['','Colaboradores','fa-users',toda.length],['funcionario','Funcionários','fa-user',toda.filter(f=>_tgfPerfil(f)==='funcionario').length],['encarregado','Encarregados','fa-hard-hat',toda.filter(f=>_tgfPerfil(f)==='encarregado').length],['subadmin','Subadministradores','fa-shield-halved',toda.filter(f=>_tgfPerfil(f)==='subadmin').length]];
+                cartas.innerHTML=cont.map(([role,label,icon,num])=>'<button type="button" onclick="document.getElementById(\'tgfPerfil\').value='+arg(role)+';renderizarFuncionarios()" class="tgf-counter"><i class="fas '+icon+'"></i><strong>'+num+'</strong><span>'+label+'</span></button>').join('');
+            }
+            const select=document.getElementById('tgfPerfil');
+            if(select){
+                const anterior=select.value, roles=[...new Set(['funcionario','encarregado','subadmin',...toda.map(_tgfPerfil)])];
+                const chave=roles.join('|');
+                if(select.dataset.perfis!==chave){
+                    select.replaceChildren(new Option('Todos os perfis',''),...roles.map(r=>new Option(_tgfPerfilNome(r),r)));
+                    select.dataset.perfis=chave;
+                    select.value=roles.includes(anterior)?anterior:'';
+                }
+            }
+            const exp=document.getElementById('tgfExportar'),novo=document.getElementById('tgfNovo');
+            if(exp)exp.hidden=!gerir;if(novo)novo.hidden=!gerir;
+            const lista=_tgfFiltrados(toda), count=document.getElementById('tgfCount');
+            if(count)count.textContent=lista.length+' de '+toda.length+' colaboradores';
+            empty.style.display=lista.length?'none':'block';empty.textContent=toda.length?'Nenhum colaborador corresponde aos filtros.':'Nenhum funcionário.';
+            tbody.innerHTML=lista.map(f=>{
+                const tipo=f._tipo==='encarregado'?'encarregado':'funcionario',id=arg(f.id),t=arg(tipo),estado=_tgfEstado(f),perfil=_tgfPerfil(f);
+                const foto=typeof f.foto==='string' && /^(?:data:image\/(?:png|jpeg|jpg|webp|gif);base64,|https:\/\/)/i.test(f.foto);
+                const avatar=foto?'<img class="tgf-avatar" src="'+esc(f.foto)+'" alt="">':'<span class="tgf-avatar tgf-inicial">'+esc((f.nome||'?').charAt(0).toUpperCase())+'</span>';
+                const titulo=gerir?'<button type="button" class="tgf-name" onclick="tgfAbrirFicha('+id+','+t+')">'+esc(f.nome||'—')+'</button>':'<strong>'+esc(f.nome||'—')+'</strong>';
+                const avisos=gerir?_tgfAlertas(f,admin):[],disp=feriasDisponiveis(f.id),tot=feriasTotaisPessoa(f.id),percent=tot>0?Math.max(0,Math.min(100,disp/tot*100)):0;
+                const fclass=disp<=0?'danger':disp<=5?'warning':'success';
+                return '<tr class="tgf-row"><td data-label="Nome"><div class="tgf-person">'+avatar+'<div>'+titulo+'<small>'+esc(f.cargo||'—')+'</small>'+(avisos.length?'<button type="button" class="tgf-alert" onclick="tgfAbrirFicha('+id+','+t+',\'docs\')" title="'+esc(avisos.join(' · '))+'"><i class="fas fa-exclamation-triangle"></i> '+avisos.length+' alerta'+(avisos.length===1?'':'s')+'</button>':'')+'</div></div></td><td data-label="Contacto" class="tgf-contact"><span>'+esc(f.email||'—')+'</span><small>'+esc(f.telefone||'—')+'</small></td><td data-label="Perfil"><span class="tgf-role tgf-role-'+esc(perfil)+'">'+esc(_tgfPerfilNome(perfil))+'</span></td><td data-label="Estado"><span class="tgf-status tgf-status-'+estado+'">'+esc(_tgfEstadoNome(f))+'</span></td><td data-label="Horas/semana">'+(Number(f.horasSemanais)||40)+' h</td><td data-label="Férias"><div class="tgf-vac tgf-'+fclass+'"><strong>'+esc(disp)+'</strong> <small>/ '+esc(tot)+' dias</small><span class="tgf-progress"><i style="width:'+percent+'%"></i></span></div></td><td data-label="Ações">'+(gerir?'<div class="tgf-actions"><button type="button" class="tgf-icon" title="Editar" aria-label="Editar '+esc(f.nome)+'" onclick="_tgfExecutar('+id+','+t+',\'editar\')"><i class="fas fa-pen-to-square"></i></button><button type="button" class="tgf-icon" title="Mais ações" aria-label="Mais ações de '+esc(f.nome)+'" onclick="tgfAbrirAcoes('+id+','+t+')"><i class="fas fa-ellipsis-v"></i></button></div>':'—')+'</td></tr>';
             }).join('');
             _atualizarSetaOrdenacao('funcionarios');
         }
