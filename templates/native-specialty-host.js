@@ -7,6 +7,30 @@
  const safeImage=v=>typeof v==='string'&&/^data:image\/(png|jpeg|webp);base64,[a-z0-9+/=]+$/i.test(v)&&v.length<1500000;
  function selection(os,type,modelKey){const c=configFor(type);if(c?.scie)return c.matches(os)&&(!modelKey||modelKey===c.type)?[c.type]:[];const keys=Object.keys(MODEL_DATA[canonical(type)]||{});const selected=keys.filter(code=>(os?.tiposTrabalho||[]).some(t=>c.codeFor(t)===code));const available=selected.length?selected:keys.slice(0,1);return modelKey?available.filter(k=>k===modelKey):available;}
  function draftFor(os,type,equipmentId,modelKey){return (dados.relatoriosEspecialidade||[]).find(r=>r.adminId===os.adminId&&r.servicoId===os.id&&canonical(r.tipo)===canonical(type)&&(r.campos?.equipamentoId||null)===(equipmentId||null)&&r.rascunho&&(!modelKey||JSON.stringify(r.campos?.estadoNativo?.modelKeys)===JSON.stringify([modelKey])));}
+ // Um novo documento pode recuperar identificação estável, nunca os resultados,
+ // medições, autorizações, assinaturas ou satisfação de uma intervenção anterior.
+ function historyValues(os,type,equipmentId,modelKey){
+  type=canonical(type);
+  if(configFor(type)?.scie || draftFor(os,type,equipmentId,modelKey))return {};
+  const models=selection(os,type,modelKey);
+  const local=os.localId||null;
+  if(models.length!==1||!os.clienteId)return {};
+  const previous=(dados.relatoriosEspecialidade||[]).filter(r=>r.adminId===os.adminId&&r.clienteId===os.clienteId&&r.servicoId!==os.id&&!r.rascunho&&canonical(r.tipo)===type&&(r.campos?.equipamentoId||null)===(equipmentId||null)&&r.campos?.modeloNativo===2&&r.campos.estadoNativo?.version===2&&r.campos.estadoNativo.type===type&&JSON.stringify(r.campos.estadoNativo.modelKeys)===JSON.stringify(models)&&((r.localId===local&&(local!==null||!(dados.servicos||[]).some(s=>s.id===r.servicoId&&s.adminId===os.adminId&&s.localId)))||(r.localId==null&&local!==null&&(dados.servicos||[]).some(s=>s.id===r.servicoId&&s.adminId===os.adminId&&s.clienteId===os.clienteId&&s.localId===local)))).sort((a,b)=>(b.criadoEm||0)-(a.criadoEm||0))[0];
+  if(!previous)return {};
+  // Se a OS não indica qual o equipamento e há vários possíveis, não adivinhar.
+  if(!equipmentId&&(dados.equipamentos||[]).filter(e=>e.adminId===os.adminId&&e.clienteId===os.clienteId&&(e.localId||null)===local&&e.fichaTecnica?.relatorioEspecialidade===type).length>1)return {};
+  const stableLabels=new Set(['Tipo de equipamento','Marca','Modelo','Número de série','Localização','Zonas / divisões previstas','Referência do plano / instruções do cliente','Zonas e superfícies abrangidas','Obra / zonas abrangidas','Instalação / quadro / localização','CPE ou referência, se disponível','Instalação / localização / CPE','Quadro / localização / referência','Zonas e circuitos intervencionados','Local / quadro / circuito afetado']);
+  const stableElectric=new Set(['site_address','site_parish','site_county','nip','installation_type','cpes']);
+  const result={},values=previous.campos.estadoNativo.values||{};
+  const index=Object.keys(MODEL_DATA[type]||{}).indexOf(models[0]);
+  MODEL_DATA[type]?.[models[0]]?.forEach((section,j)=>section.fields.forEach((item,i)=>{
+   const def=typeof item==='string'?{label:item}:item;
+   if(!stableLabels.has(def.label)&&!stableElectric.has(def.key))return;
+   const id=def.key?'electric-'+def.key:'field_'+type+'_'+index+'_'+j+'_'+i;
+   if(typeof values[id]==='string'&&values[id].trim())result[id]=values[id];
+  }));
+  return result;
+ }
  function chooseWork(osId,type,onSaved,equipmentId){
   const ctx=guard(osId,type);if(!ctx)return;
   const config=configFor(type),dialog=document.createElement('dialog');dialog.id='native-work-picker';dialog.style='border:0;border-radius:12px;max-width:540px;width:92vw;padding:20px';
@@ -154,7 +178,7 @@
   }
  }
  const models={};for(const type of window.TGSpecialtyCatalog.list.map(c=>c.type)){models[type]={};for(const key of Object.keys(MODEL_DATA[type]||{[type]:null}))models[type][key]=build(type,[key]);if(typeof REPORT_TEMPLATES!=='undefined')REPORT_TEMPLATES[type]=build(type);}
- window.TGNativeReportModels={models,build,selection,templateFor:(os,type,modelKey)=>{const keys=selection(os,type,modelKey);return (separate(type)||configFor(type)?.scie)&&keys.length!==1?null:build(type,keys);},draftFor,chooseWork,blueprint,guard,scope,validate,persist,open,refresh};
+ window.TGNativeReportModels={models,build,selection,templateFor:(os,type,modelKey)=>{const keys=selection(os,type,modelKey);return (separate(type)||configFor(type)?.scie)&&keys.length!==1?null:build(type,keys);},draftFor,historyValues,chooseWork,blueprint,guard,scope,validate,persist,open,refresh};
  window.TGSpecialtyReports={open};window.TGAVACReport={openForOS:(id,cb)=>open(id,'RAVAC',cb),isAVAC:()=>window.TGSpecialtyCatalog.available().some(c=>c.type==='RAVAC')};
  if(typeof window.prepararRelatoriosGestao==='function'){const original=window.prepararRelatoriosGestao;window.prepararRelatoriosGestao=function(...args){const value=original.apply(this,args);refresh();return value;};}
  document.addEventListener('tg:interface-updated',refresh);

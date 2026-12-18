@@ -66,7 +66,10 @@
   if(legacy.work||legacy.trabalhos)set('native-work',legacy.work||legacy.trabalhos);
   if(config.legal){set('electric-owner_name',msg.clienteFiscal||msg.cliente);set('electric-site_address',msg.morada);set('electric-tech_name',msg.tecnicoNome);}
   const restore=msg.nativeRestoreState;
-  if(restore?.type===config.type){Object.entries(restore.values||{}).forEach(([id,value])=>set(id,value));Object.entries(restore.answers||{}).forEach(([name,value])=>{const el=[...document.querySelectorAll('input[type=radio]')].find(x=>x.name===name&&x.value===value);if(el)el.checked=true;});
+  if(!restore)Object.entries(msg.nativePreviousValues||{}).forEach(([id,value])=>{
+   const el=byId(id);if(el?.matches('[data-native-label]')&&!el.value)set(id,value);
+  });
+  if(restore?.type===config.type){Object.entries(restore.values||{}).forEach(([id,value])=>{const el=byId(id);if(el?.type==='checkbox')el.checked=value==='yes';else set(id,value);});Object.entries(restore.answers||{}).forEach(([name,value])=>{const el=[...document.querySelectorAll('input[type=radio]')].find(x=>x.name===name&&x.value===value);if(el)el.checked=true;});
    ['tecnico','cliente'].forEach(key=>paintSignature(key));
    for(const photo of restore.photos||[]){if(!safeImage(photo.src))continue;const figure=document.createElement('figure');figure.dataset.nativePhoto='';figure.innerHTML='<img src="'+photo.src+'" alt="Fotografia da intervenção"><input type="text" aria-label="Legenda da fotografia" value="'+esc(photo.caption||'')+'"><button class="native-screen" type="button" data-photo-remove>Retirar fotografia</button>';byId('native-photos').append(figure);}
   }
