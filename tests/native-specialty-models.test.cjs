@@ -8,6 +8,9 @@ function setup(){
  w._licencaValidaTenant=()=>w.licensed;w.adminDoUtilizador=()=>w.dados.administradores[0];w.getDataHoje=()=> '2026-10-30';w.gerarId=()=> 'new-id';w.numberCalls=0;w.proximoNumeroRelatorio=async()=>++w.numberCalls;w.writes=[];w._guardarCacheLocal=()=>{};w.M={relatoriosEspecialidade:{to:x=>x}};
  w.supa={from:table=>{let value,mode;const q={insert:v=>(value=v,mode='insert',q),update:v=>(value=v,mode='update',q),eq:()=>q,select:()=>q,single:async()=>{w.writes.push({table,value,mode});return w.fail?{error:{message:'Sem ligação'}}:{data:{id:value.id}}}};return q}};
  for(const file of ['tg-specialty-catalog.js','tg-equipment-reports.js','tg-specialty-templates.js'])w.eval(fs.readFileSync(file,'utf8'));
+ // Actual entrypoint calls the common desktop-window helper; load it in this isolated fixture too.
+ const main=fs.readFileSync('app-principal.js','utf8');
+ w.eval(main.match(/        function _tgPrepararJanelaRelatorio\([^]*?\n        \}/)[0]);
  return w;
 }
 function sheet(html){const messages=[];const dom=new JSDOM(html,{runScripts:'dangerously',url:'https://totalgest.test/report',beforeParse(w){Object.defineProperty(w,'parent',{value:{postMessage:msg=>messages.push(msg)}});w.HTMLCanvasElement.prototype.getContext=()=>({beginPath(){},moveTo(){},lineTo(){},stroke(){},clearRect(){},drawImage(){}});w.HTMLCanvasElement.prototype.toDataURL=()=>png;}});return {w:dom.window,messages};}

@@ -41,6 +41,7 @@ jobs:
           node --test tests/os-production-stress.test.cjs tests/os-materiais-integration.test.cjs \
             tests/materiais-ui-integration.test.cjs tests/worksite-admin-assignment.test.cjs tests/worksite-end-day.test.cjs \
             tests/worksite-cost-consistency.test.cjs tests/kiosk-work-hours.test.cjs tests/report-draft-signatures.test.cjs \
+            tests/native-specialty-models.test.cjs tests/rie-header-prefill.test.cjs tests/equipment-reports.test.cjs tests/specialty-fiscal.test.cjs \
             tests/kiosk-planned-materials.test.cjs tests/kiosk-planned-materials-ui.test.cjs \
             tests/contract-maintenance.test.cjs tests/contract-number-uniqueness.test.cjs tests/contract-installations.test.cjs tests/passport.test.cjs \
             tests/os-details-photos.test.cjs tests/os-photos.test.cjs tests/photo-cap-three.test.cjs tests/technician-personal-ui.test.cjs tests/technician-clock-refresh.test.cjs tests/work-detail-layout.test.cjs
@@ -54,6 +55,8 @@ jobs:
           node tests/obra-form-material-alert-browser.cjs
           node tests/report-desktop-window-browser.cjs
           node tests/report-select-persistence-browser.cjs
+          node tests/report-history-browser.cjs
+          node tests/report-native-history-browser.cjs
           node tests/contract-number-browser.cjs
           node tests/cra-technician-browser.cjs
           node tests/cra-contract-list-browser.cjs

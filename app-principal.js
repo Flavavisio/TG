@@ -31629,6 +31629,139 @@ async function salvarAdmin(e) {
             return html.replace(/<head([^>]*)>/i, '$&' + script);
         }
 
+        // A checklist antiga pode conter secções duplicadas: o script voltava a acrescentá-las
+        // ao abrir um rascunho. Recuperar os valores por secção/pergunta, não por id duplicado.
+        function _tgChecklistLegado(doc, reparar = false) {
+            const config = new Map(), perguntas = new Map(), primeiras = new Map();
+            const duplicadas = [];
+            for (const sec of doc.querySelectorAll('#sections > .section')) {
+                const chave = sec.querySelector('.section-head .num')?.textContent.trim();
+                if (!chave) continue;
+                if (primeiras.has(chave)) duplicadas.push(sec); else primeiras.set(chave, sec);
+                sec.querySelectorAll('.config-field input, .config-field select, .config-field textarea').forEach((el, i) => {
+                    const k = chave + ':' + i;
+                    if (!config.has(k) || el.value !== '') config.set(k, el.value);
+                });
+                sec.querySelectorAll('tr').forEach(tr => {
+                    const radios = [...tr.querySelectorAll('input[type=radio]')];
+                    if (!radios.length) return;
+                    const k = radios[0].name, prev = perguntas.get(k) || { resposta: '', obs: '' };
+                    const resposta = radios.find(r => r.checked)?.value;
+                    const obs = tr.querySelector('.obs-input')?.value;
+                    perguntas.set(k, { resposta: resposta || prev.resposta, obs: obs || prev.obs });
+                });
+            }
+            const estado = { config: [...config], perguntas: [...perguntas] };
+            if (reparar && duplicadas.length) {
+                duplicadas.forEach(sec => sec.remove());
+                _tgAplicarChecklistLegado(doc, estado);
+            }
+            return estado;
+        }
+        function _tgAplicarChecklistLegado(doc, estado) {
+            const config = new Map(estado.config || []), perguntas = new Map(estado.perguntas || []);
+            for (const sec of doc.querySelectorAll('#sections > .section')) {
+                const chave = sec.querySelector('.section-head .num')?.textContent.trim();
+                if (!chave) continue;
+                sec.querySelectorAll('.config-field input, .config-field select, .config-field textarea').forEach((el, i) => {
+                    const k = chave + ':' + i;
+                    if (config.has(k)) el.value = config.get(k);
+                });
+                sec.querySelectorAll('tr').forEach(tr => {
+                    const radios = [...tr.querySelectorAll('input[type=radio]')];
+                    const pergunta = radios.length && perguntas.get(radios[0].name);
+                    if (!pergunta) return;
+                    radios.forEach(r => { r.checked = r.value === pergunta.resposta; });
+                    const obs = tr.querySelector('.obs-input');
+                    if (obs) obs.value = pergunta.obs || '';
+                });
+            }
+        }
+        function _tgEstadoLegadoRuntime(tipo) {
+            const grelha = ['RBI', 'RCP', 'RIE'].includes(tipo);
+            if (grelha && typeof render === 'function') {
+                const dimensao = () => Math.max(0, ...[...document.querySelectorAll('[data-ri][data-i]')].map(e => Number(e.dataset.i) + 1));
+                const n = dimensao();
+                if (n > 0) numCols = n; // o rascunho pode ter mais ou menos unidades que o modelo
+                const guardar = () => {
+                    document.querySelectorAll('[data-ri][data-i]').forEach(el => { cellState[el.dataset.ri + '_' + el.dataset.i] = el.value; });
+                };
+                guardar();
+                const headers = {
+                    docNo: v => { docNoVal = v; }, docData: v => { docDataVal = v; },
+                    docCliNo: v => { docCliNoVal = v; }, docCliNo2: v => { docCliNoVal = v; },
+                    clienteInput: v => { clienteVal = v; }, moradaInput: v => { moradaVal = v; },
+                    numeroPortaInput: v => { numeroPortaVal = v; }, codigoPostalInput: v => { codigoPostalVal = v; },
+                    localidadeInput: v => { localidadeVal = v; }
+                };
+                if (tipo === 'RCP') headers.docNif = v => { nifVal = v; };
+                if (tipo !== 'RIE') {
+                    // Restabelecer as variáveis do cabeçalho sem reconstruir o rascunho.
+                    for (const [cls, set] of Object.entries(headers)) {
+                        const el = document.querySelector('.' + cls);
+                        if (el) set(el.value);
+                    }
+                    document.addEventListener('input', e => {
+                        for (const [cls, set] of Object.entries(headers)) {
+                            if (!e.target.classList.contains(cls)) continue;
+                            set(e.target.value);
+                            const classes = ['docCliNo','docCliNo2'].includes(cls) ? ['docCliNo','docCliNo2'] : [cls];
+                            classes.forEach(c => document.querySelectorAll('.' + c).forEach(el => { el.value = e.target.value; }));
+                        }
+                    });
+                }
+                if (tipo === 'RCP') {
+                    const choices = qual => [...document.querySelectorAll('.periodicidadeChk')].filter(e => e.getAttribute('onchange')?.includes("'" + qual + "'"));
+                    const aplicar = (qual, checked) => {
+                        guardarPeriodicidade(qual, checked);
+                        choices(qual).forEach(e => { e.checked = checked; });
+                    };
+                    for (const qual of ['Semanal','Anual']) aplicar(qual, choices(qual).some(e => e.checked));
+                    document.addEventListener('change', e => {
+                        if (!e.target.classList.contains('periodicidadeChk')) return;
+                        aplicar(e.target.getAttribute('onchange').includes("'Semanal'") ? 'Semanal' : 'Anual', e.target.checked);
+                    });
+                }
+                const redimensionar = count => {
+                    if (!Number.isSafeInteger(count) || count < 1) return;
+                    guardar();
+                    numCols = count;
+                    render();
+                    // Remover colunas eliminadas do estado: não ressuscitar valores ao adicionar.
+                    Object.keys(cellState).forEach(k => { if (Number(k.split('_').at(-1)) >= numCols) delete cellState[k]; });
+                };
+                window.addCol = () => redimensionar(numCols + 1);
+                window.remCol = () => { if (numCols > 1) redimensionar(numCols - 1); };
+                window.TGLegacyResize = redimensionar;
+            }
+            if (['RSI','RCM','RCCTV','RIN'].includes(tipo)) _tgChecklistLegado(document, true);
+            if (tipo === 'RDI') {
+                const el = document.getElementById('tipoSistema');
+                el?.dispatchEvent(new Event('change'));
+            }
+        }
+        function _tgPrepararEstadoLegado(html, tipo) {
+            if (!html || !['RBI','RCP','RIE','RDI','RSI','RCM','RCCTV','RIN'].includes(tipo)) return html;
+            html = html.replace(/<script id="tg-legacy-form-state">[\s\S]*?<\/script>/g, '');
+            if (['RBI','RCP','RIE'].includes(tipo)) {
+                // Mesmo um valor vazio é uma alteração válida. O render não o pode ignorar.
+                html = html.replaceAll("if (el.value) cellState[ri + '_' + i] = el.value;", "cellState[ri + '_' + i] = el.value;");
+                if (tipo !== 'RIE') {
+                    // Os valores introduzidos podem conter aspas, & e <.
+                    html = html.replace(/value="\$\{(docNoVal|docDataVal|docCliNoVal|nifVal|clienteVal|moradaVal|numeroPortaVal|codigoPostalVal|localidadeVal)\}"/g, 'value="${_tgLegacyEscape($1)}"');
+                    html = html.replace(/valorGuardado\.replace\(\/"\/g,'&quot;'\)/g, '_tgLegacyEscape(valorGuardado)');
+                    if (!html.includes('id="tg-legacy-escape"')) html = html.replace(/<head([^>]*)>/i, '$&<script id="tg-legacy-escape">window._tgLegacyEscape=v=>String(v??"").replace(/&/g,"&amp;").replace(/"/g,"&quot;").replace(/</g,"&lt;").replace(/>/g,"&gt;");<\/script>');
+                } else {
+                    html = html.replace(/valorGuardado\.replace\(\/"\/g,'&quot;'\)/g, '_tgRIEEscape(valorGuardado)');
+                }
+            }
+            if (['RSI','RCM','RCCTV','RIN'].includes(tipo)) {
+                html = html.replace(/^(\s*)modelo\.forEach\(sec => \{/m, '$1if (!container.children.length) modelo.forEach(sec => {');
+            }
+            const script = '<script id="tg-legacy-form-state">' + _tgAplicarChecklistLegado.toString() + '\n' + _tgChecklistLegado.toString() + '\n(' + _tgEstadoLegadoRuntime.toString() + ')(' + JSON.stringify(tipo) + ');<\/script>';
+            return html.replace(/<\/body>/i, () => script + '</body>');
+        }
+
         // O nome fiscal faz parte do branding: reaplicar em cada render/página e rascunho.
         function _tgAtualizarNomeFiscalDocumento(doc, nomeFiscal, empresaNome) {
             const fiscal = String(nomeFiscal || '').trim();
@@ -32969,9 +33102,14 @@ window._relPrefill = function(msg){
                 } else {
                     let htmlRascunho = rascunhoExistente.campos?.htmlSnapshot || '';
                     if (!htmlRascunho && rascunhoExistente.campos?.htmlSnapshotPath) {
-                        htmlRascunho = await _obterTextoStorage(rascunhoExistente.campos.htmlSnapshotPath) || '';
+                        try { htmlRascunho = await _obterTextoStorage(rascunhoExistente.campos.htmlSnapshotPath) || ''; } catch (_) { htmlRascunho = ''; }
                     }
-                    if (htmlRascunho) { iframe.srcdoc = _tgPrepararJanelaRelatorio(_tgPrepararAssinaturasRascunho(_tgPrepararNomeFiscalEspecialidade(['RCCTV', 'RIN'].includes(tipo) ? _tgAdicionarSatisfacaoRelatorio(htmlRascunho) : htmlRascunho, tipo))); usouRascunho = true; }
+                    if (htmlRascunho) { iframe.srcdoc = _tgPrepararJanelaRelatorio(_tgPrepararEstadoLegado(_tgPrepararAssinaturasRascunho(_tgPrepararNomeFiscalEspecialidade(['RCCTV', 'RIN'].includes(tipo) ? _tgAdicionarSatisfacaoRelatorio(htmlRascunho) : htmlRascunho, tipo)), tipo)); usouRascunho = true; }
+                    else {
+                        overlay.classList.remove('open');
+                        alert('Não foi possível carregar o rascunho guardado. Para proteger os dados existentes, o relatório não foi aberto. Tenta novamente.');
+                        return;
+                    }
                 }
             }
             // Sem rascunho em aberto: se já existir um relatório CONCLUÍDO anterior desta mesma
@@ -32986,12 +33124,12 @@ window._relPrefill = function(msg){
             let camposParaRestaurar = null;
             // REX usa estadoRex em vez de um snapshot HTML: usouRascunho fica false para
             // arrancar o modelo, mas o estado do rascunho tem prioridade sobre qualquer histórico.
-            if (!usouRascunho && !estadoRexRestaurar && !nativeReport) {
+            if (!rascunhoExistente && !usouRascunho && !estadoRexRestaurar && !nativeReport) {
                 // 1ª tentativa: usa o localId guardado no próprio relatório (fiável, não depende de
                 // a OS antiga ainda estar carregada em memória — é a forma correta a partir de agora).
                 let relatorioAnteriorConcluido = os.clienteId
                     ? (dados.relatoriosEspecialidade || [])
-                        .filter(r => r.clienteId === os.clienteId && r.tipo === tipo && mesmoEquipamento(r) && !r.rascunho && r.id !== rascunhoExistente?.id && r.localId === localAtualRel)
+                        .filter(r => r.clienteId === os.clienteId && r.tipo === tipo && mesmoEquipamento(r) && !r.rascunho && r.id !== rascunhoExistente?.id && r.localId === localAtualRel && (localAtualRel !== null || !dados.servicos?.some(s => s.id === r.servicoId && s.adminId === os.adminId && s.localId)))
                         .sort((a, b) => (b.criadoEm || 0) - (a.criadoEm || 0))[0]
                     : null;
                 // 2ª tentativa (só relatórios antigos, de antes desta correção, sem localId
@@ -33017,7 +33155,7 @@ window._relPrefill = function(msg){
                             const docAnterior = new DOMParser().parseFromString(htmlAnterior, 'text/html');
                             camposParaRestaurar = {};
                             docAnterior.querySelectorAll('input[id], select[id], textarea[id]').forEach(el => {
-                                if (/^sign_|_nome$/i.test(el.id) || el.id === 'tg_satisfacao_cliente' || (tipoCustomDef?.campos || []).some(c => c.tipo === 'satisfacao' && c.id === el.id) || el.tagName === 'CANVAS') return; // nunca reaproveita assinaturas nem avaliações antigas
+                                if (/^sign_|_nome$|^_relNome|^_relCanvas/i.test(el.id) || (tipo === 'RDI' && ['dataDeclaracao','dataLocalTxt','nomeTecnicoResp'].includes(el.id)) || el.hasAttribute('data-ri') || el.closest('#sections') || el.id === 'tg_satisfacao_cliente' || (tipoCustomDef?.campos || []).some(c => c.tipo === 'satisfacao' && c.id === el.id) || el.tagName === 'CANVAS') return; // nunca reaproveita assinaturas nem avaliações antigas
                                 if (el.type === 'checkbox' || el.type === 'radio') camposParaRestaurar[el.id] = el.checked;
                                 else camposParaRestaurar[el.id] = el.tagName === 'TEXTAREA' ? el.textContent : el.value;
                             });
@@ -33036,29 +33174,38 @@ window._relPrefill = function(msg){
                                 });
                                 const idsOrdenados = Object.keys(porExtintor).map(Number).sort((a, b) => a - b);
                                 camposParaRestaurar.__rexExtintores = idsOrdenados.map(id => porExtintor[id]);
-                                console.log('[relatório anterior] REX — extintores reconstruídos:', camposParaRestaurar.__rexExtintores.length, camposParaRestaurar.__rexExtintores);
+                                console.log('[relatório anterior] REX — extintores reconstruídos:', camposParaRestaurar.__rexExtintores.length);
                             }
-                            // RBI/RCP/RDI: os campos não têm id nem oninput — só existem pela
-                            // posição dentro da grelha "#mainTable" (linha x coluna). Guarda os
-                            // valores pela mesma ordem, e o número de colunas (para acrescentar/
-                            // remover colunas no modelo novo antes de aplicar os valores).
-                            if (['RBI', 'RCP', 'RDI'].includes(tipo)) {
-                                const tabelaAntiga = docAnterior.querySelector('#mainTable');
-                                if (tabelaAntiga) {
-                                    camposParaRestaurar.__posicional = [...tabelaAntiga.querySelectorAll('input, select')].map(el =>
-                                        (el.type === 'checkbox' || el.type === 'radio') ? el.checked : el.value
-                                    );
-                                    const linhaCabecalho = tabelaAntiga.querySelector('tr');
-                                    camposParaRestaurar.__posicionalNumCols = linhaCabecalho ? linhaCabecalho.querySelectorAll('th').length : null;
-                                    console.log('[relatório anterior]', tipo, '— campos posicionais:', camposParaRestaurar.__posicional.length, 'colunas:', camposParaRestaurar.__posicionalNumCols);
-                                }
+                            // Grelhas paginadas: identificar por linha e equipamento, não pela
+                            // posição de uma tabela que pode nem existir com esse id.
+                            if (['RBI','RCP','RIE'].includes(tipo)) {
+                                const celulas = [...docAnterior.querySelectorAll('[data-ri][data-i]')];
+                                if (celulas.length) camposParaRestaurar.__grelha = {
+                                    n: Math.max(...celulas.map(el => Number(el.dataset.i) + 1)),
+                                    valores: celulas.map(el => [el.dataset.ri, el.dataset.i, el.value])
+                                };
+                                if (tipo === 'RCP') camposParaRestaurar.__periodicidade = ['Semanal','Anual'].map(qual =>
+                                    [...docAnterior.querySelectorAll('.periodicidadeChk')].some(el => el.checked && el.getAttribute('onchange')?.includes("'" + qual + "'")));
                             }
-                            console.log('[relatório anterior] campos extraídos:', Object.keys(camposParaRestaurar).length, camposParaRestaurar);
+                            if (tipo === 'RDI') {
+                                const tabela = docAnterior.querySelector('#mainTable tbody');
+                                if (tabela) camposParaRestaurar.__linhasRdi = [...tabela.rows].map(tr => [...tr.querySelectorAll('input,select')].map(el => el.value));
+                            }
+                            if (['RSI','RCM','RCCTV','RIN'].includes(tipo)) camposParaRestaurar.__checklist = _tgChecklistLegado(docAnterior);
+                            if (['REX','RBI','RCP','RIE','RSI','RCM','RCCTV','RIN'].includes(tipo)) {
+                                const obs = docAnterior.querySelector('textarea:not([id])');
+                                if (obs) camposParaRestaurar.__obs = obs.value;
+                            }
+                            console.log('[relatório anterior] campos extraídos:', Object.keys(camposParaRestaurar).length);
                         } catch (e) { console.error('Não foi possível ler os valores do relatório anterior:', e); camposParaRestaurar = null; }
                     }
                 }
             }
-            if (!usouRascunho) iframe.srcdoc = _tgPrepararJanelaRelatorio(_tgPrepararAssinaturasRascunho(_tgPrepararNomeFiscalEspecialidade(template, tipo))); // sempre o modelo normal — nunca o snapshot bloqueado
+            if (camposParaRestaurar) {
+                const aviso = overlay.querySelector('.modal-header span');
+                if (aviso) aviso.textContent = 'Dados do relatório anterior recuperados. Confirma e atualiza as verificações desta intervenção antes de concluir.';
+            }
+            if (!usouRascunho) iframe.srcdoc = _tgPrepararJanelaRelatorio(_tgPrepararEstadoLegado(_tgPrepararAssinaturasRascunho(_tgPrepararNomeFiscalEspecialidade(template, tipo)), tipo)); // sempre o modelo normal — nunca o snapshot bloqueado
 
             let numeroInicial = 1;
             // Já não se acrescenta "-L1"/"-L2" ao número — a Sede e cada Local têm o mesmo
@@ -33160,7 +33307,20 @@ window._relPrefill = function(msg){
                     initMsg.scieEquipmentList = [...new Set(equipamentosSCIE.map(e=>e.equipamentoNome))].join('\n');
                 }
                 initMsg.nativeRestoreState = rascunhoExistente?.campos?.estadoNativo || null;
+                initMsg.nativePreviousValues = !rascunhoExistente && !scie ? (window.TGNativeReportModels.historyValues?.(os,tipo,equipamentoId,modeloCodigo) || {}) : {};
+
+                if (Object.keys(initMsg.nativePreviousValues).length) {
+                    const aviso = overlay.querySelector('.modal-header span');
+                    if (aviso) aviso.textContent = 'Identificação recuperada do relatório anterior. Regista as verificações e os resultados desta intervenção.';
+                }
                 initMsg.legacyValues = !rascunhoExistente?.campos?.modeloNativo ? rascunhoExistente?.campos?.avac || null : null;
+            }
+            const restauracaoPendente = !!(camposParaRestaurar || estadoRexRestaurar || rascunhoExistente?.campos?.assinaturasRascunho || (nativeReport && rascunhoExistente));
+            if (restauracaoPendente) {
+                iframe.setAttribute('inert', '');
+                iframe.style.pointerEvents = 'none';
+                // Não permitir edição durante os postMessages de restauro, que substituem valores.
+                setTimeout(() => { iframe.removeAttribute('inert'); iframe.style.pointerEvents = ''; }, 600);
             }
             if (!usouRascunho) setTimeout(() => {
                 iframe.contentWindow.postMessage(initMsg, '*');
@@ -33177,11 +33337,13 @@ window._relPrefill = function(msg){
                             const cw = iframe.contentWindow;
                             let aplicados = 0, naoEncontrados = [];
                             Object.entries(camposParaRestaurar).forEach(([id, val]) => {
-                                if (id === '__rexExtintores') return; // tratado à parte, mais abaixo
+                                if (id.startsWith('__')) return; // estados estruturados tratados abaixo
                                 const el = doc.getElementById(id);
                                 if (!el || el.tagName === 'CANVAS') { naoEncontrados.push(id); return; }
                                 if (el.type === 'checkbox' || el.type === 'radio') el.checked = !!val;
                                 else el.value = val;
+                                if (el.id === 'tipoSistema') el.dispatchEvent(new cw.Event('change', {bubbles:true}));
+                                if (typeof cw._relSimNao === 'function' && [...doc.querySelectorAll('[data-simnao]')].some(g => g.getAttribute('data-simnao') === id)) cw._relSimNao(id, val);
                                 aplicados++;
                             });
                             // REX: usa a própria API do modelo (ele existe e funciona no modelo
@@ -33214,25 +33376,35 @@ window._relPrefill = function(msg){
                                 try { if (typeof cw._relAplicarBranding === 'function' && cw._lastRelInitMsg) cw._relAplicarBranding(cw._lastRelInitMsg); } catch (e) { console.error('reaplicar branding REX:', e); }
                                 console.log('[relatório anterior] REX — extintores restaurados:', extintores.length, '· colunas finais no ecrã:', idsFinal.length);
                             }
-                            // RBI/RCP/RDI: sem id nem oninput — restaura pela posição na grelha.
-                            // Primeiro ajusta o número de colunas para bater certo com o anterior
-                            // (usa addCol/remCol do modelo novo, que já funciona), depois copia os
-                            // valores na mesma ordem em que foram lidos.
-                            if (camposParaRestaurar.__posicional && typeof cw.addCol === 'function' && typeof cw.remCol === 'function') {
-                                const alvo = camposParaRestaurar.__posicionalNumCols;
-                                let tentativas = 0;
-                                if (alvo != null) {
-                                    while (cw.numCols < alvo && tentativas < 60) { cw.addCol(); tentativas++; }
-                                    while (cw.numCols > alvo && tentativas < 60) { cw.remCol(); tentativas++; }
+                            const grelha = camposParaRestaurar.__grelha;
+                            if (grelha && typeof cw.TGLegacyResize === 'function') {
+                                cw.TGLegacyResize(grelha.n);
+                                const celulas = new Map([...doc.querySelectorAll('[data-ri][data-i]')].map(el => [el.dataset.ri + ':' + el.dataset.i, el]));
+                                for (const [ri, i, val] of grelha.valores) {
+                                    const el = celulas.get(ri + ':' + i);
+                                    if (!el) continue;
+                                    el.value = val;
+                                    cw.guardarValorCelula?.(ri, i, el.value);
                                 }
-                                const inputsNovos = [...doc.querySelectorAll('#mainTable input, #mainTable select')];
-                                camposParaRestaurar.__posicional.forEach((val, i) => {
-                                    const el = inputsNovos[i];
-                                    if (!el) return;
-                                    if (el.type === 'checkbox' || el.type === 'radio') el.checked = !!val;
-                                    else el.value = val;
+                            }
+                            const periodos = camposParaRestaurar.__periodicidade;
+                            if (periodos) {
+                                doc.querySelectorAll('.periodicidadeChk').forEach(el => {
+                                    el.checked = periodos[el.getAttribute('onchange')?.includes("'Semanal'") ? 0 : 1];
+                                    el.dispatchEvent(new cw.Event('change', {bubbles:true}));
                                 });
-                                console.log('[relatório anterior] campos posicionais restaurados:', camposParaRestaurar.__posicional.length, '· colunas ajustadas para:', cw.numCols);
+                            }
+                            const linhas = camposParaRestaurar.__linhasRdi;
+                            const tbodyRdi = doc.querySelector('#mainTable tbody');
+                            if (linhas && tbodyRdi && typeof cw.addLinha === 'function') {
+                                while (tbodyRdi.rows.length > linhas.length) tbodyRdi.deleteRow(-1);
+                                while (tbodyRdi.rows.length < linhas.length) cw.addLinha();
+                                linhas.forEach((vals, i) => tbodyRdi.rows[i].querySelectorAll('input,select').forEach((el,j) => { if (j < vals.length) el.value = vals[j]; }));
+                            }
+                            if (camposParaRestaurar.__checklist) _tgAplicarChecklistLegado(doc, camposParaRestaurar.__checklist);
+                            if (camposParaRestaurar.__obs !== undefined) {
+                                const obs = doc.querySelector('textarea:not([id])');
+                                if (obs) obs.value = camposParaRestaurar.__obs;
                             }
                             console.log('[relatório anterior] valores aplicados no modelo novo:', aplicados, '· ids não encontrados no modelo novo:', naoEncontrados);
                         } catch (e) { console.error('Não foi possível restaurar os valores do relatório anterior:', e); }
