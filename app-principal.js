@@ -31609,7 +31609,15 @@ async function salvarAdmin(e) {
             });
         }
         function _tgPrepararAssinaturasRascunho(html) {
-            if (!html || html.includes('data-native-model=') || html.includes('id="tg-draft-signatures"')) return html;
+            if (!html || html.includes('data-native-model=')) return html;
+            // As opções reconstruídas a partir de um rascunho/relatório anterior podem perder a
+            // seleção quando se retira o atributo selected. Capturar ANTES de alterar os atributos.
+            // Atualizar também rascunhos HTML antigos que já incluem o runtime de assinaturas.
+            html = html.replace(
+                /\[\.\.\.el\.options\]\.forEach\(o=>o\.removeAttribute\('selected'\)\); if\s*\(el\.selectedOptions\[0\]\) el\.selectedOptions\[0\]\.setAttribute\('selected','selected'\);/g,
+                "const selecionadas = [...el.options].map(o=>o.selected); [...el.options].forEach((o,i)=>o.toggleAttribute('selected',selecionadas[i])); [...el.options].forEach((o,i)=>{o.selected=selecionadas[i];});"
+            );
+            if (html.includes('id="tg-draft-signatures"')) return html;
             // Upgrade both fixed templates and saved HTML drafts, including custom report types.
             html = html.replaceAll('c._relBound = true;', 'c._relBound = true; window.TGReportDraftSignatures.restore(c);');
             html = html.replace(/c\._relDrawn\s*=\s*true;/g, 'c._relDrawn=true; c._relSignatureRestoring=""; window.TGReportDraftSignatures.remember(c);');
@@ -32976,7 +32984,9 @@ window._relPrefill = function(msg){
             // com tudo a funcionar (editável, assinaturas em branco e prontas a desenhar).
             const localAtualRel = os.localId || null;
             let camposParaRestaurar = null;
-            if (!usouRascunho && !nativeReport) {
+            // REX usa estadoRex em vez de um snapshot HTML: usouRascunho fica false para
+            // arrancar o modelo, mas o estado do rascunho tem prioridade sobre qualquer histórico.
+            if (!usouRascunho && !estadoRexRestaurar && !nativeReport) {
                 // 1ª tentativa: usa o localId guardado no próprio relatório (fiável, não depende de
                 // a OS antiga ainda estar carregada em memória — é a forma correta a partir de agora).
                 let relatorioAnteriorConcluido = os.clienteId
