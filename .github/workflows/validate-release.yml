@@ -53,6 +53,7 @@ jobs:
           node tests/portal-client-browser.cjs
           node tests/obra-form-material-alert-browser.cjs
           node tests/report-desktop-window-browser.cjs
+          node tests/report-select-persistence-browser.cjs
           node tests/contract-number-browser.cjs
           node tests/cra-technician-browser.cjs
           node tests/cra-contract-list-browser.cjs
