@@ -31608,6 +31608,48 @@ async function salvarAdmin(e) {
                 }
             });
         }
+        function _tgPaginacaoRex(html) {
+            if (!html || !html.includes('id="pages"') || !html.includes('class="ext"') || html.includes('id="tg-rex-a4"')) return html;
+            const style = `<style id="tg-rex-a4">
+@page {size:A4 portrait;margin:8mm}
+@media print {
+  #pages {zoom:.91}
+  #pages:has(table.ext th:nth-child(8)) {zoom:.8}
+  #pages table.ext:has(th:nth-child(8)) :is(input,select) {font-size:9px!important}
+  #pages table.ext:has(th:nth-child(8)) th:first-child {width:23%}
+  #pages header.top .certbox {flex-direction:row;justify-content:flex-end}
+  #pages table.ext td {white-space:normal;min-width:0}
+  #pages .final-grid .cell label {font-size:10px;margin:0}
+  #pages .final-grid .cell img {max-height:42px!important;object-fit:contain}
+  #pages .final-grid .cell textarea::placeholder {opacity:0}
+  html,body {margin:0!important;padding:0!important;print-color-adjust:exact}
+  #pages .print-page {overflow:visible;break-inside:avoid;max-width:none}
+  #pages header.top {padding:4px;gap:4px;grid-template-columns:1fr 2fr 1.4fr}
+  #pages header.top .certbox {display:flex;align-items:center;gap:4px}
+  #pages header.top .certbox img {width:52px;height:auto;margin:0}
+  #pages header.top .docmeta {margin:0;width:135px}
+  #pages header.top .docmeta .row {margin:0;gap:2px}
+  #pages header.top h1 {font-size:15px}
+  #pages .client-grid .cell {padding:3px}
+  #pages .table-wrap {padding:0;margin:4px 0;overflow:visible}
+  #pages table.ext {width:100%;min-width:0;table-layout:fixed}
+  #pages table.ext :is(td,th) {font-size:10px;line-height:1.12;padding:1px 1px;overflow-wrap:anywhere}
+  #pages table.ext th:first-child {width:27%}
+  #pages table.ext tr {break-inside:avoid}
+  #pages button {display:none!important}
+  #pages input:not([type=checkbox]),#pages select {font-size:10px!important;min-width:0!important;height:14px!important;padding:0!important;appearance:none}
+  #pages input::placeholder,#pages textarea::placeholder {color:transparent}
+  #pages .notes,#pages .warn-strip {margin:3px 0;padding:3px;font-size:9px;line-height:1.15}
+  #pages .final-grid {margin:4px 0;gap:2px}
+  #pages .final-grid .cell {padding:3px}
+  #pages .final-grid textarea {font-size:10px;min-height:32px;padding:2px;field-sizing:content}
+  #pages .final-grid .sign {max-height:42px}
+}
+</style>
+`;
+            return html.replace(/<\/head>/i, style + '</head>');
+        }
+
         function _tgPrepararAssinaturasRascunho(html) {
             if (!html || html.includes('data-native-model=')) return html;
             // As opções reconstruídas a partir de um rascunho/relatório anterior podem perder a
@@ -32695,6 +32737,7 @@ window._relPrefill = function(msg){
                 return;
             }
 
+            html = _tgPaginacaoRex(html);
             if (leitor) { leitor.mostrar(html, autoImprimir === true, r); return; }
             if (w.closed) return;
             w.document.open();
@@ -32991,6 +33034,7 @@ window._relPrefill = function(msg){
         }
 
         function _tgPrepararJanelaRelatorio(html) {
+            html = _tgPaginacaoRex(html);
             if (!html || html.includes('id="tg-report-desktop-layout"')) return html;
             // Load before the form scripts size the signature canvases. Print stays unchanged.
             const style = `<style id="tg-report-desktop-layout">
