@@ -64,30 +64,37 @@ const near=(actual,expected,label)=>assert(Math.abs(actual-expected)<3,label+': 
   console.log('PASS fullscreen at desktop widths and 80/90/100% app zoom; mobile retained');
 
   await page.setViewportSize({width:1440,height:900});
-  await page.setContent('<button onclick="window.reportWindow=window.open()">Ver relatório</button>');
-  await page.addScriptTag({content:fs.readFileSync('tg-report-delivery.js','utf8')});
+  await page.setContent('<div id="verOsConteudo"></div>');
+  for(const path of ['vendor/pdf-lib-1.17.1.min.js','vendor/html2canvas-1.4.1.min.js','tg-report-delivery.js'])
+   await page.addScriptTag({path});
+  const extract=name=>{
+   const i=source.search(new RegExp('        (?:async )?function '+name+'\\('));
+   assert(i>=0,name);
+   return source.slice(i,source.indexOf('\n        }',i)+10);
+  };
+  await page.addScriptTag({content:helper+'\n'+['_verOsMostrar','_verRelatorioEspecialidadeSnapshot'].map(extract).join('\n')+'\n'+source.split('\n').find(line=>line.includes('function escapeHtmlSimples('))});
   const official=fs.readFileSync('templates/dgeg/relatorio-exploracao-31-2026.pdf');
-  const popup=page.waitForEvent('popup');
-  await page.getByRole('button',{name:'Ver relatório'}).click();
-  const desktopReport=await popup;
   await page.evaluate(base64=>{
-   window.dados={clientes:[{id:'client',adminId:'tenant',nome:'Cliente de teste',email:'cliente@example.test'}]};
+   window.TIPOS_ESPECIALIDADE=['REX','AVAC'];
    window._licencaValidaTenant=()=>true;
    window._podeGerirRegisto=record=>record.adminId==='tenant';
-   reportWindow.document.body.innerHTML='<main></main>';
-   const report={id:'1',tipo:'REX',clienteId:'client',adminId:'tenant'};
-   const html='<a data-native-official-pdf href="data:application/pdf;base64,'+base64+'">PDF</a>';
-   TGReportDelivery.specialtyMenu(reportWindow,reportWindow.document.querySelector('main'),report,html,()=>{});
-   reportWindow.document.addEventListener('click',event=>{
-    if (!event.target.matches('[data-open-email]')) return;
-    reportWindow.emailClick={href:event.target.getAttribute('href'),trusted:event.isTrusted,cancelled:event.defaultPrevented};
-    event.preventDefault();
-   });
+   const html='<html><head></head><body><a data-native-official-pdf href="data:application/pdf;base64,'+base64+'">PDF</a></body></html>';
+   window.dados={clientes:[{id:'client',adminId:'tenant',nome:'Cliente de teste',email:'cliente@example.test'}],
+    servicos:[{id:'os',tiposTrabalho:['REX']}],relatoriosEspecialidade:[{id:'1',tipo:'REX',servicoId:'os',clienteId:'client',adminId:'tenant',campos:{htmlSnapshot:html}}]};
+   _verOsMostrar('os','relatorios');
   },official.toString('base64'));
-  await desktopReport.getByText('Exportar',{exact:true}).click();
-  await desktopReport.evaluate(()=>Object.defineProperty(navigator,'canShare',{configurable:true,value:()=>false}));
-  const emlDownload=desktopReport.waitForEvent('download');
-  await desktopReport.getByRole('button',{name:'Enviar ao cliente',exact:true}).click();
+  const popup=page.waitForEvent('popup');
+  await page.getByRole('button',{name:'Ver',exact:true}).click();
+  const desktopReport=await popup;
+  await desktopReport.locator('a[data-native-official-pdf]').waitFor();
+  assert.equal(await desktopReport.getByText('Exportar',{exact:true}).count(),0);
+  await desktopReport.close();
+  assert(await page.getByRole('button',{name:'Imprimir'}).isVisible());
+  const prepare=page.getByRole('button',{name:'Enviar ao cliente',exact:true});
+  const download=page.getByRole('button',{name:'Descarregar rascunho com PDF anexado'});
+  await prepare.click();
+  const emlDownload=page.waitForEvent('download');
+  await download.click();
   const eml=await emlDownload;
   assert.equal(eml.suggestedFilename(),'Relatorio_REX_1.eml');
   const draft=fs.readFileSync(await eml.path(),'utf8');
@@ -98,29 +105,24 @@ const near=(actual,expected,label)=>assert(Math.abs(actual-expected)<3,label+': 
   const attachment=draft.match(/Content-Disposition: attachment[^\r]+\r\nContent-Transfer-Encoding: base64\r\n\r\n([\s\S]+?)\r\n--totalgest_relatorio_pdf--/)[1];
   assert.deepEqual(Buffer.from(attachment,'base64'),official);
   await page.evaluate(()=>{dados.clientes[0].email='';});
-  await desktopReport.getByRole('button',{name:'Descarregar e-mail com PDF'}).click();
-  assert.match(await desktopReport.getByRole('status').innerText(),/Confirme o endereço/);
+  await download.click();
+  assert.match(await page.getByRole('status').innerText(),/Confirme o endereço/);
+  await page.getByRole('button',{name:'Fechar'}).click();
   await page.evaluate(()=>{
    dados.clientes[0].email='cliente@example.test';
-   window.html2canvas=async ()=>({toDataURL:()=>'',width:800,height:120});
-   window.jspdf={jsPDF:class {
-    setProperties(properties){window.snapshotPdfProperties=properties;}
-    addImage(){}
-    output(){return new Blob(['%PDF-1.4'],{type:'application/pdf'});}
-   }};
-   const container=reportWindow.document.querySelector('main');
-   container.replaceChildren();
-   const report={id:'2',tipo:'AVAC',clienteId:'client',adminId:'tenant'};
-   TGReportDelivery.specialtyMenu(reportWindow,container,report,'<main style="height:120px">Relatório técnico</main>',()=>{});
+   dados.servicos[0].tiposTrabalho=['AVAC'];
+   Object.assign(dados.relatoriosEspecialidade[0],{id:'2',tipo:'AVAC',campos:{htmlSnapshot:'<html><head></head><body><main style="height:120px">Relatório técnico</main></body></html>'}});
+   _verOsMostrar('os','relatorios');
   });
-  await desktopReport.getByText('Exportar',{exact:true}).click();
-  const renderedPdf=desktopReport.waitForEvent('download');
-  await desktopReport.getByRole('button',{name:'Enviar ao cliente',exact:true}).click();
-  assert.equal((await renderedPdf).suggestedFilename(),'Relatorio_AVAC_2.eml');
-  assert.deepEqual(await page.evaluate(()=>window.snapshotPdfProperties),{title:'Relatório AVAC — 2'});
-  assert(await desktopReport.getByRole('button',{name:'Descarregar e-mail com PDF'}).isVisible());
-  console.log('PASS PDF, ligação de e-mail na janela de PC e mensagem .eml com anexo original');
-  await desktopReport.close();
+  await prepare.click();
+  const renderedPdf=page.waitForEvent('download');
+  await download.click();
+  const generated=await renderedPdf;
+  assert.equal(generated.suggestedFilename(),'Relatorio_AVAC_2.eml');
+  const bytes=fs.readFileSync(await generated.path(),'utf8').split('Content-Transfer-Encoding: base64\r\n\r\n').pop().split('\r\n--')[0];
+  const title=await page.evaluate(async data=>(await PDFLib.PDFDocument.load(data)).getTitle(),bytes.replace(/\s/g,''));
+  assert.equal(title,'Relatório AVAC — 2');
+  console.log('PASS OS: ver sem Exportar, imprimir, preparar e-mail com PDF original ou gerado e validar destinatário');
   await page.close();
  }finally{await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});

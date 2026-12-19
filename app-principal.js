@@ -7255,7 +7255,12 @@ function _assistEstado(value) {
                         let estadoHtml, acaoHtml;
                         if (feito) {
                             estadoHtml = `<span style="color:#16a34a;font-weight:700;"><i class="fas fa-check-circle"></i> Concluído e assinado</span> — Nº ${escapeHtmlSimples(feito.numeroDocumento || '—')} (${feito.data || ''})`;
-                            acaoHtml = `<button type="button" class="btn btn-sm" style="background:#0ea5e9;color:#fff;" onclick="_verRelatorioEspecialidadeSnapshot('${feito.id}')">Ver</button>`;
+                            const ref = escapeHtmlSimples(JSON.stringify(feito.id));
+                            acaoHtml = `<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;max-width:100%">
+                                <button type="button" class="btn btn-sm" style="background:#0ea5e9;color:#fff;" onclick="_verRelatorioEspecialidadeSnapshot(${ref})">Ver</button>
+                                <button type="button" class="btn btn-sm btn-outline" onclick="_verRelatorioEspecialidadeSnapshot(${ref},true)" title="Imprimir ou guardar em PDF"><i class="fas fa-print"></i> Imprimir</button>
+                                ${window.TGReportDelivery?.canSend(feito) ? `<button type="button" class="btn btn-sm btn-outline" onclick="TGReportDelivery.sendSpecialty(${ref})"><i class="fas fa-envelope"></i> Enviar ao cliente</button>` : ''}
+                            </div>`;
                         } else if (rascunho) {
                             estadoHtml = `<span style="color:#d97706;font-weight:700;"><i class="fas fa-pen"></i> Rascunho — por assinar</span>`;
                             acaoHtml = `<button type="button" class="btn btn-sm" style="background:#f59e0b;color:#fff;" onclick="_fecharModalGenerico();_abrirModalRelatorioEspecialidade('${osId}','${tipo}',()=>renderizarTudo(),'${req.equipamentoId || ''}','${req.modeloCodigo || ''}')"><i class="fas fa-pen"></i> Continuar</button>`;
@@ -32648,10 +32653,6 @@ window._relPrefill = function(msg){
             return {
                 mostrar(html, imprimir, relatorio) {
                     if (!overlay.isConnected) return;
-                    if (relatorio && !relatorio.rascunho) {
-                        const menu = window.TGReportDelivery?.specialtyMenu(window, closeButton.parentElement, relatorio, html, () => frame.contentWindow.print());
-                        if (menu) closeButton.before(menu);
-                    }
                     frame.onload = () => {
                         if (imprimir) setTimeout(() => {
                             if (overlay.isConnected) { try { frame.contentWindow.focus(); frame.contentWindow.print(); } catch (_) {} }
@@ -32701,16 +32702,6 @@ window._relPrefill = function(msg){
             w.document.open();
             w.document.write(html);
             w.document.close();
-            if (!r.rascunho && window.TGReportDelivery) {
-                const bar = w.document.createElement('div');
-                bar.style.cssText = 'position:sticky;top:0;z-index:10000;display:flex;justify-content:flex-end;padding:10px;background:white;border-bottom:1px solid #cbd5e1';
-                const printStyle = w.document.createElement('style');
-                printStyle.textContent = '@media print { .tg-report-export-menu, .tg-report-export-bar { display:none!important } }';
-                bar.className = 'tg-report-export-bar';
-                w.document.head.append(printStyle);
-                w.document.body.prepend(bar);
-                window.TGReportDelivery.specialtyMenu(w, bar, r, html, () => { w.focus(); w.print(); });
-            }
             if (autoImprimir === true) {
                 setTimeout(() => { try { w.focus(); w.print(); } catch (e) {} }, 400);
             }
@@ -33070,7 +33061,7 @@ window._relPrefill = function(msg){
 `;
                 html = html.replace(/<\/head>/i, () => printStyle + '</head>');
             }
-            if (apenasImpressao) return html;
+            if (apenasImpressao) return html.replace(/<\/head>/i, '<style>button[onclick*="window.print"],.tg-report-export-menu,.tg-report-export-bar{display:none!important}</style></head>');
             if (!html || html.includes('id="tg-report-desktop-layout"')) return html;
             // Load before the form scripts size the signature canvases. Print stays unchanged.
             const style = `<style id="tg-report-desktop-layout">

@@ -155,10 +155,10 @@
         if (/^data:application\/pdf(?:;filename=[^;,]*)?;base64,JVBER/i.test(official || '')) {
             return (await fetch(official)).blob();
         }
-        if (!window.jspdf?.jsPDF || !window.html2canvas) {
+        if (!window.PDFLib?.PDFDocument || !window.html2canvas) {
             throw Error('O componente de PDF ainda está a carregar. Tente novamente.');
         }
-        snapshot.querySelectorAll('script, iframe, object, embed, meta[http-equiv], .native-screen, .actions, .print-tools, button, input[type=file]').forEach(el => el.remove());
+        snapshot.querySelectorAll('script, iframe, object, embed, meta[http-equiv], .native-screen, .actions, .print-tools, .control-bar, .tg-report-export-bar, button, input[type=file]').forEach(el => el.remove());
         snapshot.head.insertAdjacentHTML('beforeend', '<style>html,body{height:auto!important;overflow:visible!important}body{margin:0!important;background:white!important}</style>');
         const frame = document.createElement('iframe');
         frame.title = 'Preparação do PDF';
@@ -173,8 +173,25 @@
                 document.body.append(frame);
             });
             const sheet = frame.contentDocument.body;
-            const pdf = new window.jspdf.jsPDF({ compress: true });
-            pdf.setProperties({ title });
+            // Render the saved print layout in the isolated frame, including mobile devices.
+            for (const style of frame.contentDocument.querySelectorAll('style')) {
+                style.textContent = style.textContent.replace(/@media\s+print\s*\{/gi,'@media all {');
+            }
+            await frame.contentDocument.fonts.ready;
+            // Native form controls can be clipped by html2canvas. Render their saved text.
+            for (const field of sheet.querySelectorAll('select,textarea,input:not([type=hidden],[type=checkbox],[type=radio])')) {
+                const css = frame.contentWindow.getComputedStyle(field);
+                if (css.display === 'none') continue;
+                const text = frame.contentDocument.createElement('span');
+                text.textContent = field.tagName === 'SELECT' ? field.selectedOptions[0]?.textContent || '' :
+                    field.type === 'date' ? field.value.split('-').reverse().join('/') : field.value;
+                Object.assign(text.style,{display:'block',fontSize:css.fontSize,fontFamily:css.fontFamily,
+                    fontWeight:css.fontWeight,color:css.color,textAlign:css.textAlign,lineHeight:'1.2',
+                    minHeight:'1.2em',whiteSpace:'pre-wrap',overflowWrap:'anywhere'});
+                field.replaceWith(text);
+            }
+            const pdf = await window.PDFLib.PDFDocument.create();
+            pdf.setTitle(title);
             const width = 800;
             const height = sheet.scrollHeight;
             const pageHeight = Math.floor(width * 277 / 190);
@@ -190,69 +207,83 @@
                 const crossing = boundaries.filter(rect => rect.start > start + pageHeight / 2 && rect.start < limit && rect.end > limit);
                 const end = crossing.length ? Math.floor(Math.min(...crossing.map(rect => rect.start))) : limit;
                 const canvas = await window.html2canvas(sheet, { x: 0, y: start, width, height: end - start, scale: 1.5, useCORS: true });
-                if (start > 0) pdf.addPage();
-                pdf.addImage(canvas.toDataURL('image/jpeg', 0.88), 'JPEG', 10, 10, 190, (end - start) * 190 / width);
+                const image = await pdf.embedJpg(canvas.toDataURL('image/jpeg', 0.9));
+                const page = pdf.addPage([595.28,841.89]);
+                const heightPt = (end - start) * 538.58 / width;
+                page.drawImage(image,{x:28.35,y:813.54-heightPt,width:538.58,height:heightPt});
                 canvas.width = canvas.height = 0;
                 start = end;
             }
-            return pdf.output('blob');
+            return new Blob([await pdf.save()],{type:'application/pdf'});
         } finally {
             frame.remove();
         }
     }
 
-    function specialtyMenu(host, container, record, html, print) {
-        const doc = host.document;
-        const controls = doc.createElement('details');
-        controls.className = 'tg-report-export-menu';
-        controls.style.cssText = 'position:relative;flex-shrink:0;color:#152a52;font:600 14px system-ui;margin:0;';
-        controls.innerHTML = `
-            <summary style="cursor:pointer;background:#155bc7;color:white;border-radius:7px;padding:10px">Exportar</summary>
-            <div style="position:absolute;z-index:10;right:0;min-width:215px;background:white;border:1px solid #cbd5e1;border-radius:7px;box-shadow:0 6px 20px #0002;padding:4px;display:grid">
-                <button type="button" data-download>Descarregar PDF</button>
-                <button type="button" data-print>Imprimir</button>
-            </div>`;
-        controls.querySelectorAll('button').forEach(el => {
-            el.style.cssText = 'border:0;background:white;color:#152a52;text-align:left;font:inherit;cursor:pointer;padding:12px';
-        });
-        const os = dados.servicos?.find(s => s.id === record.servicoId && s.adminId === record.adminId);
-        const reference = record.numeroDocumento || os?.numeroRegisto || record.id;
-        const title = 'Relatório ' + (record.tipo || 'de especialidade') + ' — ' + reference;
+    async function sendSpecialty(id) {
+        const lookup = () => dados.relatoriosEspecialidade?.find(r => r.id === id);
+        const record = lookup();
+        if (!canSend(record)) return alert('Sem autorização para enviar este relatório.');
+        const dialog = document.createElement('dialog');
+        dialog.style.cssText = 'width:min(420px,90vw);box-sizing:border-box;border:0;border-radius:14px;padding:22px;color:#153450;box-shadow:0 12px 50px #0003;overflow-wrap:anywhere';
+        dialog.innerHTML = '<strong>Enviar ao cliente</strong><p role="status">A preparar o PDF…</p><div style="display:grid;gap:10px"></div><form method="dialog" style="margin-top:16px;text-align:right"><button class="btn btn-outline">Fechar</button></form>';
+        document.body.append(dialog);
+        dialog.onclose = () => dialog.remove();
+        dialog.showModal();
+        const status = dialog.querySelector('p');
+        const title = 'Relatório ' + (record.tipo || '') + ' — ' + (record.numeroDocumento || id);
         const filename = filenameFor(title);
-        let pendingPdf;
-        const createPdf = () => {
-            pendingPdf ??= snapshotPdf(html, title).then(blob => ({ blob, filename })).finally(() => { pendingPdf = undefined; });
-            return pendingPdf;
-        };
-        const save = controls.querySelector('[data-download]');
-        save.onclick = async () => {
-            save.disabled = true;
-            save.textContent = 'A preparar o PDF…';
-            try {
-                const pdf = await createPdf();
-                download(host, pdf.blob, pdf.filename);
-                controls.open = false;
-            } catch (error) {
-                host.alert(error.message);
-            } finally {
-                save.disabled = false;
-                save.textContent = 'Descarregar PDF';
+        try {
+            const {recipient,message} = emailDetails(record,filename);
+            function check() {
+                const current = lookup();
+                if (current !== record || recipientFor(current).recipient !== recipient)
+                    throw Error('Os dados mudaram. Volte a preparar o e-mail.');
             }
-        };
-        if (canSend(record)) {
-            const email = emailControls(host, record, title, createPdf);
-            email.style.cssText = 'border-top:1px solid #cbd5e1;padding:4px;overflow-wrap:anywhere';
-            email.querySelector('[role="status"]').style.cssText = 'padding:0 8px;font-size:.85rem;font-weight:400';
-            email.querySelectorAll('button, a').forEach(el => { el.style.cssText = save.style.cssText; });
-            save.parentElement.append(email);
-        }
-        controls.querySelector('[data-print]').onclick = () => {
-            controls.open = false;
-            print();
-        };
-        container.append(controls);
-        return controls;
+            let html = record.campos?.htmlSnapshot;
+            if (!html && record.campos?.htmlSnapshotPath)
+                html = await _obterTextoStorage(record.campos.htmlSnapshotPath);
+            if (!html || !/<body\b/i.test(html)) throw Error('Não foi possível carregar o relatório guardado.');
+            if (!dialog.open) return;
+            check();
+            const pdf = await snapshotPdf(_tgPrepararJanelaRelatorio(html,true),title);
+            if (!pdf.size) throw Error('O PDF está vazio.');
+            if (!dialog.open) return;
+            check();
+            status.textContent = title + ' · ' + recipient;
+            function action(label,run) {
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.className = 'btn btn-outline';
+                button.style.whiteSpace = 'normal';
+                button.textContent = label;
+                button.onclick = async () => {
+                    button.disabled = true;
+                    try { check(); await run(); }
+                    catch(e) { if(e.name !== 'AbortError') status.textContent = e.message; }
+                    finally { button.disabled = false; }
+                };
+                dialog.querySelector('div').append(button);
+            }
+            const file = new File([pdf],filename,{type:'application/pdf'});
+            if (navigator.share && navigator.canShare?.({files:[file]})) {
+                action('Partilhar PDF por e-mail', () => navigator.share({files:[file],title,text:message}));
+                status.textContent += ' · Ao partilhar, selecione a aplicação de e-mail e indique o destinatário.';
+            }
+            action('Descarregar rascunho com PDF anexado', async () => {
+                const draft = await draftFile(recipient,title,message,filename,pdf);
+                check();
+                if (!dialog.open) return;
+                download(window,draft,filename.replace(/\.pdf$/i,'.eml'));
+                status.textContent = 'Abra o ficheiro .eml numa aplicação de correio compatível e confirme o envio para ' + recipient + '.';
+            });
+            action('Abrir correio predefinido e anexar manualmente', () => {
+                download(window,pdf,filename);
+                status.textContent = 'Anexe o ficheiro ' + filename + ' à mensagem para ' + recipient + '.';
+                location.href = emailUri(recipient,title,message);
+            });
+        } catch(e) { status.textContent = e.message || 'Não foi possível preparar o e-mail.'; }
     }
 
-    window.TGReportDelivery = { canSend, emailControls, specialtyMenu };
+    window.TGReportDelivery = { canSend, emailControls, sendSpecialty };
 })();
