@@ -32,7 +32,7 @@ const pick = (name) => {
         }
         const keyboardHandler = source.match(/        window\.visualViewport\?\.addEventListener\('resize', \(\) => \{[^]*?\n        \}\);/);
         const functions = [
-            'abrirModal', '_clienteLabel', '_preencherDatalistClientes', 'clienteBuscaInput', 'clienteBuscaFoco', 'clienteBuscaEsconder',
+            '_dataOrigemObra', '_obrasLongaDataCriacao', 'abrirModal', '_clienteLabel', '_preencherDatalistClientes', 'clienteBuscaInput', 'clienteBuscaFoco', 'clienteBuscaEsconder',
             'onClienteObraChange', 'onLocalObraChange', 'escapeHtmlSimples', '_tenantId', 'omNovoItem',
             '_verOsAdicionarMaterial', '_somarConsumoObra', '_avisarAdminArtigoNovo', '_notificarAdminESubadmin', '_notificarFuncionario',
             'renderizarNotifPessoalBanner', '_marcarNotifPessoalLida', '_esc', '_itensPendenciasAlerta', '_abrirRegistoPendenciaAlerta',
@@ -44,7 +44,7 @@ const pick = (name) => {
                 funcionarios: [{id:'sub', adminId:'tenant', role:'subadmin'},
                     {id:'suspended', adminId:'tenant', role:'subadmin', suspenso:true},
                     {id:'foreign', adminId:'other', role:'subadmin'}],
-                obras: [{id:'work', adminId:'tenant', nome:'Obra A', clienteId:'client', localId:'site'}],
+                obras: [{id:'work', adminId:'tenant', nome:'Obra A', dataCriacao:Date.UTC(2026,0,15,12), clienteId:'client', localId:'site'}],
                 clientes: [{id:'client', adminId:'tenant', numeroCliente:'517', nome:'Luz & "Som"'}],
                 locais: [{id:'site', adminId:'tenant', clienteId:'client', nome:'Loja'}],
                 servicos: [{id:'os', adminId:'tenant', obraId:'work'}],
@@ -64,6 +64,7 @@ const pick = (name) => {
         ` });
 
         await page.evaluate(() => abrirModal('obra', 'work'));
+        assert.match(await page.locator('#modalOverlay').innerText(), /Data de criação · 15\/01\/2026/);
         const input = page.locator('#ob_cliente_busca');
         await input.tap();
         assert.equal(await page.locator('#ob_cliente').inputValue(), 'client');
