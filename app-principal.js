@@ -8582,14 +8582,14 @@ function _assistEstado(value) {
         function _tgGuardarPdf(doc, nome) {
             if (!_tgEhTelemovel()) { doc.save(nome); return; }
             try {
-                _tgMostrarPdfNoTelemovel(doc.output('blob'), nome);
+                _tgMostrarPdfNoTelemovel(doc.output('blob'), nome, doc.getNumberOfPages?.());
             } catch (e) {
                 console.warn('Visualizador de PDF falhou — a descarregar normalmente:', e);
                 doc.save(nome);
             }
         }
         let _tgPdfViewer = null;
-        function _tgMostrarPdfNoTelemovel(blob, nome) {
+        function _tgMostrarPdfNoTelemovel(blob, nome, totalPaginas) {
             if (_tgPdfViewer) _tgPdfViewer.fechar(false);
             const ua = navigator.userAgent || '';
             const ehAndroid = /Android/i.test(ua);
@@ -8597,8 +8597,9 @@ function _assistEstado(value) {
             const url = URL.createObjectURL(blob);
             const ficheiro = new File([blob], nome, { type: 'application/pdf' });
             const podePartilhar = !!(navigator.canShare && navigator.canShare({ files: [ficheiro] }));
-            // O Android não mostra PDFs dentro de uma página (só o iPhone/iPad o faz), por isso aí
-            // a camada mostra uma mensagem e os botões em vez de uma pré-visualização em branco.
+            // No iOS o leitor incorporado pode limitar a pré-visualização à primeira página.
+            const paginar = ehIOS && totalPaginas !== 1;
+            let paginaUrl = null;
             const botaoCss = 'flex:1;min-height:48px;border:none;border-radius:10px;font-weight:700;font-size:.95rem;cursor:pointer;';
             const el = document.createElement('div');
             el.id = 'tgPdfViewer';
@@ -8608,14 +8609,19 @@ function _assistEstado(value) {
                     <button type="button" data-acao="voltar" style="min-height:44px;padding:0 16px;border:none;border-radius:10px;background:#fff;color:#152a52;font-weight:700;font-size:.95rem;cursor:pointer;flex-shrink:0;">← Voltar</button>
                     <div style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.85rem;font-weight:600;">${escapeHtmlSimples(nome)}</div>
                 </div>
-                <div style="flex:1;min-height:0;">
-                    ${ehAndroid
+                ${paginar ? `<nav aria-label="Páginas do PDF" style="display:flex;align-items:center;justify-content:center;gap:8px;padding:6px;flex-shrink:0;">
+                    <button type="button" data-acao="anterior" disabled style="${botaoCss}max-width:145px;background:#fff;color:#152a52;">‹ Anterior</button>
+                    <span role="status" style="text-align:center;font-size:.88rem;color:#152a52;font-weight:600;">A preparar…</span>
+                    <button type="button" data-acao="seguinte" disabled style="${botaoCss}max-width:145px;background:#fff;color:#152a52;">Seguinte ›</button>
+                </nav>` : ''}
+                <div data-pdf-area style="flex:1;min-height:0;overflow:auto;-webkit-overflow-scrolling:touch;">
+                    ${paginar ? '' : ehAndroid
                         ? `<div style="padding:40px 24px;text-align:center;color:#334155;"><div style="font-size:2.6rem;color:#dc2626;"><i class="fas fa-file-pdf"></i></div><div style="font-weight:700;font-size:1.05rem;margin:12px 0 6px;">PDF pronto</div><div style="font-size:.88rem;color:#64748b;">O Android não mostra PDFs dentro da app. Usa os botões em baixo.</div></div>`
                         : `<iframe src="${url}" title="${escapeHtmlSimples(nome)}" style="width:100%;height:100%;border:0;background:#fff;"></iframe>`}
                 </div>
                 <div style="display:flex;gap:10px;padding:10px 12px;padding-bottom:max(10px,env(safe-area-inset-bottom));background:#fff;border-top:1px solid #e2e8f0;flex-shrink:0;">
                     ${podePartilhar ? `<button type="button" data-acao="partilhar" style="${botaoCss}background:#f4520e;color:#fff;"><i class="fas fa-share-nodes"></i> Partilhar / Guardar</button>` : ''}
-                    ${(ehAndroid || !podePartilhar) ? `<button type="button" data-acao="descarregar" style="${botaoCss}background:#152a52;color:#fff;"><i class="fas fa-download"></i> Descarregar</button>` : ''}
+                    ${(ehAndroid || paginar || !podePartilhar) ? `<button type="button" data-acao="descarregar" style="${botaoCss}background:#152a52;color:#fff;"><i class="fas fa-download"></i> Descarregar</button>` : ''}
                 </div>`;
             const descarregar = () => {
                 const a = document.createElement('a');
@@ -8636,6 +8642,7 @@ function _assistEstado(value) {
                 fechar(porBotao) {
                     window.removeEventListener('popstate', aoVoltarDoTelemovel);
                     el.remove();
+                    if (paginaUrl) URL.revokeObjectURL(paginaUrl);
                     try { URL.revokeObjectURL(url); } catch (e) {}
                     if (_tgPdfViewer === viewer) _tgPdfViewer = null;
                     // Se foi o botão que fechou, desfaz a entrada de histórico que abrimos (senão o
@@ -8653,6 +8660,52 @@ function _assistEstado(value) {
             history.pushState({ tgPdf: true }, '');
             window.addEventListener('popstate', aoVoltarDoTelemovel);
             _tgPdfViewer = viewer;
+            if (paginar) {
+                const anterior = el.querySelector('[data-acao="anterior"]');
+                const seguinte = el.querySelector('[data-acao="seguinte"]');
+                const estado = el.querySelector('[role="status"]');
+                const area = el.querySelector('[data-pdf-area]');
+                let pdf, atual = 0;
+                async function mostrarPagina(indice) {
+                    anterior.disabled = seguinte.disabled = true;
+                    try {
+                        const { PDFDocument } = window.PDFLib;
+                        pdf ??= await PDFDocument.load(await blob.arrayBuffer());
+                        if (!el.isConnected) return;
+                        const total = pdf.getPageCount();
+                        if (indice < 0 || indice >= total) throw Error('Página indisponível');
+                        const folha = await PDFDocument.create();
+                        const [pagina] = await folha.copyPages(pdf, [indice]);
+                        folha.addPage(pagina);
+                        const bytes = await folha.save();
+                        if (!el.isConnected) return;
+                        const previa = paginaUrl;
+                        paginaUrl = URL.createObjectURL(new Blob([bytes], {type:'application/pdf'}));
+                        const frame = document.createElement('iframe');
+                        frame.title = nome + ' — Página ' + (indice + 1);
+                        frame.style.cssText = 'display:block;border:0;width:100%;height:100%;background:#fff';
+                        frame.src = paginaUrl;
+                        area.replaceChildren(frame);
+                        area.scrollTop = area.scrollLeft = 0;
+                        if (previa) URL.revokeObjectURL(previa);
+                        atual = indice;
+                        estado.textContent = 'Página ' + (atual + 1) + ' de ' + total;
+                        anterior.disabled = atual === 0;
+                        seguinte.disabled = atual + 1 === total;
+                    } catch (erro) {
+                        if (!el.isConnected) return;
+                        estado.textContent = totalPaginas ? totalPaginas + ' páginas' : 'PDF completo';
+                        area.textContent = 'Não foi possível mostrar esta página. Descarregue o PDF completo para consultar todas as páginas.';
+                        if (pdf) {
+                            anterior.disabled = atual === 0;
+                            seguinte.disabled = atual + 1 === pdf.getPageCount();
+                        }
+                    }
+                }
+                anterior.onclick = () => mostrarPagina(atual - 1);
+                seguinte.onclick = () => mostrarPagina(atual + 1);
+                mostrarPagina(0);
+            }
         }
         // ===== fim PDF no telemóvel =====
         function gerarPDFFolhaAtual(tipo) {
