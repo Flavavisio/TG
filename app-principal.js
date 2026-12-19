@@ -16020,7 +16020,7 @@ function _assistEstado(value) {
         function _horasObraPorFuncionario(obraId) {
             return _horasContabilizadasObraPorPessoa(obraId);
         }
-        function _horasContabilizadasObraPorPessoa(obraId, dataInicio = null, dataFim = null, divergencias = null, contextoOS = null, diaExato = null) {
+        function _horasContabilizadasObraPorPessoa(obraId, dataInicio = null, dataFim = null, divergencias = null, contextoOS = null, diaExato = null, detalheDias = null) {
             // Uma única fonte para resumo, Financeiro, PDF e novos Autos de Medição.
             // Por pessoa/dia: picagens reais têm prioridade; folhas são a alternativa
             // apenas quando não há intervalos válidos nesse dia. Não altera o histórico.
@@ -16063,7 +16063,10 @@ function _assistEstado(value) {
                 if (divergencias && ponto.temPicagens && g.folhas > 0 && Math.abs(ponto.horas - g.folhas) > 0.02) {
                     divergencias.push({ id: g.id, data: g.data, folhas: g.folhas, picagens: ponto.horas });
                 }
-                mapa[g.id] = (mapa[g.id] || 0) + g.manuais + (ponto.temPicagens ? ponto.horas : g.folhas);
+                const horasDia = g.manuais + (ponto.temPicagens ? ponto.horas : g.folhas);
+                mapa[g.id] = (mapa[g.id] || 0) + horasDia;
+                if (detalheDias) detalheDias.push({ id:g.id, data:g.data, horas:horasDia,
+                    origem:ponto.temPicagens ? (g.manuais ? 'Picagens + manual' : 'Picagens') : 'Folha de obra' });
             }
             return mapa;
         }
@@ -16076,7 +16079,8 @@ function _assistEstado(value) {
             const dinheiro = n => Math.round((n + Number.EPSILON) * 100) / 100;
             const valido = n => n !== null && n !== undefined && n !== '' && Number.isFinite(Number(n)) && Number(n) >= 0;
             const divergencias = [];
-            const mapa = _horasContabilizadasObraPorPessoa(obraId, null, null, divergencias);
+            const dias = [];
+            const mapa = _horasContabilizadasObraPorPessoa(obraId, null, null, divergencias, null, null, dias);
             const ids = [...new Set([...Object.keys(mapa), obra.responsavelId, ...(obra.responsaveisIds || [])].filter(Boolean))];
             const pessoas = [...(dados.funcionarios || []), ...(dados.encarregados || []), ...(dados.administradores || [])];
             const linhas = ids.map(id => {
@@ -16101,7 +16105,7 @@ function _assistEstado(value) {
             });
             if (semCusto.length) avisos.push('Custo/hora por definir: ' + semCusto.map(x => x.nome).join(', ') + '.');
             if (semPreco.length) avisos.push('Material sem preço: ' + semPreco.map(x => x.artigo).join(', ') + '.');
-            return { linhas, horas: Object.values(mapa).reduce((n, h) => n + h, 0), semCusto, semPreco,
+            return { linhas, dias, horas: Object.values(mapa).reduce((n, h) => n + h, 0), semCusto, semPreco,
                 subtotalPessoal, subtotalMateriais, totalOutrosGastos, maoDeObra: semCusto.length ? null : subtotalPessoal,
                 total: completo ? dinheiro(subtotalPessoal + subtotalMateriais + totalOutrosGastos) : null, completo, avisos };
         }
@@ -16300,6 +16304,60 @@ function _assistEstado(value) {
                 y = (doc.lastAutoTable ? doc.lastAutoTable.finalY : y) + 10;
             }
 
+            if (picagens.length) {
+                if (y > 240) { doc.addPage(); y = 20; }
+                doc.setFontSize(12); doc.setTextColor(..._corRel); doc.text('Picagens (entrada / saída)', 14, y); y += 4;
+                doc.autoTable({startY:y, head:[['Técnico','Data','Origem','Entrada','Saída','Tempo','Nota']],
+                    body:picagens.map(p => [obterNomeFuncionario(p.funcionarioId) || '—', p.data || '—', p.origemRelatorio, p.entrada || '—', p.saida || '(em aberto)', _formatarTempoTrabalhado(_somarIntervalosPicagem([p], getDataHoje(), new Date().toTimeString().slice(0,8)).horas), p.pausaAlmoco || p.motivoSaida === 'almoco' ? 'Saída para almoço' : p.motivoSaida === 'pausa' ? 'Pausa' : p.saidaAutomatica ? 'Automática' : '']),
+                    styles:{fontSize:8,cellPadding:2},headStyles:{fillColor:_corRel}});
+                y = (doc.lastAutoTable ? doc.lastAutoTable.finalY : y) + 5;
+                doc.setFontSize(8); doc.setTextColor(90); doc.text('Picagens sobrepostas contam uma única vez no total de mão de obra.',14,y); y += 10;
+            }
+            else if (!paraCliente) {
+                if (y > 250) { doc.addPage(); y = 20; }
+                doc.setFontSize(10); doc.setTextColor(65);
+                doc.text('Picagens: sem registos de entrada e saída nesta obra ou nas OS associadas.',14,y);
+                y += 10;
+            }
+
+            // Os totais diários vêm do mesmo apuramento do Financeiro, após unir sobreposições.
+            if (!paraCliente && custos.dias?.length) {
+                const porPessoa = new Map();
+                for (const dia of custos.dias) {
+                    if (!porPessoa.has(dia.id)) porPessoa.set(dia.id, []);
+                    porPessoa.get(dia.id).push(dia);
+                }
+                const linhasDia = [];
+                for (const pessoa of linhasTempo) {
+                    const dias = porPessoa.get(pessoa.id) || [];
+                    dias.sort((a,b) => (a.data || '').localeCompare(b.data || ''));
+                    let acumulado = 0, centimos = 0;
+                    dias.forEach((dia, i) => {
+                        acumulado += dia.horas;
+                        // Arredondar o acumulado para os dias somarem o custo individual exato.
+                        const novo = i === dias.length-1 ? Math.round(pessoa.custo * 100) : Math.round((acumulado * pessoa.taxa + Number.EPSILON) * 100);
+                        linhasDia.push([pessoa.nome, dia.data ? dia.data.split('-').reverse().join('/') : 'Sem data',
+                            dia.origem, _formatarTempoTrabalhado(dia.horas),
+                            pessoa.taxa == null ? 'Por definir' : _finEur(pessoa.taxa),
+                            pessoa.custo == null && dia.horas ? 'Em falta' : _finEur((novo-centimos)/100)]);
+                        centimos = novo;
+                    });
+                    linhasDia.push([pessoa.nome, 'Subtotal', '', _formatarTempoTrabalhado(pessoa.horas), '',
+                        pessoa.custo == null ? 'Em falta' : _finEur(pessoa.custo)]);
+                }
+                if (y > 235) { doc.addPage(); y = 20; }
+                doc.setFontSize(12); doc.setTextColor(..._corRel);
+                doc.text('Pessoal por dia e por funcionário',14,y);
+                doc.autoTable({startY:y+4, head:[['Funcionário','Dia','Origem','Horas líquidas','Custo/h','Custo do dia']],
+                    body:linhasDia, rowPageBreak:'avoid', styles:{fontSize:8,cellPadding:2},headStyles:{fillColor:_corRel},
+                    didParseCell(d) {
+                        if (d.section === 'body' && d.row.raw[1] === 'Subtotal') {
+                            d.cell.styles.fontStyle='bold'; d.cell.styles.fillColor=[229,239,243];
+                        }
+                    }});
+                y = doc.lastAutoTable.finalY + 10;
+            }
+
             if (!paraCliente) {
                 if (linhasTempo.length) {
                     if (y > 240) { doc.addPage(); y = 20; }
@@ -16328,27 +16386,36 @@ function _assistEstado(value) {
             });
             y = (doc.lastAutoTable ? doc.lastAutoTable.finalY : y) + 10;
 
-            if (!paraCliente && matRows.length) {
+            const consumidos = matRows.filter(r => Number(r.cons) > 0);
+            if (!paraCliente && consumidos.length) {
                 if (y > 240) { doc.addPage(); y = 20; }
-                doc.setFontSize(12); doc.setTextColor(_corRel[0], _corRel[1], _corRel[2]); doc.text('Custo de materiais (uso interno)', 14, y); y += 4;
-                const linhasMat = matRows.map(r => [
+                doc.setFontSize(12); doc.setTextColor(_corRel[0], _corRel[1], _corRel[2]); doc.text('Produtos utilizados e respetivos valores (uso interno)', 14, y); y += 4;
+                const linhasMat = consumidos.map(r => [
                     r.referencia ? r.referencia + ' · ' + r.artigo : r.artigo,
                     custos.semPreco.includes(r) || r.precoUnit == null ? 'Sem preço definido' : _finEur(r.precoUnit),
                     [r.cons, r.un].filter(x => x !== undefined && x !== '').join(' '),
-                    custos.semPreco.includes(r) || r.precoUnit == null ? '—' : _finEur(r.valorConsumido)
+                    custos.semPreco.includes(r) || r.precoUnit == null ? '—' : _finEur(r.valorConsumido),
+                    r.precoVenda == null ? '—' : _finEur(r.precoVenda),
+                    r.precoVenda == null ? '—' : _finEur(r.precoVenda * r.cons)
                 ]);
-                linhasMat.push([custos.semPreco.length ? 'SUBTOTAL — INCOMPLETO' : 'TOTAL', '', '', _finEur(totalMateriais)]);
+                const vendaTotal = consumidos.every(r => r.precoVenda != null)
+                    ? _finEur(consumidos.reduce((s,r) => s + r.precoVenda * r.cons,0)) : '—';
+                linhasMat.push([custos.semPreco.length ? 'SUBTOTAL — INCOMPLETO' : 'TOTAL', '', '', _finEur(totalMateriais), '', vendaTotal]);
                 doc.autoTable({
-                    startY: y, head: [['Artigo', 'Preço de custo (un.)', 'Consumido', 'Valor total']], body: linhasMat,
+                    startY: y, head: [['Referência / Produto', 'Custo unit.', 'Quantidade', 'Custo total', 'Venda unit.', 'Venda total']], body: linhasMat,
                     styles: { fontSize: 9, cellPadding: 2 }, headStyles: { fillColor: _corRel },
                     didParseCell: function (d) {
                         if (d.section === 'body' && d.row.index === linhasMat.length - 1) { d.cell.styles.fontStyle = 'bold'; return; }
-                        if (d.section === 'body' && d.column.index === 1 && matRows[d.row.index] && matRows[d.row.index].precoUnit == null) {
+                        if (d.section === 'body' && d.column.index === 1 && consumidos[d.row.index] && consumidos[d.row.index].precoUnit == null) {
                             d.cell.styles.textColor = [217, 119, 6]; d.cell.styles.fontStyle = 'italic';
                         }
                     }
                 });
                 y = (doc.lastAutoTable ? doc.lastAutoTable.finalY : y) + 10;
+                if (y > 267) { doc.addPage(); y = 20; }
+                doc.setFontSize(8); doc.setTextColor(80);
+                doc.text('Venda calculada pelos preços da ficha do artigo. O valor faturado consta do resumo financeiro.',14,y);
+                y += 7;
                 const semPreco = custos.semPreco.length;
                 if (semPreco) {
                     doc.setFontSize(8); doc.setTextColor(217, 119, 6);
@@ -16357,14 +16424,13 @@ function _assistEstado(value) {
                 }
             }
 
-            if (picagens.length) {
+            if (!paraCliente && gastos.length) {
                 if (y > 240) { doc.addPage(); y = 20; }
-                doc.setFontSize(12); doc.setTextColor(..._corRel); doc.text('Picagens (entrada / saída)', 14, y); y += 4;
-                doc.autoTable({startY:y, head:[['Técnico','Data','Origem','Entrada','Saída','Tempo','Nota']],
-                    body:picagens.map(p => [obterNomeFuncionario(p.funcionarioId) || '—', p.data || '—', p.origemRelatorio, p.entrada || '—', p.saida || '(em aberto)', _formatarTempoTrabalhado(_somarIntervalosPicagem([p], getDataHoje(), new Date().toTimeString().slice(0,8)).horas), p.pausaAlmoco ? 'Saída para almoço' : '']),
-                    styles:{fontSize:8,cellPadding:2},headStyles:{fillColor:_corRel}});
-                y = (doc.lastAutoTable ? doc.lastAutoTable.finalY : y) + 5;
-                doc.setFontSize(8); doc.setTextColor(90); doc.text('Picagens sobrepostas contam uma única vez no total de mão de obra.',14,y); y += 10;
+                doc.setFontSize(12); doc.setTextColor(..._corRel); doc.text('Outros gastos da obra',14,y);
+                doc.autoTable({startY:y+4, head:[['Descrição da despesa','Valor']],
+                    body:[...gastos.map(g=>[g.descricao,_finEur(g.valor_centimos/100)]),['TOTAL',_finEur(custos.totalOutrosGastos)]],
+                    styles:{fontSize:9,cellPadding:2},headStyles:{fillColor:_corRel}});
+                y = doc.lastAutoTable.finalY + 10;
             }
             if (folhas.length) {
                 if (y > 240) { doc.addPage(); y = 20; }
@@ -20728,7 +20794,9 @@ function _assistEstado(value) {
                 const prev = r.prev, cons = r.consumo || r.saidas;
                 const rec = _recebidoObraArtigo(obraId, id);
                 const precoUnit = a && a.precoCompra != null && a.precoCompra !== '' ? Number(a.precoCompra) : null;
-                return { artigo: a?.nome || '(removido)', referencia: a?.referencia || '', un: a?.unidade || '',
+                const venda = a?.precoVenda;
+                const precoVenda = venda != null && venda !== '' && Number.isFinite(+venda) && +venda >= 0 ? +venda : null;
+                return { precoVenda, artigo: a?.nome || '(removido)', referencia: a?.referencia || '', un: a?.unidade || '',
                     prev, rec, cons, sobra: Math.max(0, prev - cons), exced: Math.max(0, cons - prev),
                     precoUnit, valorConsumido: precoUnit != null ? precoUnit * cons : null };
             });
