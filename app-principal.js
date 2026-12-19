@@ -16348,7 +16348,7 @@ function _assistEstado(value) {
                 if (y > 235) { doc.addPage(); y = 20; }
                 doc.setFontSize(12); doc.setTextColor(..._corRel);
                 doc.text('Pessoal por dia e por funcionário',14,y);
-                doc.autoTable({startY:y+4, head:[['Funcionário','Dia','Origem','Horas líquidas','Custo/h','Custo do dia']],
+                doc.autoTable({startY:y+4, head:[['Funcionário','Dia','Origem das horas','Horas líquidas','Custo/h','Custo do dia']],
                     body:linhasDia, rowPageBreak:'avoid', styles:{fontSize:8,cellPadding:2},headStyles:{fillColor:_corRel},
                     didParseCell(d) {
                         if (d.section === 'body' && d.row.raw[1] === 'Subtotal') {
