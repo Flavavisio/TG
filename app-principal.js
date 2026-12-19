@@ -7258,7 +7258,7 @@ function _assistEstado(value) {
                             const ref = escapeHtmlSimples(JSON.stringify(feito.id));
                             acaoHtml = `<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;max-width:100%">
                                 <button type="button" class="btn btn-sm" style="background:#0ea5e9;color:#fff;" onclick="_verRelatorioEspecialidadeSnapshot(${ref})">Ver</button>
-                                <button type="button" class="btn btn-sm btn-outline" onclick="_verRelatorioEspecialidadeSnapshot(${ref},true)" title="Imprimir ou guardar em PDF"><i class="fas fa-print"></i> Imprimir</button>
+                                <button type="button" class="btn btn-sm btn-outline" onclick="TGReportDelivery.downloadSpecialty(${ref},this)" title="Descarregar PDF"><i class="fas fa-file-pdf"></i> Imprimir PDF</button>
                                 ${window.TGReportDelivery?.canSend(feito) ? `<button type="button" class="btn btn-sm btn-outline" onclick="TGReportDelivery.sendSpecialty(${ref})"><i class="fas fa-envelope"></i> Enviar ao cliente</button>` : ''}
                             </div>`;
                         } else if (rascunho) {

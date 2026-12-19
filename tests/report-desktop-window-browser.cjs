@@ -75,6 +75,7 @@ const near=(actual,expected,label)=>assert(Math.abs(actual-expected)<3,label+': 
   await page.addScriptTag({content:helper+'\n'+['_verOsMostrar','_verRelatorioEspecialidadeSnapshot'].map(extract).join('\n')+'\n'+source.split('\n').find(line=>line.includes('function escapeHtmlSimples('))});
   const official=fs.readFileSync('templates/dgeg/relatorio-exploracao-31-2026.pdf');
   await page.evaluate(base64=>{
+   window._tenantId=()=> 'tenant';
    window.TIPOS_ESPECIALIDADE=['REX','AVAC'];
    window._licencaValidaTenant=()=>true;
    window._podeGerirRegisto=record=>record.adminId==='tenant';
@@ -89,7 +90,20 @@ const near=(actual,expected,label)=>assert(Math.abs(actual-expected)<3,label+': 
   await desktopReport.locator('a[data-native-official-pdf]').waitFor();
   assert.equal(await desktopReport.getByText('Exportar',{exact:true}).count(),0);
   await desktopReport.close();
-  assert(await page.getByRole('button',{name:'Imprimir'}).isVisible());
+  let opened = false;
+  page.on('popup',()=>{opened=true});
+  await page.evaluate(()=>{window.print=()=>{window.printCalled=true}});
+  async function directPdf(filename) {
+   const pending=page.waitForEvent('download');
+   await page.getByRole('button',{name:'Imprimir PDF'}).click();
+   const file=await pending;
+   assert.equal(file.suggestedFilename(),filename);
+   assert.equal(opened,false);
+   assert.equal(await page.evaluate(()=>!!window.printCalled),false);
+   assert.equal(await page.locator('#tgRelatorioGuardado').count(),0);
+   return fs.readFileSync(await file.path());
+  }
+  assert.deepEqual(await directPdf('Relatorio_REX_1.pdf'),official);
   const prepare=page.getByRole('button',{name:'Enviar ao cliente',exact:true});
   const download=page.getByRole('button',{name:'Descarregar rascunho com PDF anexado'});
   await prepare.click();
@@ -114,6 +128,9 @@ const near=(actual,expected,label)=>assert(Math.abs(actual-expected)<3,label+': 
    Object.assign(dados.relatoriosEspecialidade[0],{id:'2',tipo:'AVAC',campos:{htmlSnapshot:'<html><head></head><body><main style="height:120px">Relatório técnico</main></body></html>'}});
    _verOsMostrar('os','relatorios');
   });
+  await page.setViewportSize({width:375,height:812});
+  const mobilePdf=await directPdf('Relatorio_AVAC_2.pdf');
+  assert.equal(mobilePdf.subarray(0,5).toString(),'%PDF-');
   await prepare.click();
   const renderedPdf=page.waitForEvent('download');
   await download.click();
@@ -126,3 +143,4 @@ const near=(actual,expected,label)=>assert(Math.abs(actual-expected)<3,label+': 
   await page.close();
  }finally{await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});
+
