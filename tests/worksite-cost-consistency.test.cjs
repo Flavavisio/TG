@@ -11,7 +11,7 @@ function setup(){
  const tables=[],texts=[],screen={innerHTML:''};let materials=[{artigo:'Material A',cons:1,prev:1,precoUnit:277.96,valorConsumido:277.96},{artigo:'Espelho',cons:1,prev:0,precoUnit:null,valorConsumido:null}];
  const doc={lastAutoTable:{finalY:20},setFontSize(){},setTextColor(){},text(t){texts.push(t)},addPage(){},autoTable(o){tables.push(o);this.lastAutoTable={finalY:(o.startY||20)+20}}};
  const ctx=vm.createContext({dados:data,usuarioLogado:{id:'admin',role:'admin'},_tenantId:()=> 'admin',document:{getElementById:()=>screen},calcularHoras:(a,b)=>{const h=s=>Number(s.slice(0,2))+Number(s.slice(3))/60;return h(b)-h(a)},_obraMatRows:()=>materials,_finEur:n=>Number(n).toFixed(2)+' €',escapeHtmlSimples:s=>String(s).replace(/</g,'&lt;'),_novoPdf:()=>doc,_pdfArmHeader:()=>20,_hexParaRgb:()=>[0,0,100],_tenantArmazem:()=> 'admin',_moradaCompletaObra:()=> 'Morada',obterNomeFuncionario:id=>id,obterNomeCliente:()=> 'Cliente',_estadoBadgeObra:()=>{},getDataHoje:()=> '2026-10-28',_kmPercorridosObra:()=>0,_tgGuardarPdf:()=>{},_hoje10:()=> '2026-10-28'});
- vm.runInContext(['_horasContabilizadasOSPorPessoa','_custosPessoasHoras','_resumoTempoFolha','_colegasEnvolvidosNaFolha','_formatarTempoTrabalhado','_somarIntervalosPicagem','_horasObraPorFuncionario','_horasContabilizadasObraPorPessoa','totalHorasObra','_custoHoraPessoa','_custosContabilizadosObra','_podeGerirRegisto','gerarReportFinalObra','_renderizarFinanceiroObra'].map(fn).join('\n'),ctx);
+ vm.runInContext(['_dataOrigemObra','_obrasLongaDataCriacao','_horasContabilizadasOSPorPessoa','_custosPessoasHoras','_resumoTempoFolha','_colegasEnvolvidosNaFolha','_formatarTempoTrabalhado','_somarIntervalosPicagem','_horasObraPorFuncionario','_horasContabilizadasObraPorPessoa','totalHorasObra','_custoHoraPessoa','_custosContabilizadosObra','_podeGerirRegisto','gerarReportFinalObra','_renderizarFinanceiroObra'].map(fn).join('\n'),ctx);
  return {ctx,data,tables,screen,texts,setMaterials:x=>materials=x};
 }
 test('historic OS-only and direct sheets yield 42 h 30 min in total, costs and final PDF table, without duplicate clock time',()=>{
@@ -71,4 +71,64 @@ test('administrative expenses reduce the margin and appear itemised in the inter
  tables.length = 0;
  ctx.gerarReportFinalObra('w', true, gastos);
  assert.doesNotMatch(JSON.stringify(tables), /Hotel|Alimentação|Outros gastos|Margem/);
+});
+
+
+test('Obras: criação automática, edição sem alterar a data e leitura de IDs históricos',()=>{
+ const {ctx,data}=setup();
+ Object.assign(ctx,{gerarId:()=> 'new',guardarDados(){},fecharModal(){},renderizarTudo(){},renderizarArmazemTudo(){}});
+ vm.runInContext(fn('_guardarArmazem'),ctx);
+ const inicio=Date.now();
+ ctx._guardarArmazem('obras',{nome:'Teste'},false);
+ const dataCriacao=data.obras.at(-1).dataCriacao;
+ assert(dataCriacao>=inicio && dataCriacao<=Date.now());
+ ctx.idEditando='new';
+ ctx._guardarArmazem('obras',{nome:'Atualizada'},true);
+ assert.equal(data.obras.at(-1).dataCriacao,dataCriacao);
+ const hora=Date.UTC(2025,9,10,12);
+ assert.equal(ctx._dataOrigemObra({id:hora.toString(36)+'abcd'}),hora);
+ assert.equal(ctx._obrasLongaDataCriacao({id:'sem-data'}),'—');
+});
+
+test('Obras → Interno: recupera saídas de OS e folhas sem repetir consumos ou misturar empresas',()=>{
+ const {ctx,data,tables}=setup();
+ vm.runInContext([fn('_recebidoObraArtigo'),fn('_obraMatRows')].join('\n'),ctx);
+ const own={adminId:'admin'};
+ data.obras[0].custoHora=10;
+ data.artigos=[{...own,id:'a',nome:'Cabo',referencia:'CAB',unidade:'m',precoCompra:3},{...own,id:'b',nome:'Ficha',precoCompra:2}];
+ data.obraMateriais=[{...own,obraId:'w',artigoId:'a',qtdConsumida:4,qtdPrevista:5}];
+ const mov={...own,tipo:'saida',origemTipo:'os',origemId:'os',artigoId:'b',quantidade:2};
+ data.movimentosStock=[{...mov,id:'1',artigoId:'a',quantidade:4,obraId:'w'},{...mov,id:'2'},{...mov,id:'2'},
+  {...mov,id:'3',origemTipo:'folha',origemId:'1'},{...mov,id:'4',adminId:'outro'},{...mov,id:'5',obraId:'outra'},{...mov,id:'6',tipo:'entrada'}];
+ assert.equal(ctx._custosContabilizadosObra('w').subtotalMateriais,20);
+ ctx.gerarReportFinalObra('w',false);
+ assert(tables[1].body.some(r=>r[0]==='Custo de materiais consumidos' && r[1]==='20.00 €'));
+ assert(tables.some(t=>t.body.some(r=>r[0]==='CAB · Cabo' && r[2]==='4 m' && r[3]==='12.00 €')));
+ assert(tables.some(t=>t.body.some(r=>r[0]==='Ficha' && r[3]==='8.00 €')));
+ assert(tables.some(t=>t.body.some(r=>r[0]==='Luís' && r[4]==='156.00 €')));
+});
+
+test('Obras: data de criação sobrevive ao formato da base de dados',()=>{
+ const {ctx}=setup();
+ const conversions=source.match(/const msToISO = .*\n\s*const isoToMs = .*/)[0];
+ const mapping=source.match(/obras: \{\s*tabela: 'obras',([\s\S]*?)\n            \}/)[1];
+ const codec=vm.runInContext(conversions+'\nconst nn=v=>v||null; ({'+mapping+'})',ctx);
+ const dataCriacao=Date.UTC(2026,6,10,23,30);
+ const row=codec.to({id:'1',dataCriacao});
+ assert.equal(row.data_criacao,new Date(dataCriacao).toISOString());
+ assert.equal(codec.from(row).dataCriacao,dataCriacao);
+});
+
+test('Obras: relatório interno com subadministrador e sem divulgação de custos a técnicos', async()=>{
+ const {ctx,tables}=setup();
+ const download=source.match(/        async function _descarregarRelatorioObra\([^]*?\n        \}/)[0];
+ ctx._buscarOutrosGastosObra=async()=>[{descricao:'Gasóleo',valor_centimos:2000}];
+ vm.runInContext(download,ctx);
+ ctx.usuarioLogado={role:'subadmin',adminId:'admin'};
+ await ctx._descarregarRelatorioObra('w',false);
+ assert.match(JSON.stringify(tables),/Gasóleo/);
+ tables.length=0;
+ ctx.usuarioLogado={role:'funcionario',adminId:'admin'};
+ await ctx._descarregarRelatorioObra('w',false);
+ assert.doesNotMatch(JSON.stringify(tables),/Gasóleo|Custo de materiais|Valor faturado|Custo por pessoa/);
 });
