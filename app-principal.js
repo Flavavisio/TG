@@ -32695,6 +32695,7 @@ window._relPrefill = function(msg){
                 return;
             }
 
+            html = _tgPrepararJanelaRelatorio(html, true);
             if (leitor) { leitor.mostrar(html, autoImprimir === true, r); return; }
             if (w.closed) return;
             w.document.open();
@@ -32990,7 +32991,86 @@ window._relPrefill = function(msg){
             if (_relEspecOnMessageAtual) { window.removeEventListener('message', _relEspecOnMessageAtual); _relEspecOnMessageAtual = null; }
         }
 
-        function _tgPrepararJanelaRelatorio(html) {
+        function _tgPrepararJanelaRelatorio(html, apenasImpressao = false) {
+            // Aplicar também aos documentos guardados sem alterar os dados originais.
+            if (html && !/id="tg-(?:rex|specialty)-a4"/.test(html) && !html.includes('class="paper term')) {
+                const rex = html.includes('id="pages"') && html.includes('class="ext"');
+                const printStyle = rex ? `<style id="tg-rex-a4">
+@page {size:A4 portrait;margin:8mm}
+@media print {
+  #pages {zoom:.91}
+  #pages:has(table.ext th:nth-child(8)) {zoom:.8}
+  #pages table.ext:has(th:nth-child(8)) :is(input,select) {font-size:9px!important}
+  #pages table.ext:has(th:nth-child(8)) th:first-child {width:23%}
+  #pages header.top .certbox {flex-direction:row;justify-content:flex-end}
+  #pages table.ext td {white-space:normal;min-width:0}
+  #pages .final-grid .cell label {font-size:10px;margin:0}
+  #pages .final-grid .cell img {max-height:42px!important;object-fit:contain}
+  #pages .final-grid .cell textarea::placeholder {opacity:0}
+  html,body {margin:0!important;padding:0!important;print-color-adjust:exact}
+  #pages .print-page {overflow:visible;break-inside:avoid;max-width:none}
+  #pages header.top {padding:4px;gap:4px;grid-template-columns:1fr 2fr 1.4fr}
+  #pages header.top .certbox {display:flex;align-items:center;gap:4px}
+  #pages header.top .certbox img {width:52px;height:auto;margin:0}
+  #pages header.top .docmeta {margin:0;width:135px}
+  #pages header.top .docmeta .row {margin:0;gap:2px}
+  #pages header.top h1 {font-size:15px}
+  #pages .client-grid .cell {padding:3px}
+  #pages .table-wrap {padding:0;margin:4px 0;overflow:visible}
+  #pages table.ext {width:100%;min-width:0;table-layout:fixed}
+  #pages table.ext :is(td,th) {font-size:10px;line-height:1.12;padding:1px 1px;overflow-wrap:anywhere}
+  #pages table.ext th:first-child {width:27%}
+  #pages table.ext tr {break-inside:avoid}
+  #pages button {display:none!important}
+  #pages input:not([type=checkbox]),#pages select {font-size:10px!important;min-width:0!important;height:14px!important;padding:0!important;appearance:none}
+  #pages input::placeholder,#pages textarea::placeholder {color:transparent}
+  #pages .notes,#pages .warn-strip {margin:3px 0;padding:3px;font-size:9px;line-height:1.15}
+  #pages .final-grid {margin:4px 0;gap:2px}
+  #pages .final-grid .cell {padding:3px}
+  #pages .final-grid textarea {font-size:10px;min-height:32px;padding:2px;field-sizing:content}
+  #pages .final-grid .sign {max-height:42px}
+}
+</style>
+` : `<style id="tg-specialty-a4">
+@page {size:A4 portrait;margin:9mm}
+@media print {
+  html,body {padding:0!important;margin:0!important;print-color-adjust:exact}
+  body {zoom:.82}
+  body .sheet,body .print-page {width:100%;max-width:none;min-height:0;margin:0;overflow:visible;border:0;box-shadow:none;break-after:auto}
+  .print-page + .print-page {break-before:page}
+  body .table-wrap {overflow:visible;padding:0}
+  body header.top,body .section-head,body .meta-grid .cell,body .config-field,body .client-row .cell {padding:4px 6px}
+  body .section,body .final-box,body .signrow {margin:5px 0}
+  body .final-box,body .final-box .field,body .config-row {padding:4px}
+  body table {width:100%;min-width:0}
+  body table :is(td,th) {padding:3px;font-size:12px;line-height:1.2}
+  body table :is(select,input:not([type=checkbox],[type=radio])) {font-size:11px;padding:1px;min-width:0;min-height:0;appearance:none}
+  body .native-print-value {padding:2px;min-height:0;white-space:pre-wrap;overflow-wrap:anywhere}
+  body textarea {field-sizing:content;min-height:32px;padding:3px}
+  body .section-head,body .native-notes {break-inside:avoid}
+  body .native-notes {margin:3px 0;font-size:11px}
+  body .signrow {break-after:avoid}
+  body table.checklist td {padding:3px 5px}
+  body .config-row {gap:4px}
+  body tr,body .signrow,body .final-box,body .sat-opt,body figure {break-inside:avoid}
+  body .section-head,body h2,body h3 {break-after:avoid}
+  thead {display:table-header-group}
+  .copy-col-btn,.no-print,button[onclick*="Limpar"] {display:none!important}
+  body:has(.print-page table.grid) {zoom:.76}
+  .print-page table.grid {table-layout:fixed;min-width:0}
+  .print-page table.grid :is(th,td) {padding:0 1px;font-size:11px;min-width:0;white-space:normal;overflow-wrap:anywhere}
+  .print-page table.grid td.label:first-child {width:24%}
+  .print-page table.grid :is(select,input:not([type=checkbox],[type=radio])) {height:14px;max-width:100%;padding:0}
+  body:has(.print-page table.grid) .final-box textarea {height:auto;min-height:32px}
+  body:has(.print-page table.grid) .signrow {margin-top:4px}
+  body:has(.print-page table.grid) .signrow :is(img,canvas) {max-height:44px;object-fit:contain}
+  .print-page .notas {margin:3px;padding:3px;font-size:11px}
+}
+</style>
+`;
+                html = html.replace(/<\/head>/i, () => printStyle + '</head>');
+            }
+            if (apenasImpressao) return html;
             if (!html || html.includes('id="tg-report-desktop-layout"')) return html;
             // Load before the form scripts size the signature canvases. Print stays unchanged.
             const style = `<style id="tg-report-desktop-layout">
