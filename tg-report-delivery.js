@@ -220,6 +220,37 @@
         }
     }
 
+    async function reportPdf(record, title) {
+        let html = record.campos?.htmlSnapshot;
+        if (!html && record.campos?.htmlSnapshotPath)
+            html = await _obterTextoStorage(record.campos.htmlSnapshotPath);
+        if (!html || !/<body\b/i.test(html)) throw Error('Não foi possível carregar o relatório guardado.');
+        const pdf = await snapshotPdf(_tgPrepararJanelaRelatorio(html,true),title);
+        if (!pdf.size) throw Error('O PDF está vazio.');
+        return pdf;
+    }
+
+    async function downloadSpecialty(id, button) {
+        if (button.disabled) return;
+        const lookup = () => dados.relatoriosEspecialidade?.find(r => r.id === id && !r.rascunho && r.adminId === _tenantId());
+        const record = lookup();
+        if (!record) return alert('Relatório indisponível.');
+        const label = button.innerHTML;
+        button.disabled = true;
+        button.textContent = 'A gerar PDF…';
+        try {
+            const title = 'Relatório ' + (record.tipo || '') + ' — ' + (record.numeroDocumento || id);
+            const pdf = await reportPdf(record, title);
+            if (lookup() !== record) throw Error('O relatório mudou. Volte a tentar.');
+            download(window, pdf, filenameFor(title));
+        } catch (error) {
+            alert(error.message || 'Não foi possível descarregar o PDF.');
+        } finally {
+            button.innerHTML = label;
+            button.disabled = false;
+        }
+    }
+
     async function sendSpecialty(id) {
         const lookup = () => dados.relatoriosEspecialidade?.find(r => r.id === id);
         const record = lookup();
@@ -240,14 +271,7 @@
                 if (current !== record || recipientFor(current).recipient !== recipient)
                     throw Error('Os dados mudaram. Volte a preparar o e-mail.');
             }
-            let html = record.campos?.htmlSnapshot;
-            if (!html && record.campos?.htmlSnapshotPath)
-                html = await _obterTextoStorage(record.campos.htmlSnapshotPath);
-            if (!html || !/<body\b/i.test(html)) throw Error('Não foi possível carregar o relatório guardado.');
-            if (!dialog.open) return;
-            check();
-            const pdf = await snapshotPdf(_tgPrepararJanelaRelatorio(html,true),title);
-            if (!pdf.size) throw Error('O PDF está vazio.');
+            const pdf = await reportPdf(record,title);
             if (!dialog.open) return;
             check();
             status.textContent = title + ' · ' + recipient;
@@ -285,5 +309,5 @@
         } catch(e) { status.textContent = e.message || 'Não foi possível preparar o e-mail.'; }
     }
 
-    window.TGReportDelivery = { canSend, emailControls, sendSpecialty };
+    window.TGReportDelivery = { canSend, emailControls, downloadSpecialty, sendSpecialty };
 })();

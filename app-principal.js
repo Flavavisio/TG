@@ -7258,7 +7258,7 @@ function _assistEstado(value) {
                             const ref = escapeHtmlSimples(JSON.stringify(feito.id));
                             acaoHtml = `<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;max-width:100%">
                                 <button type="button" class="btn btn-sm" style="background:#0ea5e9;color:#fff;" onclick="_verRelatorioEspecialidadeSnapshot(${ref})">Ver</button>
-                                <button type="button" class="btn btn-sm btn-outline" onclick="_verRelatorioEspecialidadeSnapshot(${ref},true)" title="Imprimir ou guardar em PDF"><i class="fas fa-print"></i> Imprimir</button>
+                                <button type="button" class="btn btn-sm btn-outline" onclick="TGReportDelivery.downloadSpecialty(${ref},this)" title="Descarregar PDF"><i class="fas fa-file-pdf"></i> Imprimir PDF</button>
                                 ${window.TGReportDelivery?.canSend(feito) ? `<button type="button" class="btn btn-sm btn-outline" onclick="TGReportDelivery.sendSpecialty(${ref})"><i class="fas fa-envelope"></i> Enviar ao cliente</button>` : ''}
                             </div>`;
                         } else if (rascunho) {
@@ -15649,6 +15649,7 @@ function _assistEstado(value) {
                 if (idx !== -1) lista[idx] = { ...lista[idx], ...obj };
             } else {
                 obj.id = gerarId();
+                if (col === 'obras') obj.dataCriacao = Date.now();
                 lista.push(obj);
             }
             dados[col] = lista;
@@ -16247,6 +16248,7 @@ function _assistEstado(value) {
                 styles: { fontSize: 10, cellPadding: 1.5 },
                 body: [
                     ['Obra', obra.nome],
+                    ...(!paraCliente && obra.dataCriacao ? [['Data de criação', new Date(obra.dataCriacao).toLocaleDateString('pt-PT')]] : []),
                     ['Cliente', obra.clienteId ? (obterNomeCliente(obra.clienteId) || '—') : '—'],
                     ['Morada', _moradaCompletaObra(obra)],
                     ['Responsável da obra', responsavelNome],
@@ -16263,33 +16265,6 @@ function _assistEstado(value) {
             y = (doc.lastAutoTable ? doc.lastAutoTable.finalY : y) + 10;
 
 
-            if (picagens.length) {
-                if (y > 240) { doc.addPage(); y = 20; }
-                doc.setFontSize(12); doc.setTextColor(..._corRel); doc.text('Picagens (entrada / saída)', 14, y); y += 4;
-                doc.autoTable({startY:y, head:[['Técnico','Data','Origem','Entrada','Saída','Tempo','Nota']],
-                    body:picagens.map(p => [obterNomeFuncionario(p.funcionarioId) || '—', p.data || '—', p.origemRelatorio, p.entrada || '—', p.saida || '(em aberto)', _formatarTempoTrabalhado(_somarIntervalosPicagem([p], getDataHoje(), new Date().toTimeString().slice(0,8)).horas), p.pausaAlmoco ? 'Saída para almoço' : '']),
-                    styles:{fontSize:8,cellPadding:2},headStyles:{fillColor:_corRel}});
-                y = (doc.lastAutoTable ? doc.lastAutoTable.finalY : y) + 5;
-                doc.setFontSize(8); doc.setTextColor(90); doc.text('Picagens sobrepostas contam uma única vez no total de mão de obra.',14,y); y += 10;
-            }
-            if (folhas.length) {
-                if (y > 240) { doc.addPage(); y = 20; }
-                doc.setFontSize(12); doc.setTextColor(..._corRel); doc.text('Folhas de obra geradas',14,y); y += 4;
-                doc.autoTable({startY:y,head:[['Data','Responsável','Colegas envolvidos','Tempo da equipa (dia)','Descrição']],
-                    body:folhas.map(f => [f.data || '—', obterNomeFuncionario(f.funcionarioId) || '—', _colegasEnvolvidosNaFolha(f).map(id => obterNomeFuncionario(id) || '—').join(', ') || '—', _formatarTempoTrabalhado(_resumoTempoFolha(f).horas), f.descricao || '—']),
-                    styles:{fontSize:9,cellPadding:2},headStyles:{fillColor:_corRel}});
-                y = (doc.lastAutoTable ? doc.lastAutoTable.finalY : y) + 10;
-            }
-            const especialidades = (dados.relatoriosEspecialidade || []).filter(r => r.adminId === obra.adminId && _osIdsObraRel.has(r.servicoId) && !r.rascunho);
-            if (especialidades.length) {
-                if (y > 240) { doc.addPage(); y = 20; }
-                doc.setFontSize(12); doc.setTextColor(..._corRel); doc.text('Relatórios de especialidade realizados',14,y); y += 4;
-                doc.autoTable({startY:y,head:[['Relatório','Nº do documento','OS','Data']],
-                    body:especialidades.map(r => [r.tipo || '—', r.numeroDocumento || '—', (dados.servicos || []).find(os => os.id === r.servicoId)?.numeroRegisto || r.servicoId, r.data || '—']),
-                    styles:{fontSize:9,cellPadding:2},headStyles:{fillColor:_corRel}});
-                y = (doc.lastAutoTable ? doc.lastAutoTable.finalY : y) + 10;
-            }
-
             if (!paraCliente) {
                 const valorFaturado = obra.valor != null ? Number(obra.valor) : (dados.servicos || []).filter(s => s.obraId === obraId).reduce((s, x) => s + (Number(x.valor) || 0), 0);
                 const custoMaoDeObra = custos.maoDeObra;
@@ -16298,6 +16273,8 @@ function _assistEstado(value) {
                 doc.setFontSize(12); doc.setTextColor(_corRel[0], _corRel[1], _corRel[2]); doc.text('Financeiro (uso interno — não incluir em relatórios ao cliente)', 14, y); y += 4;
                 const linhasFin = [
                     ['Valor faturado', _finEur(valorFaturado)],
+                    ['Pessoal · horas contabilizadas', _formatarTempoTrabalhado(horas)],
+                    ['Artigos consumidos', String(matRows.filter(m => m.cons > 0).length)],
                     ['Base do custo de mão de obra', 'Por pessoa; custo/hora da obra como alternativa'],
                     [custoMaoDeObra != null ? 'Custo de mão de obra (horas × custo/hora por pessoa)' : 'Subtotal de mão de obra — incompleto', _finEur(custos.subtotalPessoal)],
                     [custos.semPreco.length ? 'Subtotal de materiais — incompleto' : 'Custo de materiais consumidos', _finEur(totalMateriais)],
@@ -16306,6 +16283,8 @@ function _assistEstado(value) {
                     ['Km percorridos (equipa)', _kmPercorridosObra(obraId).toLocaleString('pt-PT') + ' km'],
                     ['Custo total da obra', custoTotal != null ? _finEur(custoTotal) : 'Total incompleto — faltam custos']
                 ];
+                if (!linhasTempo.length) linhasFin.push(['Pessoal', 'Sem horas registadas na obra ou nas OS associadas.']);
+                if (!matRows.some(r => r.cons > 0)) linhasFin.push(['Materiais', 'Sem consumos registados.']);
                 custos.avisos.forEach(aviso => linhasFin.push(['Aviso de apuramento', aviso]));
                 linhasFin.push(['Valores de referência', 'Custos/hora e preços atualmente definidos nas fichas.']);
                 if (custoTotal != null) {
@@ -16353,9 +16332,9 @@ function _assistEstado(value) {
                 if (y > 240) { doc.addPage(); y = 20; }
                 doc.setFontSize(12); doc.setTextColor(_corRel[0], _corRel[1], _corRel[2]); doc.text('Custo de materiais (uso interno)', 14, y); y += 4;
                 const linhasMat = matRows.map(r => [
-                    r.artigo,
+                    r.referencia ? r.referencia + ' · ' + r.artigo : r.artigo,
                     custos.semPreco.includes(r) || r.precoUnit == null ? 'Sem preço definido' : _finEur(r.precoUnit),
-                    String(r.cons),
+                    [r.cons, r.un].filter(x => x !== undefined && x !== '').join(' '),
                     custos.semPreco.includes(r) || r.precoUnit == null ? '—' : _finEur(r.valorConsumido)
                 ]);
                 linhasMat.push([custos.semPreco.length ? 'SUBTOTAL — INCOMPLETO' : 'TOTAL', '', '', _finEur(totalMateriais)]);
@@ -16376,6 +16355,33 @@ function _assistEstado(value) {
                     doc.text('* ' + semPreco + ' artigo(s) sem preço médio definido na ficha — o total acima não os inclui.', 14, y);
                     y += 6;
                 }
+            }
+
+            if (picagens.length) {
+                if (y > 240) { doc.addPage(); y = 20; }
+                doc.setFontSize(12); doc.setTextColor(..._corRel); doc.text('Picagens (entrada / saída)', 14, y); y += 4;
+                doc.autoTable({startY:y, head:[['Técnico','Data','Origem','Entrada','Saída','Tempo','Nota']],
+                    body:picagens.map(p => [obterNomeFuncionario(p.funcionarioId) || '—', p.data || '—', p.origemRelatorio, p.entrada || '—', p.saida || '(em aberto)', _formatarTempoTrabalhado(_somarIntervalosPicagem([p], getDataHoje(), new Date().toTimeString().slice(0,8)).horas), p.pausaAlmoco ? 'Saída para almoço' : '']),
+                    styles:{fontSize:8,cellPadding:2},headStyles:{fillColor:_corRel}});
+                y = (doc.lastAutoTable ? doc.lastAutoTable.finalY : y) + 5;
+                doc.setFontSize(8); doc.setTextColor(90); doc.text('Picagens sobrepostas contam uma única vez no total de mão de obra.',14,y); y += 10;
+            }
+            if (folhas.length) {
+                if (y > 240) { doc.addPage(); y = 20; }
+                doc.setFontSize(12); doc.setTextColor(..._corRel); doc.text('Folhas de obra geradas',14,y); y += 4;
+                doc.autoTable({startY:y,head:[['Data','Responsável','Colegas envolvidos','Tempo da equipa (dia)','Descrição']],
+                    body:folhas.map(f => [f.data || '—', obterNomeFuncionario(f.funcionarioId) || '—', _colegasEnvolvidosNaFolha(f).map(id => obterNomeFuncionario(id) || '—').join(', ') || '—', _formatarTempoTrabalhado(_resumoTempoFolha(f).horas), f.descricao || '—']),
+                    styles:{fontSize:9,cellPadding:2},headStyles:{fillColor:_corRel}});
+                y = (doc.lastAutoTable ? doc.lastAutoTable.finalY : y) + 10;
+            }
+            const especialidades = (dados.relatoriosEspecialidade || []).filter(r => r.adminId === obra.adminId && _osIdsObraRel.has(r.servicoId) && !r.rascunho);
+            if (especialidades.length) {
+                if (y > 240) { doc.addPage(); y = 20; }
+                doc.setFontSize(12); doc.setTextColor(..._corRel); doc.text('Relatórios de especialidade realizados',14,y); y += 4;
+                doc.autoTable({startY:y,head:[['Relatório','Nº do documento','OS','Data']],
+                    body:especialidades.map(r => [r.tipo || '—', r.numeroDocumento || '—', (dados.servicos || []).find(os => os.id === r.servicoId)?.numeroRegisto || r.servicoId, r.data || '—']),
+                    styles:{fontSize:9,cellPadding:2},headStyles:{fillColor:_corRel}});
+                y = (doc.lastAutoTable ? doc.lastAutoTable.finalY : y) + 10;
             }
 
             if (linhasTempo.length) {
@@ -16683,10 +16689,16 @@ function _assistEstado(value) {
             if (obra.estado === 'pausa para almoço') return 'ativa';
             return ['preparacao', 'ativa', 'suspensa', 'concluida'].includes(obra.estado) ? obra.estado : 'preparacao';
         }
+        function _dataOrigemObra(obra) {
+            if (obra.dataCriacao) return new Date(obra.dataCriacao).getTime() || 0;
+            // IDs locais antigos de gerarId: timestamp base 36 e quatro caracteres aleatórios.
+            if (!/^[a-z0-9]{12}$/.test(obra.id || '')) return 0;
+            const instante = parseInt(obra.id.slice(0, -4), 36);
+            return instante >= Date.UTC(2020, 0, 1) && instante <= Date.now() ? instante : 0;
+        }
         function _obrasLongaDataCriacao(obra) {
-            if (!obra.dataCriacao) return '—';
-            const data = new Date(obra.dataCriacao);
-            return Number.isNaN(data.getTime()) ? '—' : data.toLocaleDateString('pt-PT');
+            const instante = _dataOrigemObra(obra);
+            return instante ? new Date(instante).toLocaleDateString('pt-PT') : '—';
         }
         function obrasLongaFiltrarEstado(estado) {
             if (!['admin', 'subadmin'].includes(usuarioLogado?.role) || !['todas', 'preparacao', 'ativa', 'suspensa', 'concluida'].includes(estado)) return;
@@ -16723,7 +16735,7 @@ function _assistEstado(value) {
             lista = _aplicarFiltroOrdenacao('obraslonga', lista,
                 ['nome', o => obterNomeCliente(o.clienteId), o => _obraParticipantesIds(o).map(obterNomeFuncionario).join(' ')],
                 {
-                    dataCriacao: (a, b) => (new Date(a.dataCriacao || 0).getTime() || 0) - (new Date(b.dataCriacao || 0).getTime() || 0),
+                    dataCriacao: (a, b) => _dataOrigemObra(a) - _dataOrigemObra(b),
                     nome: (a, b) => (a.nome || '').localeCompare(b.nome || ''),
                     estado: (a, b) => (a.estado || '').localeCompare(b.estado || ''),
                     horas: (a, b) => totalHorasObra(a.id) - totalHorasObra(b.id)
@@ -20683,13 +20695,42 @@ function _assistEstado(value) {
         }
 
         function _obraMatRows(obraId) {
-            return (dados.obraMateriais || []).filter(m => m.obraId === obraId).map(m => {
-                const a = dados.artigos?.find(x => x.id === m.artigoId);
-                const prev = m.qtdPrevista || 0, cons = m.qtdConsumida || 0;
-                const rec = _recebidoObraArtigo(obraId, m.artigoId);
-                const precoUnit = a && a.precoCompra != null ? Number(a.precoCompra) : null;
-                const valorConsumido = precoUnit != null ? precoUnit * cons : null;
-                return { artigo: a ? a.nome : '(removido)', un: a ? (a.unidade || '') : '', prev, rec, cons, sobra: Math.max(0, prev - cons), exced: Math.max(0, cons - prev), precoUnit, valorConsumido };
+            const obra = dados.obras?.find(o => o.id === obraId);
+            if (!obra) return [];
+            const empresa = x => x.adminId === obra.adminId;
+            const os = new Set((dados.servicos || []).filter(x => empresa(x) && x.obraId === obraId).map(x => x.id));
+            const folhas = new Set((dados.folhasObra || []).filter(f => empresa(f) &&
+                (f.obraId === obraId || (!f.obraId && os.has(f.servicoId)))).map(f => f.id));
+            const porArtigo = new Map();
+            function linha(id) {
+                if (!porArtigo.has(id)) porArtigo.set(id, {prev:0, consumo:0, saidas:0});
+                return porArtigo.get(id);
+            }
+            for (const m of dados.obraMateriais || []) {
+                if (!empresa(m) || m.obraId !== obraId) continue;
+                const r = linha(m.artigoId);
+                r.prev += Number(m.qtdPrevista) || 0;
+                r.consumo += Number(m.qtdConsumida) || 0;
+            }
+            // O mesmo consumo costuma existir no plano e no stock. Nunca somar as duas fontes.
+            const vistos = new Set();
+            for (const m of dados.movimentosStock || []) {
+                if (!empresa(m) || m.tipo !== 'saida' || !m.artigoId || !(Number(m.quantidade) > 0)) continue;
+                const ligado = m.obraId ? m.obraId === obraId :
+                    (m.origemTipo === 'os' && os.has(m.origemId)) || (m.origemTipo === 'folha' && folhas.has(m.origemId));
+                if (!ligado || (m.id && vistos.has(m.id))) continue;
+                vistos.add(m.id);
+                linha(m.artigoId).saidas += Number(m.quantidade);
+            }
+            const artigos = new Map((dados.artigos || []).filter(empresa).map(a => [a.id,a]));
+            return Array.from(porArtigo, ([id, r]) => {
+                const a = artigos.get(id);
+                const prev = r.prev, cons = r.consumo || r.saidas;
+                const rec = _recebidoObraArtigo(obraId, id);
+                const precoUnit = a && a.precoCompra != null && a.precoCompra !== '' ? Number(a.precoCompra) : null;
+                return { artigo: a?.nome || '(removido)', referencia: a?.referencia || '', un: a?.unidade || '',
+                    prev, rec, cons, sobra: Math.max(0, prev - cons), exced: Math.max(0, cons - prev),
+                    precoUnit, valorConsumido: precoUnit != null ? precoUnit * cons : null };
             });
         }
         function relObraPDF(obraId) {
@@ -28424,6 +28465,7 @@ async function salvarAdmin(e) {
                         </div>
                         <div class="ff-hero-fields">
                             <input type="text" id="ob_nome" class="ff-nome-input" placeholder="Nome da obra *" value="${item ? (item.nome||'') : ''}" required />
+                            <small>Data de criação · ${item ? _obrasLongaDataCriacao(item) : new Date().toLocaleDateString('pt-PT')}</small>
                             <select id="ob_estado" class="ff-cargo-input" style="max-width:200px;">
                                 <option value="preparacao" ${!item || item.estado === 'preparacao' ? 'selected' : ''}>Preparação</option>
                                 <option value="ativa" ${item && item.estado === 'ativa' ? 'selected' : ''}>Ativa</option>
