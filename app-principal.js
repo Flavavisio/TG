@@ -16248,7 +16248,7 @@ function _assistEstado(value) {
                 styles: { fontSize: 10, cellPadding: 1.5 },
                 body: [
                     ['Obra', obra.nome],
-                    ...(!paraCliente ? [['Data de criação', _obrasLongaDataCriacao(obra)]] : []),
+                    ...(!paraCliente && obra.dataCriacao ? [['Data de criação', new Date(obra.dataCriacao).toLocaleDateString('pt-PT')]] : []),
                     ['Cliente', obra.clienteId ? (obterNomeCliente(obra.clienteId) || '—') : '—'],
                     ['Morada', _moradaCompletaObra(obra)],
                     ['Responsável da obra', responsavelNome],
@@ -16301,10 +16301,10 @@ function _assistEstado(value) {
             }
 
             if (!paraCliente) {
-                if (custos.linhas.length) {
+                if (linhasTempo.length) {
                     if (y > 240) { doc.addPage(); y = 20; }
                     doc.setFontSize(12); doc.setTextColor(_corRel[0], _corRel[1], _corRel[2]); doc.text('Horas e custo por pessoa (uso interno)', 14, y); y += 4;
-                    const porFuncCusto = custos.linhas.map(x => [x.nome, _formatarTempoTrabalhado(x.horas),
+                    const porFuncCusto = linhasTempo.map(x => [x.nome, _formatarTempoTrabalhado(x.horas),
                         x.taxa != null ? _finEur(x.taxa) + '/h' : 'Por definir', x.origem,
                         x.custo != null ? _finEur(x.custo) : 'Custo em falta']);
                     porFuncCusto.push([custos.semCusto.length ? 'SUBTOTAL — INCOMPLETO' : 'TOTAL', _formatarTempoTrabalhado(horas), '', '', _finEur(custos.subtotalPessoal)]);
