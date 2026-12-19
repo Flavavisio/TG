@@ -132,3 +132,36 @@ test('Obras: relatório interno com subadministrador e sem divulgação de custo
  await ctx._descarregarRelatorioObra('w',false);
  assert.doesNotMatch(JSON.stringify(tables),/Gasóleo|Custo de materiais|Valor faturado|Custo por pessoa/);
 });
+
+test('Interno detalhado: picagens, subtotal diário e individual, produtos e despesas separados',()=>{
+ const {ctx,data,tables,setMaterials}=setup();
+ data.obras[0].custoHora=12;
+ data.folhasObra=[];
+ const p={adminId:'admin',funcionarioId:'l',data:'2026-12-10',obraId:'w'};
+ data.obraPontoLonga=[{...p,entrada:'08:00',saida:'12:00',motivoSaida:'almoco'},
+  {...p,entrada:'13:00',saida:'17:00'},{...p,data:'2026-12-11',entrada:'08:30',saida:'10:00'}];
+ data.ponto=[{...p,servicoId:'os',entrada:'09:00',saida:'10:00'},
+  {...p,funcionarioId:'m',servicoId:'os',entrada:'10:00',saida:'12:30'}];
+ setMaterials([{artigo:'Sensor',referencia:'S1',un:'un',cons:3,prev:4,precoUnit:12,valorConsumido:36,precoVenda:20},
+  {artigo:'Planeado',cons:0,prev:2,precoUnit:9,valorConsumido:0}]);
+ const gastos=[{descricao:'Portagens',valor_centimos:570}];
+ ctx.gerarReportFinalObra('w',false,gastos);
+ const find=key=>tables.find(t=>t.head?.[0].includes(key)).body;
+ const clocks=find('Entrada');
+ assert.equal(clocks.length,5);
+ assert.equal(clocks[0][6],'Saída para almoço');
+ assert(clocks.some(r=>r[2].startsWith('OS ')&&r[3]==='09:00'));
+ const days=find('Custo do dia');
+ assert(days.some(r=>r[0]==='Luís'&&r[1]==='10/12/2026'&&r[3]==='8 h'&&r[5]==='96.00 €'));
+ assert(days.some(r=>r[0]==='Luís'&&r[1]==='Subtotal'&&r[5]==='114.00 €'));
+ assert(days.some(r=>r[0]==='Mario'&&r[1]==='Subtotal'&&r[5]==='30.00 €'));
+ assert.equal(find('Horas contabilizadas').at(-1)[4],'144.00 €');
+ const products=find('Venda total');
+ assert.equal(products.length,2);
+ assert.deepEqual([...products[0]],['S1 · Sensor','12.00 €','3 un','36.00 €','20.00 €','60.00 €']);
+ assert.equal(find('Descrição da despesa')[0][1],'5.70 €');
+ assert(tables[1].body.some(r=>r[0]==='Custo total da obra'&&r[1]==='185.70 €'));
+ tables.length=0;
+ ctx.gerarReportFinalObra('w',true,gastos);
+ assert.doesNotMatch(JSON.stringify(tables),/Custo do dia|Venda total|Portagens|185.70 €/);
+});
