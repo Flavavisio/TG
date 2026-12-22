@@ -54,6 +54,7 @@ jobs:
           node tests/portal-client-browser.cjs
           node tests/obra-form-material-alert-browser.cjs
           node tests/report-desktop-window-browser.cjs
+          node tests/report-pdf-pagination-browser.cjs
           node tests/report-select-persistence-browser.cjs
           node tests/report-history-browser.cjs
           node tests/report-native-history-browser.cjs
