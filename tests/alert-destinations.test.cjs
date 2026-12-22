@@ -95,3 +95,16 @@ test('um alerta por obra agrupa excedentes e extras e abre diretamente os materi
   assert(!w.document.getElementById('alertasPendencias').textContent.includes('excedente de materiais'));
  } finally { w.close(); }
 });
+
+test('sub-admin consulta pedidos de férias sem decidir; continua a decidir faltas',()=>{
+ const w=setup();
+ try{
+  w.usuarioLogado={role:'subadmin',id:'sub',adminId:'tenant'};
+  w.dados.pedidos=[{id:'p',adminId:'tenant',tipo:'ferias',funcionarioId:'sub',status:'pendente_aprov'},{id:'f',adminId:'tenant',tipo:'falta',funcionarioId:'sub',status:'pendente_aprov'}];
+  w._abrirPendenciasAlerta('pedido',['p']);
+  const buttons=()=>[...w.document.querySelectorAll('#tgPendenciasOverlay button')].map(b=>b.textContent);
+  assert(!buttons().includes('Aprovar'));assert(!buttons().includes('Rejeitar'));
+  assert.match(w.document.getElementById('tgPendenciasOverlay').textContent,/A aguardar aprovação do Admin/);
+  w._abrirPendenciasAlerta('pedido',['f']);assert(buttons().includes('Aprovar'));
+ }finally{w.close();}
+});
