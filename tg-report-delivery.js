@@ -159,7 +159,20 @@
             throw Error('O componente de PDF ainda está a carregar. Tente novamente.');
         }
         snapshot.querySelectorAll('script, iframe, object, embed, meta[http-equiv], .native-screen, .actions, .print-tools, .control-bar, .tg-report-export-bar, button, input[type=file]').forEach(el => el.remove());
-        snapshot.head.insertAdjacentHTML('beforeend', '<style>html,body{height:auto!important;overflow:visible!important}body{margin:0!important;background:white!important}</style>');
+        // html2canvas 1.4 measures glyphs in unscaled CSS pixels. Capturing a
+        // zoomed print layout causes overlapping letters and wrong row boundaries.
+        // Leave the native browser print rules intact; normalize only this copy.
+        snapshot.head.insertAdjacentHTML('beforeend', `<style id="tg-pdf-capture">
+            html,body{height:auto!important;overflow:visible!important;margin:0!important;padding:0!important;background:white!important}
+            html,body,#pages,.sheet,.paper,.print-page{zoom:1!important;transform:none!important}
+            .sheet,.paper,.print-page{box-sizing:border-box;width:100%!important;max-width:none!important;overflow:visible!important}
+            .table-wrap,.section{overflow:visible!important}
+            table{max-width:100%;min-width:0!important}
+            table :is(td,th){height:auto!important;line-height:1.35!important;white-space:normal!important;overflow-wrap:anywhere;vertical-align:middle}
+            .tg-pdf-value{box-sizing:border-box;min-width:0;max-width:100%;height:auto!important;line-height:1.35!important;white-space:pre-wrap;overflow-wrap:anywhere}
+            .print-page table.ext :is(td,th),.print-page table.grid :is(td,th){padding:2px!important}
+            .print-page,.sheet,.paper{margin:0 auto!important}
+        </style>`);
         const frame = document.createElement('iframe');
         frame.title = 'Preparação do PDF';
         frame.setAttribute('aria-hidden', 'true');
@@ -178,36 +191,78 @@
                 style.textContent = style.textContent.replace(/@media\s+print\s*\{/gi,'@media all {');
             }
             await frame.contentDocument.fonts.ready;
-            // Native form controls can be clipped by html2canvas. Render their saved text.
+            // Keep the text of the saved controls in the normal flow. In particular,
+            // RDI and SCIE have fields embedded within a declaration sentence.
             for (const field of sheet.querySelectorAll('select,textarea,input:not([type=hidden],[type=checkbox],[type=radio])')) {
                 const css = frame.contentWindow.getComputedStyle(field);
                 if (css.display === 'none') continue;
                 const text = frame.contentDocument.createElement('span');
+                text.className = 'tg-pdf-value';
                 text.textContent = field.tagName === 'SELECT' ? field.selectedOptions[0]?.textContent || '' :
                     field.type === 'date' ? field.value.split('-').reverse().join('/') : field.value;
-                Object.assign(text.style,{display:'block',fontSize:css.fontSize,fontFamily:css.fontFamily,
-                    fontWeight:css.fontWeight,color:css.color,textAlign:css.textAlign,lineHeight:'1.2',
-                    minHeight:'1.2em',whiteSpace:'pre-wrap',overflowWrap:'anywhere'});
+                const inline = field.classList.contains('inline-field') ||
+                    (field.tagName !== 'TEXTAREA' && !field.closest('td,th,.cell,.config-field') && css.display.includes('inline'));
+                Object.assign(text.style,{display:inline?'inline-block':'block',fontSize:css.fontSize,fontFamily:css.fontFamily,
+                    fontWeight:css.fontWeight,color:css.color,textAlign:css.textAlign,
+                    minHeight:'1.35em',padding:'0 1px',flex:'1 1 auto',verticalAlign:'baseline'});
                 field.replaceWith(text);
             }
             const pdf = await window.PDFLib.PDFDocument.create();
             pdf.setTitle(title);
-            const width = 800;
-            const height = sheet.scrollHeight;
+            // Measure the exact same unzoomed viewport that html2canvas will clone.
+            const width = Math.ceil(sheet.getBoundingClientRect().width);
+            const height = Math.ceil(Math.max(sheet.getBoundingClientRect().height, sheet.scrollHeight));
             const pageHeight = Math.floor(width * 277 / 190);
-            if (!height || height > pageHeight * 80) throw Error('O relatório é demasiado extenso para gerar o PDF.');
+            if (!width || !height || height > pageHeight * 80) throw Error('O relatório é demasiado extenso para gerar o PDF.');
             const top = sheet.getBoundingClientRect().top;
-            const boundaries = [...sheet.querySelectorAll('tr,figure,section,h1,h2,h3,p,.section-head,.signrow,.config-field,.print-page')]
-                .flatMap(el => {
-                    const rect = el.getBoundingClientRect();
-                    return rect.height && rect.height < pageHeight ? [{ start: rect.top - top, end: rect.bottom - top }] : [];
-                });
+            const rectFor = el => {
+                const rect = el.getBoundingClientRect();
+                return { start: rect.top - top, end: rect.bottom - top };
+            };
+            // Each logical equipment sheet begins a new PDF page. On longer sheets
+            // split at the last complete row / text line rather than slicing glyphs.
+            const sheets = [...sheet.querySelectorAll('.print-page,.paper.annex')].map(rectFor)
+                .filter(r => r.end > r.start).map(r => Math.floor(r.start)).filter(y => y > 0 && y < height);
+            const blocks = [...sheet.querySelectorAll('tr,figure,img,canvas,header,h1,h2,h3,p,.section-head,.signrow,.config-field,.final-grid .cell,.notes,.warn-strip')]
+                .map(rectFor).filter(r => r.end > r.start && r.end - r.start < pageHeight);
+            // Keep a section title with at least its first row/element, when possible.
+            for (const heading of sheet.querySelectorAll('thead,.group-title,.section-head,h2,h3')) {
+                const following = heading.matches('thead') ? heading.nextElementSibling?.querySelector('tr') :
+                    heading.nextElementSibling;
+                if (!following) continue;
+                const start = rectFor(heading).start;
+                const end = rectFor(following.matches('table') ? following.querySelector('tr') || following : following).end;
+                if (end > start && end - start < pageHeight) blocks.push({start,end});
+            }
+            const walker = frame.contentDocument.createTreeWalker(sheet, NodeFilter.SHOW_TEXT);
+            for (let node; (node = walker.nextNode());) {
+                if (!node.textContent.trim()) continue;
+                const range = frame.contentDocument.createRange();
+                range.selectNodeContents(node);
+                for (const rect of range.getClientRects()) {
+                    if (rect.height && rect.width) blocks.push({start:rect.top-top,end:rect.bottom-top});
+                }
+            }
+            const nextBreak = (start, limit) => {
+                let end = limit;
+                // Moving up can reveal another crossing block (nested rows/labels).
+                // Never move back past the current page or loop on unusually tall text.
+                while (end > start + 1) {
+                    const crossing = blocks.filter(r => r.start < end && r.end > end && Math.floor(r.start) > start);
+                    if (!crossing.length) break;
+                    end = Math.floor(Math.min(...crossing.map(r => r.start)));
+                }
+                return end > start ? end : limit;
+            };
             for (let start = 0; start < height;) {
-                const limit = Math.min(start + pageHeight, height);
-                const crossing = boundaries.filter(rect => rect.start > start + pageHeight / 2 && rect.start < limit && rect.end > limit);
-                const end = crossing.length ? Math.floor(Math.min(...crossing.map(rect => rect.start))) : limit;
-                const canvas = await window.html2canvas(sheet, { x: 0, y: start, width, height: end - start, scale: 1.5, useCORS: true });
-                const image = await pdf.embedJpg(canvas.toDataURL('image/jpeg', 0.9));
+                const logical = sheets.find(y => y > start);
+                const limit = Math.min(start + pageHeight, height, logical ?? height);
+                const end = limit === height || limit === logical ? limit : nextBreak(start, limit);
+                if (pdf.getPageCount() >= 80) throw Error('O relatório é demasiado extenso para gerar o PDF.');
+                const canvas = await window.html2canvas(sheet, { x: 0, y: start, width, height: end - start,
+                    windowWidth: width, windowHeight: 1100, scrollX: 0, scrollY: 0,
+                    scale: 2, useCORS: true, backgroundColor: '#ffffff' });
+                const image = await pdf.embedJpg(canvas.toDataURL('image/jpeg', 0.94));
                 const page = pdf.addPage([595.28,841.89]);
                 const heightPt = (end - start) * 538.58 / width;
                 page.drawImage(image,{x:28.35,y:813.54-heightPt,width:538.58,height:heightPt});
