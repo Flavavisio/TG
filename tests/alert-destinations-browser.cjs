@@ -40,6 +40,10 @@ const helpers=src.slice(src.indexOf('        function _acaoPendenciasAlerta('),s
  await page.evaluate(()=>{calls=[];dados.pedidos=[{id:'p',adminId:'tenant',tipo:'ferias',funcionarioId:'f',dataInicio:'2026-11-01',dataFim:'2026-11-02',status:'pendente_aprov'}];_abrirPendenciasAlerta('pedido',['p']);});
  assert.equal(await page.locator('#tgPendenciasOverlay').count(),1);
  assert.deepEqual(await page.evaluate(()=>calls),[]);
+ assert.equal(await page.getByRole('button',{name:'Aprovar',exact:true}).count(),0);
+ assert.equal(await page.getByRole('button',{name:'Rejeitar',exact:true}).count(),0);
+ assert.match(await page.locator('#tgPendenciasOverlay').innerText(),/A aguardar aprovação do Admin/);
+ await page.evaluate(()=>{usuarioLogado={role:'admin',id:'tenant'};_abrirPendenciasAlerta('pedido',['p']);});
  await page.getByRole('button',{name:'Aprovar',exact:true}).click();
  assert.deepEqual(await page.evaluate(()=>calls),[['aprovar','p']]);
  await page.evaluate(()=>{calls=[];dados.assistencias=[{id:'a',adminId:'tenant',assunto:'Alarme',descricao:'Verificar sensor'}];_abrirPendenciasAlerta('assistencia',['a']);});

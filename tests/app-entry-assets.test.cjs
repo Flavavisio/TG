@@ -27,3 +27,8 @@ test('both entry points and the current push module are covered by the service w
  for(const name of ['index.html','login.html'])assert(worker.includes("'./"+name+"'"));
  for(const list of lists)assert(worker.includes("'./"+list.find(src=>src.startsWith('tg-push.js?'))+"'"));
 });
+
+test('current main script is the version preloaded by the worker',()=>{
+ const worker=fs.readFileSync(path.join(root,'sw.js'),'utf8');
+ for(const list of lists)assert(worker.includes("'./"+list.find(src=>src.startsWith('app-principal.js?'))+"'"));
+});

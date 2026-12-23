@@ -8379,7 +8379,7 @@ function _assistEstado(value) {
                     'aprovado': 'Aprovado',
                     'rejeitado': 'Rejeitado'
                 };
-                const statusLabel = statusMap[p.status] || p.status;
+                const statusLabel = p.tipo === 'ferias' && ['pendente', 'pendente_aprov'].includes(p.status) ? 'A aguardar aprovação do Admin' : (statusMap[p.status] || p.status);
                 const anexoFuncHtml = p.anexo ? `<a href="${p.anexo}" target="_blank" class="anexo-link"><i class="fas fa-paperclip"></i> Do funcionário</a>` : '';
                 const anexoAdminHtml = p.anexoAdmin ? `<a href="${p.anexoAdmin}" target="_blank" class="anexo-link"><i class="fas fa-paperclip"></i> Do admin</a>` : '';
                 const anexoHtml = (anexoFuncHtml || anexoAdminHtml) ? [anexoFuncHtml, anexoAdminHtml].filter(Boolean).join('<br>') : '-';
@@ -8396,7 +8396,7 @@ function _assistEstado(value) {
                 // Dia inteiro ou por horas — só relevante para faltas.
                 const horasHtml = (p.tipo === 'falta' && p.diaInteiro === false && p.horaInicio && p.horaFim)
                     ? `<br><span style="font-size:.76rem;color:#64748b;"><i class="fas fa-clock"></i> ${p.horaInicio} – ${p.horaFim}</span>` : '';
-                const podeAprovar = ((usuarioLogado?.role === 'admin' || usuarioLogado?.role === 'subadmin') && p.adminId === _tenantId()) && p.status === 'pendente_aprov';
+                const podeAprovar = _pedidoPodeDecidir(p);
                 const _osConf = (usuarioLogado?.role === 'admin' && p.status === 'pendente_aprov') ? _osDoPedido(p).length : 0;
                 const avisoOS = _osConf ? `<div style="margin-top:4px;color:#b45309;font-size:.78rem;font-weight:600;"><i class="fas fa-exclamation-triangle"></i> ${_osConf} OS neste período</div>` : '';
                 return `
@@ -8413,7 +8413,7 @@ function _assistEstado(value) {
                                     ${podeAprovar ? `<button class="btn btn-sm btn-success" onclick="aprovarPedido('${p.id}')"><i class="fas fa-check"></i> Aprovar</button>` : ''}
                                     ${podeAprovar ? `<button class="btn btn-sm btn-danger" onclick="rejeitarPedido('${p.id}')"><i class="fas fa-times"></i> Rejeitar</button>` : ''}
                                     ${_pedidoPodeEditar(p).pode ? `<button class="btn btn-sm btn-outline" onclick="abrirModalEditarPedido('${p.id}')" title="Editar"><i class="fas fa-pen"></i></button>` : ''}
-                                    ${_pedidoPodeEditar(p).pode ? `<button class="btn btn-sm btn-danger" onclick="eliminarPedidoFerias('${p.id}')" title="Eliminar"><i class="fas fa-trash"></i></button>` : ''}
+                                    ${_pedidoPodeEditar(p).pode && !(p.tipo === 'ferias' && usuarioLogado?.role !== 'admin' && ['aprovado', 'aprovado_ped'].includes(p.status)) ? `<button class="btn btn-sm btn-danger" onclick="eliminarPedidoFerias('${p.id}')" title="Eliminar"><i class="fas fa-trash"></i></button>` : ''}
                                 </div>
                             </td>
                         </tr>
@@ -15065,6 +15065,11 @@ function _assistEstado(value) {
         function _acaoPendenciasAlerta(tipo, itens) {
             return `_abrirPendenciasAlerta(${JSON.stringify(tipo)},${JSON.stringify(itens.map(i => i.id))})`;
         }
+        // As férias só podem ser decididas pelo Admin da empresa; faltas mantêm a regra anterior.
+        function _pedidoPodeDecidir(p) {
+            if (!p || p.adminId !== _tenantId() || !['pendente', 'pendente_aprov'].includes(p.status)) return false;
+            return usuarioLogado?.role === 'admin' || (usuarioLogado?.role === 'subadmin' && p.tipo === 'falta');
+        }
         function _itensPendenciasAlerta(tipo, ids) {
             if (!['admin', 'subadmin'].includes(usuarioLogado?.role) || !Array.isArray(ids)) return [];
             const colecoes = { visitaOS: 'servicos', relatorioOS: 'servicos', materiaisOS: 'servicos', servico: 'servicos', contrato: 'contratos', veiculo: 'veiculos', requisicao: 'requisicoes', pedido: 'pedidos', artigo: 'artigos', obra: 'obras', assistencia: 'assistencias' };
@@ -15148,9 +15153,12 @@ function _assistEstado(value) {
                 }; corpo.append(btn);
             };
             if (tipo === 'assistencia') { botao('Criar OS desta assistência', () => _abrirAssist(null, id)); return; }
-            if (['pendente', 'pendente_aprov'].includes(item.status)) {
+            if (['pendente', 'pendente_aprov'].includes(item.status) && (tipo !== 'pedido' || _pedidoPodeDecidir(item))) {
                 botao('Aprovar', () => tipo === 'pedido' ? aprovarPedido(id) : aprovarRequisicao(id), 'btn-success');
                 botao('Rejeitar', () => tipo === 'pedido' ? rejeitarPedido(id) : rejeitarRequisicao(id), 'btn-danger');
+            }
+            if (tipo === 'pedido' && item.tipo === 'ferias' && ['pendente', 'pendente_aprov'].includes(item.status) && !_pedidoPodeDecidir(item)) {
+                const aviso = document.createElement('p'); aviso.textContent = 'A aguardar aprovação do Admin da empresa.'; corpo.append(aviso);
             }
             if (tipo === 'requisicao') botao('Editar requisição', () => abrirModal('requisicao', id));
         }
@@ -34219,7 +34227,7 @@ window._relPrefill = function(msg){
             const p = dados.pedidos?.find(x => x.id === id && x.adminId === _tenantId());
             if (!p) return;
             const admin = usuarioLogado?.role === 'admin' || usuarioLogado?.role === 'subadmin';
-            if (!admin && p.status === 'aprovado_ped') { alert('Este pedido já foi aprovado e não pode ser eliminado. Fala com o teu admin se precisares de o cancelar.'); return; }
+            if ((!admin && p.status === 'aprovado_ped') || (p.tipo === 'ferias' && usuarioLogado?.role !== 'admin' && ['aprovado', 'aprovado_ped'].includes(p.status))) { alert('Este pedido já foi aprovado e não pode ser eliminado. Fala com o teu admin se precisares de o cancelar.'); return; }
             const perm = _pedidoPodeEditar(p);
             if (!perm.pode) { alert(perm.motivo); return; }
             if (!admin && perm.parcial) {
@@ -34249,7 +34257,7 @@ window._relPrefill = function(msg){
             const submitBtn = document.getElementById('pedidoSubmitBtn');
             const label = tipo === 'ferias' ? 'Férias' : 'Falta';
             titulo.innerHTML = `<i class="fas ${tipo === 'ferias' ? 'fa-umbrella-beach' : 'fa-user-times'}"></i> Marcar ${label}`;
-            submitBtn.textContent = ehGestor ? 'Registar' : 'Enviar Pedido';
+            submitBtn.textContent = (usuarioLogado.role === 'admin' || (ehGestor && tipo === 'falta')) ? 'Registar' : 'Enviar Pedido';
             // Admin/sub-admin podem marcar para qualquer funcionário/encarregado da empresa, ou
             // para si próprios — um funcionário normal só consegue marcar para si mesmo (o campo
             // nem aparece nesse caso).
@@ -34293,6 +34301,7 @@ window._relPrefill = function(msg){
                             <div class="form-group" style="flex:1;"><label>Hora fim</label><input type="time" id="ped_hora_fim" /></div>
                         </div>
                     </div>` : ''}
+                    ${tipo === 'ferias' && usuarioLogado.role !== 'admin' ? '<p>O pedido de férias fica a aguardar aprovação do Admin da empresa.</p>' : ''}
                     <div id="ped_ferias_info"></div>
                     <div id="ped_aviso_os"></div>
                     ${tipo === 'falta' ? `<div class="form-group">
@@ -34381,9 +34390,10 @@ window._relPrefill = function(msg){
                 alert('Faça login primeiro.');
                 return;
             }
+            if (usuarioLogado.role === 'superadmin') return;
             const ehGestor = usuarioLogado.role === 'admin' || usuarioLogado.role === 'subadmin';
             const editando=_pedidoEditandoId?(dados.pedidos||[]).find(x=>x.id===_pedidoEditandoId&&x.adminId===_tenantId()):null;
-            if(_pedidoEditandoId&&(!editando||!_pedidoPodeEditar(editando).pode))return;
+            if(_pedidoEditandoId&&(!editando||!_pedidoPodeEditar(editando).pode||editando.tipo!==pedidoTipo))return;
             const funcionarioAlvoId = editando?editando.funcionarioId:ehGestor ? (document.getElementById('ped_funcionario_id')?.value || usuarioLogado.id) : usuarioLogado.id;
             if(funcionarioAlvoId!==usuarioLogado.id && ![...(dados.funcionarios||[]),...(dados.encarregados||[])].some(x=>x.id===funcionarioAlvoId&&x.adminId===_tenantId())){alert('Funcionário inválido.');return;}
             const dataInicio = document.getElementById('ped_dataInicio').value;
@@ -34454,8 +34464,8 @@ window._relPrefill = function(msg){
                     existente.observacao = observacao;
                     if (pedidoTipo === 'falta') { existente.classificacaoFalta = classificacaoFalta; existente.diaInteiro = diaInteiro; existente.horaInicio = horaInicio; existente.horaFim = horaFim; }
                     if (anexoData) existente.anexo = anexoData;
-                    // Só reabre para aprovação se quem editou não for admin/sub-admin (a alteração precisa de novo aval).
-                    if (usuarioLogado?.role !== 'admin' && usuarioLogado?.role !== 'subadmin') existente.status = 'pendente_aprov';
+                    // Uma alteração de férias feita por qualquer não-Admin exige nova aprovação.
+                    if (usuarioLogado?.role !== 'admin' && (existente.tipo === 'ferias' || usuarioLogado?.role !== 'subadmin')) existente.status = 'pendente_aprov';
                     Promise.resolve(guardarDados(dados)).then(()=>{
                         fecharModalPedido();renderizarTudo();alert('✅ Pedido atualizado.');
                     }).catch(err=>{Object.assign(existente,anterior);console.error('Falha ao atualizar pedido:',err);renderizarTudo();alert('Não foi possível guardar a alteração. Tenta novamente.');});
@@ -34475,10 +34485,8 @@ window._relPrefill = function(msg){
                     horaInicio: horaInicio,
                     horaFim: horaFim,
                     anexo: anexoData,
-                    // Admin/sub-admin têm autoridade para marcar diretamente, sem passar por
-                    // aprovação de ninguém — só um pedido feito pelo próprio funcionário é que
-                    // fica pendente à espera de aprovação.
-                    status: ehGestor ? 'aprovado' : 'pendente_aprov',
+                    // Apenas o Admin aprova férias; Sub-admin continua a registar faltas diretamente.
+                    status: (usuarioLogado.role === 'admin' || (ehGestor && pedidoTipo === 'falta')) ? 'aprovado' : 'pendente_aprov',
                     dataCriacao: new Date().toISOString(),
                     criadoPor: usuarioLogado.id
                 };
@@ -34500,7 +34508,7 @@ window._relPrefill = function(msg){
                 guardarDados(dados).then(() => {
                     fecharModalPedido();
                     renderizarTudo();
-                    alert(ehGestor ? 'Registo guardado e aprovado.' : 'Pedido enviado com sucesso! Aguarde aprovação.');
+                    alert(pedido.status === 'aprovado' ? 'Registo guardado e aprovado.' : (pedido.tipo === 'ferias' ? 'Pedido enviado com sucesso! Aguarda aprovação do Admin.' : 'Pedido enviado com sucesso! Aguarde aprovação.'));
                 }).catch(err => {
                     console.error('Falha ao gravar pedido de férias/falta:', err);
                     const idx = dados.pedidos.indexOf(pedido);
@@ -34544,8 +34552,8 @@ window._relPrefill = function(msg){
         }
         let _pedidoAAprovarId = null;
         function aprovarPedido(id) {
-            const pedido = dados.pedidos?.find(p => p.id === id);
-            if (!pedido) return;
+            const pedido = dados.pedidos?.find(p => p.id === id && p.adminId === _tenantId());
+            if (!_pedidoPodeDecidir(pedido)) { alert('Não tens autorização para decidir este pedido. As férias só podem ser autorizadas pelo Admin da empresa.'); return; }
             const oss = _osDoPedido(pedido);
             if (oss.length) {
                 const lista = oss.sort((a, b) => ((a.data || '') + (a.hora || '')).localeCompare((b.data || '') + (b.hora || ''))).map(s => '• ' + s.data + (s.hora ? ' ' + s.hora : '') + ' — ' + (obterDescricaoOS(s.id) || s.descricao || 'OS')).join('\n');
@@ -34570,12 +34578,13 @@ window._relPrefill = function(msg){
             const id = _pedidoAAprovarId;
             if (!id) return;
             const pedido = dados.pedidos?.find(p => p.id === id);
-            if (!pedido) { _fecharModalClassifFalta(); return; }
+            if (!pedido || pedido.tipo !== 'falta' || !_pedidoPodeDecidir(pedido)) { _fecharModalClassifFalta(); return; }
             pedido.classificacaoFalta = document.getElementById('classif_falta_tipo').value;
             const fileInput = document.getElementById('classif_falta_anexo');
             if (fileInput && fileInput.files && fileInput.files[0]) {
                 const reader = new FileReader();
                 reader.onload = function (ev) {
+                    if (!_pedidoPodeDecidir(pedido)) { _fecharModalClassifFalta(); return; }
                     pedido.anexoAdmin = ev.target.result;
                     document.getElementById('modalClassifFaltaOverlay').style.display = 'none';
                     _finalizarAprovacaoPedido(id);
@@ -34589,8 +34598,8 @@ window._relPrefill = function(msg){
             _pedidoAAprovarId = null;
         }
         function _finalizarAprovacaoPedido(id) {
-            const pedido = dados.pedidos?.find(p => p.id === id);
-            if (!pedido) return;
+            const pedido = dados.pedidos?.find(p => p.id === id && p.adminId === _tenantId());
+            if (!_pedidoPodeDecidir(pedido)) { alert('Não tens autorização para decidir este pedido. As férias só podem ser autorizadas pelo Admin da empresa.'); return; }
             pedido.status = 'aprovado_ped';
             guardarDados(dados);
             registarAuditoria('aprovar', 'férias/faltas', id, obterNomeFuncionario(pedido.funcionarioId));
@@ -34599,8 +34608,8 @@ window._relPrefill = function(msg){
         }
 
         function rejeitarPedido(id) {
-            const pedido = dados.pedidos?.find(p => p.id === id);
-            if (!pedido) return;
+            const pedido = dados.pedidos?.find(p => p.id === id && p.adminId === _tenantId());
+            if (!_pedidoPodeDecidir(pedido)) { alert('Não tens autorização para decidir este pedido. As férias só podem ser autorizadas pelo Admin da empresa.'); return; }
             pedido.status = 'rejeitado';
             guardarDados(dados);
             registarAuditoria('rejeitar', 'férias/faltas', id, obterNomeFuncionario(pedido.funcionarioId));
