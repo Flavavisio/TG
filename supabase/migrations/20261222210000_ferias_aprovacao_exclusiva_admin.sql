@@ -57,7 +57,6 @@ begin
 end
 $function$;
 
-drop trigger if exists tg_proteger_aprovacao_ferias on public.pedidos;
-create trigger tg_proteger_aprovacao_ferias
+create or replace trigger tg_proteger_aprovacao_ferias
 after insert or update or delete on public.pedidos
 for each row execute function public.tg_proteger_aprovacao_ferias();
