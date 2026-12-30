@@ -52,13 +52,29 @@ let map;
 const newMap=()=>window.makeFTMap?.(()=>dialog.open&&allowed()&&owner===(usuarioLogado.adminId||usuarioLogado.id));
 let mode='all',query='',rows=[],owner;
 function button(action,label,i=''){return '<button type="button" data-ft="'+action+'" data-i="'+i+'">'+escape(label)+'</button>'}
+const flame='<svg class="ft-flame" viewBox="0 0 64 72" aria-hidden="true"><defs><linearGradient id="ft-heat" x2="0" y2="1"><stop stop-color="#ffac32"/><stop offset=".54" stop-color="#ff531e"/><stop offset="1" stop-color="#ef2329"/></linearGradient></defs><path fill="url(#ft-heat)" d="M25 1C36 7 47 20 44 34Q50 31 51 21C70 43 58 68 33 70C10 72-4 49 12 27Q11 38 18 40C13 26 33 21 25 1Z"/><path fill="#ffca55" d="M31 70C13 65 15 50 24 41Q23 50 28 51Q36 42 32 30C53 47 48 66 31 70Z"/><path fill="#fff3cd" d="M32 70Q20 65 32 52Q43 64 32 70Z"/></svg>';
+const symbols={
+ all:'<path d="M10 8V5h4v3m-6 4a4 4 0 0 1 4-4h1a4 4 0 0 1 4 4v9H8zM8 13h9M8 18h9M13 5l5-3m-4 3 5 1M10 6C5 6 4 9 4 14m-1 0h2v4H3z"/>',
+ due:'<circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/>',
+ late:'<path d="M10.3 4a2 2 0 0 1 3.4 0l8 14a2 2 0 0 1-1.7 3H4a2 2 0 0 1-1.7-3zM12 9v5m0 3v.2"/>',
+ free:'<path d="M12 21H5V3h10l4 4v5M14 3v5h5M8 12h5m-5 4h3m5 0 5 5m0-5-5 5"/>',
+ reports:'<path d="M8 5H5v16h14V5h-3M9 3h6v4H9zM8 14l3 3 5-6"/>',
+ search:'<circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/>'
+};
+const icon=k=>'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">'+symbols[k]+'</svg>';
 function render(){
  if(!allowed()||owner!==(usuarioLogado.adminId||usuarioLogado.id)){dialog.close();return}
  rows=collect();
  if(mode==='all')map?.prepare(rows,owner);
  const count=fn=>new Set(rows.filter(fn).map(r=>r.e.id)).size;
  const cards=[['all','Equipamentos',count(()=>true)],['due','A vencer',count(r=>r.state.chave==='a_vencer')],['late','Em atraso',count(r=>r.state.chave==='vencido')],['free','Sem contrato',count(r=>!r.c)],['reports','Relatórios SCIE',allReports().length]];
- dialog.innerHTML='<header><div><small>TOTAL GEST / MANUTENÇÃO</small><h2>FireTrack · SCIE</h2></div>'+button('close','Fechar')+'</header><div class="ft-cards">'+cards.map(([k,t,n])=>'<button type="button" data-ft="'+k+'" aria-pressed="'+(mode===k)+'">'+t+'<strong>'+n+'</strong></button>').join('')+'</div><input aria-label="Pesquisar FireTrack" placeholder="Cliente, instalação, equipamento, contrato ou relatório" value="'+escape(query)+'">'+(mode==='all'&&map?'<section class="ft-map"></section>':'')+'<div class="ft-results"></div>';
+ dialog.innerHTML='<header class="ft-brand">'+flame+
+  '<div><h2>FireTrack <span>SCIE</span></h2><small>Segurança contra incêndios em edifícios</small></div>'+
+  button('close','Fechar')+'</header><div class="ft-cards">'+
+  cards.map(([k,t,n])=>'<button type="button" data-ft="'+k+'" aria-pressed="'+(mode===k)+'">'+
+   icon(k)+'<span>'+t+'<strong>'+n+'</strong></span></button>').join('')+
+  '</div><label class="ft-search">'+icon('search')+'<input aria-label="Pesquisar FireTrack" placeholder="Pesquisar no FireTrack" title="Cliente, instalação, equipamento, contrato ou relatório" value="'+escape(query)+'"></label>'+
+  (mode==='all'&&map?'<section class="ft-map"></section>':'')+'<div class="ft-results"></div>';
  dialog.querySelector('input').oninput=e=>{query=e.target.value;list()};list()
 }
 function allReports(){
