@@ -14,7 +14,21 @@ test('quarterly plan produces all occurrences in current annual window, never an
  assert.deepEqual(Array.from(rows,r=>r.date),['2026-01-15','2026-04-15','2026-07-15','2026-10-15']);
  assert(rows.every(r=>r.osId===null));
 });
-test('no periodicity does not generate speculative future visits',()=>{const x=context([],[{data:'2026-01-01',plan:{id:'x'},localId:'l'}]);assert.equal(x.build(ct,2026).length,0);});
+test('one explicit visit without an interval, no speculative future visits',()=>{
+ for(const periodicidade of [undefined,'','desconhecida']){
+  const x=context([],[{data:'2026-01-01',plan:{id:'x',periodicidade},localId:'l'}]);
+  x.avancarPeriodicidade=()=>assert.fail('Unexpected recurrence');
+  const rows=x.build(ct,2026);
+  assert.deepEqual(Array.from(rows,r=>r.date),['2026-01-01']);
+  assert.equal(rows[0].type,'atraso');assert.equal(rows[0].osId,null);
+  assert.match(rows[0].label,/Rever periodicidade/);
+  assert.equal(x.build(ct,2027).length,0);
+ }
+});
+test('ignore absent or impossible dates without an interval',()=>{
+ const x=context([],[null,'','2026-02-30','2026-13-01'].map(data=>({data,plan:{id:'x'}})));
+ assert.equal(x.build(ct,2026).length,0);
+});
 test('deduplicate completed maintenance registers per original OS and scope by company',()=>{
  const rows=[{id:'a',adminId:'a',contratoId:'1',servicoId:'os',dataRealizacao:'2026-02-10'},{id:'b',adminId:'a',contratoId:'1',servicoId:'os',dataRealizacao:'2026-02-10'},{id:'c',adminId:'b',contratoId:'1',servicoId:'other',dataRealizacao:'2026-02-10'}];
  const x=context(rows,[]);assert.equal(x.build(ct,2026).length,1);

@@ -313,3 +313,15 @@ test('assistance references and selection follow installation changes without ch
   assert.equal(w.c.localId,'l');assert(!w.saved);
  }finally{w.close();}
 });
+
+test('undated plan never inherits an annual interval, explicit date remains visible once',()=>{
+ const w=setup();try{
+ const plan=w.c.gestaoManutencao.plano[0];delete plan.periodicidade;
+ const rows=()=>w.TGContractMaintenance.schedule(w.c).filter(row=>row.plan.id===plan.id);
+ assert.ok(rows().length);assert(rows().every(row=>row.data===null));
+ plan.proximaData='2026-10-25';
+ assert(rows().every(row=>row.data==='2026-10-25'));
+ const visits=w.TGContractMaintenance.annualCalendar(w.c,2026).filter(row=>row.key.includes(':cctv-plan:'));
+ assert.equal(visits.length,rows().length);assert(visits.every(v=>v.date==='2026-10-25'));
+ }finally{w.close()}
+});

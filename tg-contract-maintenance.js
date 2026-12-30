@@ -213,6 +213,10 @@
             const eq=_contratoEquipamentos(c,l.id);
             return plans(c).filter(p=>eq.some(e=>covers(p,e))).map(p=>{
                 const regs=(dados.registosManutencao || []).filter(r=>r.adminId===c.adminId && r.contratoId===c.id && recordLocation(r,c)===(l.id || '') && r.dataRealizacao && (Array.isArray(r.sistemasIds)?(r.sistemasIds.includes(p.id) || (p.origemSistemaId && r.sistemasIds.includes(p.origemSistemaId))):true)).sort((a,b)=>b.dataRealizacao.localeCompare(a.dataRealizacao));
+                // No implicit annual fallback for plans without a valid interval.
+                if(!['semanal','quinzenal','mensal','trimestral','semestral','anual'].includes(p.periodicidade)){
+                    return {localId:l.id,localNome:l.nome,plan:p,data:p.proximaData || null};
+                }
                 const advanced=regs[0]?avancarPeriodicidade(regs[0].dataRealizacao,p.periodicidade):null;
                 return {localId:l.id,localNome:l.nome,plan:p,data:advanced && (!p.proximaData || advanced>p.proximaData)?advanced:p.proximaData || advanced || avancarPeriodicidade(c.dataInicio,p.periodicidade)};
             });
@@ -380,9 +384,13 @@
         // Project future occurrences only for equipment with an explicit, valid periodicity.
         // These are indicative and NEVER create duplicate work orders.
         for(const row of schedule(c)){
-            if(!row.data || !row.plan?.periodicidade)continue;
+            if(!row.data || !row.plan)continue;
+            const recurring=['semanal','quinzenal','mensal','trimestral','semestral','anual'].includes(row.plan.periodicidade);
             let current=String(row.data).slice(0,10),iterations=0;
             if(!/^\d{4}-\d{2}-\d{2}$/.test(current))continue;
+            const stamp=Date.parse(current+'T12:00:00Z');
+            if(!Number.isFinite(stamp)||new Date(stamp).toISOString().slice(0,10)!==current)continue;
+            if(!recurring && (current<first || current>last))continue;
             while(current<first && iterations++<500){
                 const next=avancarPeriodicidade(current,row.plan.periodicidade);
                 if(!next || next<=current)break;current=next;
@@ -403,9 +411,10 @@
                         return Number.isFinite(actualDay) && Math.abs(actualDay-plannedDay)<=14*86400000;
                     });
                     if(!alreadyDone)events.push({date:current,type:current<getDataHoje()?'atraso':'previsto',
-                    label:planLabel(row.plan)+' — '+(row.localNome||'Instalação'),osId:null,
+                    label:planLabel(row.plan)+' — '+(row.localNome||'Instalação')+(recurring?'':' · Rever periodicidade'),osId:null,
                     key:'plan:'+c.id+':'+(row.localId||'')+':'+row.plan.id+':'+current});
                 }
+                if(!recurring)break;
                 const next=avancarPeriodicidade(current,row.plan.periodicidade);
                 if(!next || next<=current)break;current=next;
             }
