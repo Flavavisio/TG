@@ -1,8 +1,11 @@
 /* FireTrack — a carteira e os prazos pertencem à Total Gest. Sem persistência paralela. */
 (()=>{
 'use strict';
-const codes=new Set(['REX','RBI','RSI','RCM','RIE','RCP','RDI','TRSI','TRSM']);
-const isFire=e=>codes.has(e.fichaTecnica?.relatorioEspecialidade)||['incendio','extintores'].includes(e.tipo);
+const codes=new Set(['REX','RBI','RSI','RCM','RIE','RCP','TRSI','TRSM']);
+const isFire=e=>{
+ const code=e.fichaTecnica?.relatorioEspecialidade;
+ return code!=='RDI'&&(codes.has(code)||['incendio','extintores'].includes(e.tipo))
+};
 const allowed=()=>window.TGFireAccess?.allowed()===true;
 const manage=()=>['admin','subadmin'].includes(usuarioLogado?.role)&&moduloContratosAtivo(adminAtual());
 const escape=v=>String(v??'').replace(/[&<>"']/g,x=>'&#'+x.charCodeAt(0)+';');
@@ -110,11 +113,24 @@ function refresh(){
  if(dialog.open)render()
 }
 document.addEventListener('tg:interface-updated',refresh);
+// O menu lateral continua disponível quando o FireTrack ocupa a área de trabalho.
+dialog.setAttribute('aria-label','FireTrack · SCIE');
+let opening=0;
+document.addEventListener('click',e=>{
+ if(!e.target.closest('#tgSidebar')||e.target.closest('[data-firetrack],#tgSidebarToggle,[data-grupo-btn],.nx-side-search'))return;
+ if(e.target.closest('button,a,[data-secao]')){
+  opening++;
+  if(dialog.open)dialog.close()
+ }
+},true);
+document.addEventListener('keydown',e=>{
+ if(dialog.open&&e.key==='Escape'&&!e.defaultPrevented&&!document.querySelector('dialog:modal'))dialog.close()
+});
 let assets;
 function loadMap(){
  if(window.makeFTMap)return Promise.resolve();
  if(!assets)assets=Promise.all(['tg-geo.js','tg-firetrack-map.js'].map(src=>new Promise((resolve,reject)=>{
-  const script=document.createElement('script');script.async=false;script.src=src+'?v=1';
+  const script=document.createElement('script');script.async=false;script.src=src+'?v=2';
   script.onload=resolve;script.onerror=reject;document.head.append(script)
  }))).catch(err=>{assets=null;throw err});
  return assets
@@ -125,11 +141,11 @@ document.addEventListener('tg:firetrack-access',()=>{
 document.addEventListener('click',async e=>{
  const button=e.target.closest('[data-firetrack]');
  if(!button||!allowed()||dialog.open)return;
- const actor=usuarioLogado.id,tenant=usuarioLogado.adminId||actor;
+ const request=++opening,actor=usuarioLogado.id,tenant=usuarioLogado.adminId||actor;
  if(button.closest('#tgSidebarNav'))_fecharSidebarMobile();
  const [ok,loaded]=await Promise.all([TGFireAccess.refresh(true),loadMap().then(()=>true,()=>false)]);
- if(!ok||!allowed()||actor!==usuarioLogado.id||tenant!==(usuarioLogado.adminId||usuarioLogado.id)||dialog.open)return;
- owner=tenant;mode='all';query='';map=newMap();render();dialog.showModal();dialog.scrollTop=0;
+ if(request!==opening||!ok||!allowed()||actor!==usuarioLogado.id||tenant!==(usuarioLogado.adminId||usuarioLogado.id)||dialog.open)return;
+ owner=tenant;mode='all';query='';map=newMap();render();dialog.show();dialog.scrollTop=0;
  if(!loaded)alert('O mapa não carregou. Podes consultar a lista e voltar a abrir o FireTrack.');
 });
 window.TGFireTrack={collect,refresh};refresh()

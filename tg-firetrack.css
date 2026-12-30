@@ -1,5 +1,13 @@
-#tg-firetrack{margin:auto;width:min(1140px,96vw);height:90dvh;padding:24px;border:0;border-radius:16px;background:#f5f7fb;color:#14243c;overflow:auto;font:14px/1.5 system-ui}
-#tg-firetrack::backdrop{background:#07162bc4}
+#tg-firetrack{position:fixed;inset:0;z-index:9900;margin:0;box-sizing:border-box;width:auto;height:auto;max-width:none;max-height:none;overscroll-behavior:contain;padding:24px;border:0;border-radius:0;--ft-map-height:clamp(440px,52dvh,780px);background:#f5f7fb;color:#14243c;overflow:auto;font:14px/1.5 system-ui}
+@media(min-width:901px){
+ body.com-sidebar #tg-firetrack{left:248px;transition:left .2s ease}
+ body.com-sidebar.tg-nexus #tg-firetrack{left:228px}
+ body.com-sidebar.tg-sidebar-collapsed #tg-firetrack{left:72px}
+}
+html:has(#tg-firetrack[open]),body:has(#tg-firetrack[open]){overflow:hidden}
+body:has(#tg-firetrack[open]) #tgSidebarNav [data-firetrack]{background:#be3027;color:white}
+body:has(#tg-firetrack[open]) #tgSidebarNav [data-firetrack] i{color:white!important}
+@media(max-width:900px){#tg-firetrack{padding-top:max(12px,env(safe-area-inset-top));padding-bottom:max(12px,env(safe-area-inset-bottom))}}
 #tg-firetrack :is(header,article,.ft-cards){display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 #tg-firetrack header{margin-bottom:20px}
 #tg-firetrack h2{color:#172845;font-size:26px;margin:0}
@@ -12,11 +20,11 @@
 #tg-firetrack article>div:first-child{flex:1;min-width:200px;overflow-wrap:anywhere}
 #tg-firetrack p{color:#56667c;margin:4px 0}
 #tg-firetrack .ft-vencido{color:#be3027}#tg-firetrack .ft-a_vencer{color:#a96006}#tg-firetrack .ft-em_dia{color:#077854}
-@media(max-width:640px){#tg-firetrack{padding:12px}#tg-firetrack .ft-cards{gap:4px}#tg-firetrack button{font-size:13px}}
+@media(max-width:640px){#tg-firetrack{padding-inline:12px}#tg-firetrack .ft-cards{gap:4px}#tg-firetrack button{font-size:13px}}
 #tg-firetrack .ft-map{display:grid;grid-template-columns:45% 1fr;gap:24px;padding:16px;background:white;border:1px solid #dfe6ef;border-radius:16px;margin-bottom:16px}
 #tg-firetrack .ft-chart{position:relative;background:#f3f7fb;border-radius:12px;display:grid;place-items:center}
 #tg-firetrack .ft-chart small{position:absolute;left:8px;bottom:5px;font-size:10px;color:#586c84}
-#tg-firetrack .ft-map svg{display:block;width:100%;height:auto;max-height:440px}
+#tg-firetrack .ft-map svg{display:block;width:100%;height:auto;max-height:var(--ft-map-height)}
 #tg-firetrack .ft-map svg [data-zone]{cursor:pointer}
 #tg-firetrack .ft-map svg [data-zone]:hover{fill:#8fb4e6}
 #tg-firetrack .ft-map text{font:700 12px system-ui;paint-order:stroke;stroke:white;stroke-width:3px;fill:#162f50;text-anchor:middle;pointer-events:none}
@@ -43,7 +51,7 @@
 #tg-firetrack .ft-download small{flex-basis:100%;color:#52657b}
 @media(max-width:740px){#tg-firetrack .ft-download :is(select,input,button){width:100%;font-size:16px}}
 #tg-firetrack .ft-chart{min-width:0;display:flex;flex-direction:column;justify-content:center;align-items:stretch;overflow:hidden;padding-bottom:18px}
-#tg-firetrack .ft-pan{width:100%;overflow:auto;max-height:440px;overscroll-behavior:contain}
+#tg-firetrack .ft-pan{width:100%;overflow:auto;max-height:var(--ft-map-height);overscroll-behavior:contain}
 #tg-firetrack .ft-pan svg{max-width:none;display:block}
 #tg-firetrack .ft-map text.ft-label{pointer-events:visiblePainted;cursor:pointer;font-size:12px}
 #tg-firetrack .ft-map text.ft-label:hover{fill:#b8271d}
