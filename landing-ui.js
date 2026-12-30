@@ -25,7 +25,47 @@
   });
   document.addEventListener('click', e => { if (!e.target.closest('.nav')) closeMenu(); });
   const preview = document.getElementById('tg-platform-preview');
-  root.querySelector('[data-tg-preview]').addEventListener('click', () => preview.showModal());
+  const screens = [
+    ['ordens', 'Ordens de serviço', 'Consulte os trabalhos pendentes e atribua cada serviço a um técnico.'],
+    ['tecnico', 'O meu dia', 'No telemóvel, o técnico vê a morada e inicia a intervenção.'],
+    ['painel', 'Painel inicial', 'Acompanhe a agenda, os contratos e os alertas da equipa.'],
+    ['scie', 'FireTrack · SCIE', 'Veja as manutenções por zona e por prazo. Extra com ativação a partir do Pack Pro.']
+  ];
+  let current = 0;
+  const viewer = preview.querySelector(".tg-viewer");
+  const zoom = preview.querySelector(".tg-zoom");
+  function setZoom(active) {
+    viewer.classList.toggle("expanded", active);
+    zoom.setAttribute("aria-pressed", String(active));
+    zoom.textContent = active ? "Ver imagem completa" : "Ampliar imagem";
+    viewer.scrollTo(0, 0);
+  }
+  zoom.addEventListener("click", () => setZoom(!viewer.classList.contains("expanded")));
+  function showScreen(index) {
+    current = (index + screens.length) % screens.length;
+    const [file, title, caption] = screens[current];
+    const image = preview.querySelector('.tg-viewer img');
+    image.alt = title;
+    image.src = 'assets/app/' + file + '.webp';
+    preview.querySelector('#tg-preview-title').textContent = (current + 1) + ' / ' + screens.length + ' · ' + title;
+    preview.querySelector('.tg-controls span').textContent = caption;
+    setZoom(false);
+  }
+  root.querySelectorAll('[data-tg-preview], [data-shot]').forEach(button => {
+    button.addEventListener('click', () => {
+      showScreen(Number(button.dataset.shot || 0));
+      preview.showModal();
+    });
+  });
+  preview.querySelectorAll('[data-step]').forEach(button => {
+    button.addEventListener('click', () => showScreen(current + Number(button.dataset.step)));
+  });
+  preview.addEventListener('keydown', event => {
+    if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+      event.preventDefault();
+      showScreen(current + (event.key === 'ArrowLeft' ? -1 : 1));
+    }
+  });
   root.querySelector('[data-tg-preview-close]').addEventListener('click', () => preview.close());
   preview.addEventListener('click', e => { if (e.target === preview) { const b=preview.getBoundingClientRect(); if(e.clientX<b.left||e.clientX>b.right||e.clientY<b.top||e.clientY>b.bottom)preview.close(); } });
 
