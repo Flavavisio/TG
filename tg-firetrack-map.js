@@ -286,7 +286,7 @@ window.makeFTMap=(allowedNow)=>{
   function scale(){
    const svg=pan.querySelector('svg');
    svg.style.width=zoom*100+'%';
-   svg.style.maxHeight=zoom===1?'440px':'none'
+   svg.style.maxHeight=zoom===1?'var(--ft-map-height)':'none'
   }
   scale();
   if(previous&&zoom>1)pan.scrollTo(...offset);
