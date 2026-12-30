@@ -230,9 +230,10 @@
         const lunchPending=isOnLunch();
         // Production policy: one lunch break per working day, unlike temporary TesteTG mode.
         const lunchBar=hasGeneralRecord&&(lunchPending||general&&!lunchTaken)?`<div class="tgt-clock tgt-lunch"><span>${icon('utensils')}<span><strong>Pausa para almoço</strong><small>${lunchPending?'Em almoço':'A pausa não conta como tempo em serviço'}</small></span></span>${button(lunchPending?'Regresso de almoço':'Sair para almoço','lunch')}</div>`:'';
+        const fire=u()?.role==='encarregado'&&window.TGFireAccess?.allowed()?'<button type="button" class="btn btn-outline" data-firetrack>FireTrack · SCIE</button>':'';
         const team=u()?.role==='encarregado' && window.TGSupervisorHome ? `<details class="tgt-team"><summary>${icon('users')} A minha equipa</summary>${TGSupervisorHome.html(tenant(),today())}</details>`:'';
 
-        const html=`<div class="tgt-home"><header class="tgt-day-head"><p class="tgt-eyebrow">ÁREA DO TÉCNICO</p><h2>O meu dia</h2><p>Hoje · ${esc(day)}</p>${avatarHTML()}</header>${attendance()?`<div class="tgt-clock"><span>${icon('fingerprint')}<span><strong>Ponto de hoje</strong><small>${general?'Entrada às '+esc(general.entrada):'Sem entrada registada'}</small></span></span>${general?button('Dar saída','clock'):button('Dar entrada','clock')}${general?button('Ver ponto','point'):''}</div>${lunchBar}`:''}${focusHTML(focus)}${recordsHTML()}${todayListHTML(available)}${draftsHTML(list)}${team}</div>`;
+        const html=`<div class="tgt-home"><header class="tgt-day-head"><p class="tgt-eyebrow">ÁREA DO TÉCNICO</p><h2>O meu dia</h2><p>Hoje · ${esc(day)}</p>${avatarHTML()}</header>${fire}${attendance()?`<div class="tgt-clock"><span>${icon('fingerprint')}<span><strong>Ponto de hoje</strong><small>${general?'Entrada às '+esc(general.entrada):'Sem entrada registada'}</small></span></span>${general?button('Dar saída','clock'):button('Dar entrada','clock')}${general?button('Ver ponto','point'):''}</div>${lunchBar}`:''}${focusHTML(focus)}${recordsHTML()}${todayListHTML(available)}${draftsHTML(list)}${team}</div>`;
         const finalHTML=oldSession?html.replace('</header>','</header>'+button('Entrada anterior por encerrar · Abrir Trabalhos','jobs')):html;
         if(dia.dataset.tgtHtml!==finalHTML || dia.firstElementChild!==homeRoot){dia.innerHTML=finalHTML;dia.dataset.tgtHtml=finalHTML;}
         homeRoot=dia.firstElementChild;
@@ -817,6 +818,7 @@
     document.addEventListener('error', event => {
         if (event.target.matches?.('img[data-tgt-avatar]')) event.target.hidden = true;
     }, true);
+    document.addEventListener('tg:firetrack-access',()=>{if(enabled()&&u()?.role==='encarregado'&&view==='home')renderHome()});
     document.addEventListener('tg:interface-updated',refresh);
     const pointSummarySection=$('secao-ponto');
     if(pointSummarySection)new MutationObserver(updatePointSummaryActions).observe(pointSummarySection,{childList:true,subtree:true});

@@ -1,0 +1,52 @@
+#tg-firetrack{margin:auto;width:min(1140px,96vw);height:90dvh;padding:24px;border:0;border-radius:16px;background:#f5f7fb;color:#14243c;overflow:auto;font:14px/1.5 system-ui}
+#tg-firetrack::backdrop{background:#07162bc4}
+#tg-firetrack :is(header,article,.ft-cards){display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+#tg-firetrack header{margin-bottom:20px}
+#tg-firetrack h2{color:#172845;font-size:26px;margin:0}
+#tg-firetrack button{cursor:pointer;color:#1c3659;border:1px solid #dfe5ec;background:white;padding:9px 13px;border-radius:9px;font-weight:600;margin:2px}
+#tg-firetrack button:hover,#tg-firetrack button[aria-pressed=true]{background:#be3027;color:white}
+#tg-firetrack .ft-cards button{flex:1;min-width:120px;text-align:left;padding:15px}
+#tg-firetrack .ft-cards strong{display:block;font-size:26px}
+#tg-firetrack input{width:100%;margin:16px 0;padding:12px;border:1px solid #d7dfea;border-radius:9px;box-sizing:border-box}
+#tg-firetrack article{background:white;border-radius:10px;padding:15px;margin-bottom:8px;border:1px solid #e6eaf0}
+#tg-firetrack article>div:first-child{flex:1;min-width:200px;overflow-wrap:anywhere}
+#tg-firetrack p{color:#56667c;margin:4px 0}
+#tg-firetrack .ft-vencido{color:#be3027}#tg-firetrack .ft-a_vencer{color:#a96006}#tg-firetrack .ft-em_dia{color:#077854}
+@media(max-width:640px){#tg-firetrack{padding:12px}#tg-firetrack .ft-cards{gap:4px}#tg-firetrack button{font-size:13px}}
+#tg-firetrack .ft-map{display:grid;grid-template-columns:45% 1fr;gap:24px;padding:16px;background:white;border:1px solid #dfe6ef;border-radius:16px;margin-bottom:16px}
+#tg-firetrack .ft-chart{position:relative;background:#f3f7fb;border-radius:12px;display:grid;place-items:center}
+#tg-firetrack .ft-chart small{position:absolute;left:8px;bottom:5px;font-size:10px;color:#586c84}
+#tg-firetrack .ft-map svg{display:block;width:100%;height:auto;max-height:440px}
+#tg-firetrack .ft-map svg [data-zone]{cursor:pointer}
+#tg-firetrack .ft-map svg [data-zone]:hover{fill:#8fb4e6}
+#tg-firetrack .ft-map text{font:700 12px system-ui;paint-order:stroke;stroke:white;stroke-width:3px;fill:#162f50;text-anchor:middle;pointer-events:none}
+#tg-firetrack .ft-side{align-self:center;min-width:0}
+#tg-firetrack .ft-side small{letter-spacing:1.6px;font-weight:700;color:#667993}
+#tg-firetrack .ft-side h3{margin:2px 0 8px;font-size:23px}
+#tg-firetrack .ft-side select{padding:9px;border-radius:8px;color:#183558;background:white;border:1px solid #ccd7e4;font:14px system-ui;max-width:100%;margin:3px 4px 3px 0}
+#tg-firetrack .ft-side i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px}
+#tg-firetrack .ft-side button{padding:8px 10px}
+#tg-firetrack .ft-side button:is(:hover,[aria-pressed=true]){background:#193657;color:white}
+#tg-firetrack .ft-chips,#tg-firetrack .ft-zones{margin:7px 0}
+#tg-firetrack .ft-zones{max-height:120px;overflow:auto}
+@media(max-width:740px){#tg-firetrack .ft-map{grid-template-columns:100%;padding:8px;gap:12px}#tg-firetrack .ft-map text{font-size:13px}#tg-firetrack .ft-side select{font-size:16px}}
+#tg-firetrack .ft-side h4{margin:10px 0 0;font-size:16px}
+#tg-firetrack .ft-side [data-favorite],#tg-firetrack .ft-side [data-home]{border-color:#e4b450}
+#tg-firetrack .ft-side [data-favorite][aria-pressed=true]{background:#fff2ce;color:#764600}
+#tg-firetrack .ft-download{grid-column:1/-1;display:flex;align-items:center;gap:10px;flex-wrap:wrap;border-top:1px solid #dfe6ef;padding:14px 0 0;text-align:left}
+#tg-firetrack .ft-download div{flex:1 1 270px}
+#tg-firetrack .ft-download p{font-size:12px}
+#tg-firetrack .ft-download :is(input,select){background:white;color:#183558;padding:10px;width:auto;min-width:0;max-width:100%;margin:0;border:1px solid #ccd7e4;font:14px system-ui;border-radius:8px}
+#tg-firetrack .ft-download input[hidden]{display:none}
+#tg-firetrack .ft-download button{color:white;background:#155947;padding:11px 16px}
+#tg-firetrack .ft-download button:disabled{background:#e5eaf0;color:#52657b;cursor:default}
+#tg-firetrack .ft-download small{flex-basis:100%;color:#52657b}
+@media(max-width:740px){#tg-firetrack .ft-download :is(select,input,button){width:100%;font-size:16px}}
+#tg-firetrack .ft-chart{min-width:0;display:flex;flex-direction:column;justify-content:center;align-items:stretch;overflow:hidden;padding-bottom:18px}
+#tg-firetrack .ft-pan{width:100%;overflow:auto;max-height:440px;overscroll-behavior:contain}
+#tg-firetrack .ft-pan svg{max-width:none;display:block}
+#tg-firetrack .ft-map text.ft-label{pointer-events:visiblePainted;cursor:pointer;font-size:12px}
+#tg-firetrack .ft-map text.ft-label:hover{fill:#b8271d}
+#tg-firetrack .ft-map-tools{display:flex;justify-content:center;padding:4px;gap:4px}
+#tg-firetrack .ft-map-tools button{min-width:36px;font-size:15px}
+#tg-firetrack .ft-side h3,#tg-firetrack .ft-zones button{overflow-wrap:anywhere;white-space:normal;max-width:100%}

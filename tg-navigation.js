@@ -152,7 +152,7 @@
         if(['admin','subadmin'].includes(user()?.role)){
             const button=document.createElement('button');button.type='button';button.className='btn btn-outline';button.dataset.tgnDashboard='';button.textContent='Dashboard Central';head.append(button);
         }
-        returnToMore=true;mark('more');window.scrollTo({top:0,behavior:'smooth'});
+        fireMenu();returnToMore=true;mark('more');window.scrollTo({top:0,behavior:'smooth'});
     }
     function workMenu() {
         if(!['admin','subadmin'].includes(user()?.role))return _abrirGrupoMobile('operacoes');
@@ -201,7 +201,27 @@
         const items=[['home','fa-sun','O Meu Dia',true],['agenda','fa-calendar-days','Agenda',calendars.some(([id])=>permitted(card(id)))],['work','fa-briefcase','Trabalhos',entries('operacoes').length>0],['alerts','fa-bell','Alertas',true],['more','fa-bars','Mais',true]];
         nav.classList.add('tgn-mobile');nav.innerHTML=items.map(([id,icon,label,enabled])=>`<button type="button" class="menu-inf-item" data-tgn-nav="${id}" ${id==='home'?'id="menuInfHome"':''} ${enabled?'':'disabled'}><i class="fas ${icon}" aria-hidden="true"></i><span>${label}</span></button>`).join('');mark(current);
     }
+    function fireButton(sidebar) {
+        const ft=document.createElement('button');
+        ft.type='button';ft.className=sidebar?'tg-nav-item':'btn btn-outline';ft.dataset.firetrack='';
+        ft.title='FireTrack · SCIE';ft.setAttribute('aria-label','FireTrack');
+        ft.innerHTML='<i class="fas fa-fire" style="color:#f35c41" aria-hidden="true"></i><span>FireTrack</span>';
+        return ft;
+    }
+    function fireMenu(){
+        const nav=$('tgSidebarNav');
+        document.querySelectorAll('#tgSidebarNav [data-firetrack],.tgn-more-title [data-firetrack],#headerExtras [data-firetrack]').forEach(el=>el.remove());
+        if(!window.TGFireAccess?.allowed())return;
+        const flat=[...(nav?.querySelectorAll('.tg-nav-group')||[])].find(el=>el.textContent.trim()==='Comercial');
+        let anchor=nav?.querySelector('[data-grupo-sub="comercial"]')||flat||nav?.querySelector('[data-secao="__inicio"]');
+        if(flat&&anchor===flat)while(anchor.nextElementSibling?.classList.contains('tg-nav-item'))anchor=anchor.nextElementSibling;
+        if(anchor)anchor.after(fireButton(true));
+        document.querySelector('.tgn-more-title')?.append(fireButton(false));
+        if(!window.TGTechnician?.enabled()&&(legacyMobile()||!anchor||!_layoutUsaSidebarShell()))$('headerExtras')?.prepend(fireButton(false));
+    }
+    document.addEventListener('tg:firetrack-access',fireMenu);
     function decorateSidebar() {
+        fireMenu();
         if(legacyMobile())return;
         const nav=$('tgSidebarNav');if(!nav)return;
         nav.querySelectorAll('[data-tgn-settings]').forEach(el=>el.remove());
