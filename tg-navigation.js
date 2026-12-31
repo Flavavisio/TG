@@ -215,11 +215,12 @@
     }
     function fireMenu(){
         const nav=$('tgSidebarNav');
-        document.querySelectorAll(':is(#tgSidebarNav,.tgn-more-title,#headerExtras) :is([data-firetrack],[data-securetrack],[data-renewtrack])').forEach(el=>el.remove());
+        document.querySelectorAll(':is(#tgSidebarNav,.tgn-more-title,#headerExtras) :is([data-firetrack],[data-securetrack],[data-renewtrack],[data-fixtrack])').forEach(el=>el.remove());
         const flat=[...(nav?.querySelectorAll('.tg-nav-group')||[])].find(el=>el.textContent.trim()==='Comercial');
         let anchor=nav?.querySelector('[data-grupo-sub="comercial"]')||flat||nav?.querySelector('[data-secao="__inicio"]');
         if(flat&&anchor===flat)while(anchor.nextElementSibling?.classList.contains('tg-nav-item'))anchor=anchor.nextElementSibling;
         for(const item of [
+            {name:'FixTrack',area:'Não conformidades',icon:'fa-clipboard-check',color:'#ed912c',access:window.TGFixAccess},
             {name:'RenewTrack',area:'Renovações',icon:'fa-calendar-check',color:'#16ad94',access:window.TGRenewAccess},
             {name:'SecureTrack',area:'Segurança eletrónica',icon:'fa-shield-alt',color:'#3095ed',access:window.TGSecureAccess},
             {name:'FireTrack',area:'SCIE',icon:'fa-fire',color:'#f35c41',access:window.TGFireAccess}
@@ -233,6 +234,7 @@
     document.addEventListener('tg:firetrack-access',fireMenu);
     document.addEventListener('tg:securetrack-access',fireMenu);
     document.addEventListener('tg:renewtrack-access',fireMenu);
+    document.addEventListener('tg:fixtrack-access',fireMenu);
     function decorateSidebar() {
         fireMenu();
         if(legacyMobile())return;

@@ -33781,6 +33781,10 @@ window._relPrefill = function(msg){
                     criadoEm: Date.now()
                 };
                 novoRel.campos={...novoRel.campos,...(equipamentoId ? {equipamentoId,equipamentoNome:requisito.equipamentoNome} : {})};
+                try {
+                    const findings = window.TGFixTrack?.extract(tipo, msg.html);
+                    if (findings) novoRel.campos.fixTrack = findings;
+                } catch (error) { console.warn('FixTrack: análise pendente', error); }
                 if (window.TGSatisfaction) novoRel.campos.satisfacaoCliente = window.TGSatisfaction.extract(msg.html || '');
                 dados.relatoriosEspecialidade = dados.relatoriosEspecialidade || [];
                 dados.relatoriosEspecialidade = dados.relatoriosEspecialidade.filter(r => !(r.servicoId === osId && r.tipo === tipo && mesmoEquipamento(r) && r.rascunho));
