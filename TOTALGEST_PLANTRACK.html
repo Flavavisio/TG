@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PlanTrack · Total Gest</title>
+<link rel="stylesheet" href="tg-plantrack.css?v=1">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2" integrity="sha384-7i/4BYWz4Mn+lJfg2HWfEPfZQ7tmFKF3CTSKlXBpxWjNlLjcg+T6smpHG4gLmU1u" crossorigin="anonymous"></script>
+<script defer src="tg-plantrack.js?v=1"></script>
+</head>
+<body>
+<header><div class="brand"><svg viewBox="0 0 40 40" width="38" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"><path d="M3 12 20 3l17 9-17 9zM3 20l17 9 17-9M3 28l17 9 17-9"/></svg><div><small>TOTAL GEST</small><h1>PlanTrack</h1></div></div><a href="login.html" id="back">Voltar à Total Gest ↗</a></header>
+<p id="message" role="status">A verificar o acesso…</p>
+<main hidden>
+<div class="tools">
+<label>Cliente<select id="client"></select></label>
+<label>Instalação<select id="site"></select></label>
+<label>Piso<select id="floor"></select></label>
+<button class="primary" id="add">＋ Nova planta</button>
+</div>
+<div class="layout">
+<section>
+<div class="bar"><strong id="title"></strong><button id="minus" aria-label="Reduzir">−</button><button id="zoom">100%</button><button id="plus" aria-label="Ampliar">＋</button></div>
+<div id="viewport"><p id="empty">Adiciona uma planta para começar.</p><div id="board" hidden><img alt="Planta da instalação" id="image" draggable="false"><div id="pins"></div></div></div>
+<div class="legend"><span class="late">Vencida</span><span class="soon">Até 30 dias</span><span class="ok">Em dia</span><span class="none">Sem data</span><button id="remove" class="danger">Eliminar piso</button></div>
+</section>
+<aside>
+<h2>Equipamentos <small id="count"></small></h2>
+<input type="search" id="search" placeholder="Pesquisar nome, tipo ou série" aria-label="Pesquisar equipamentos">
+<div id="detail"></div>
+<div id="list"></div>
+</aside>
+</div>
+</main>
+<dialog id="modal"><form id="upload">
+<h2>Nova planta</h2>
+<label>Nome do piso<input id="name" required maxlength="80" placeholder="Ex. Piso 0 · Receção"></label>
+<label>Imagem ou PDF até 20 MB<input id="file" type="file" accept="image/jpeg,image/png,image/webp,application/pdf" required></label>
+<label id="pageField" hidden>Página do PDF<input id="page" type="number" min="1" value="1" required></label>
+<p>Será guardada uma imagem do piso escolhido. O ficheiro original fica no teu dispositivo.</p>
+<p id="feedback" role="status"></p>
+<div class="bar"><button id="cancel" type="button">Cancelar</button><button class="primary">Guardar planta</button></div>
+</form></dialog>
+</body></html>

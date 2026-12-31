@@ -271,7 +271,7 @@
                 <span>${formatDate(item.dataCriacao)}${item.valor != null ? ' · ' + moneyFormat.format(item.valor) : ''}</span></li>`
             ).join('')}</ul>` : '<p>Sem movimentos de licença registados.</p>');
         }
-        const modules = [['FireTrack','SCIE',window.TGFireAccess],['SecureTrack','Segurança eletrónica',window.TGSecureAccess],['RenewTrack','Renovações',window.TGRenewAccess],['FixTrack','Não conformidades',window.TGFixAccess]];
+        const modules = [['FireTrack','SCIE',window.TGFireAccess],['SecureTrack','Segurança eletrónica',window.TGSecureAccess],['RenewTrack','Renovações',window.TGRenewAccess],['FixTrack','Não conformidades',window.TGFixAccess],['PlanTrack','Plantas',window.TGPlanAccess]];
         const addons = _addonsAtivosDe(admin).map(addon => addon.label)
             .concat(modules.filter(([, ,api])=>api?.enabled(admin.id)&&api.eligible(admin)).map(([name])=>name)).join(', ');
         const extras = modules.map(([name,area,api])=>{
@@ -511,9 +511,14 @@
                 if (layout === 'novo' && value === companyId) void window.TGRenewAccess?.toggle(byId(value), action === 'renewtrack-on');
                 return;
             case 'fixtrack-reload': void window.TGFixAccess?.refresh(true); return;
+            case 'plantrack-reload': void window.TGPlanAccess?.refresh(true); return;
             case 'fixtrack-on':
             case 'fixtrack-off':
                 if (layout === 'novo' && value === companyId) void window.TGFixAccess?.toggle(byId(value), action === 'fixtrack-on');
+                return;
+            case 'plantrack-on':
+            case 'plantrack-off':
+                if (layout === 'novo' && value === companyId) void window.TGPlanAccess?.toggle(byId(value), action === 'plantrack-on');
                 return;
             case 'license-pack': abrirAlterarPackSuper(value); return;
             case 'license-email':
@@ -531,6 +536,7 @@
     document.addEventListener('tg:securetrack-access', () => { if (layout === 'novo') refresh(); });
     document.addEventListener('tg:renewtrack-access', () => { if (layout === 'novo') refresh(); });
     document.addEventListener('tg:fixtrack-access', () => { if (layout === 'novo') refresh(); });
+    document.addEventListener('tg:plantrack-access', () => { if (layout === 'novo') refresh(); });
     document.addEventListener('tg:interface-updated', refresh);
     let wasOpen = section.classList.contains('active');
     new MutationObserver(() => {
