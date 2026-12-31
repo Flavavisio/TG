@@ -201,7 +201,8 @@
         const avisoDias=number('ct_alerta_dias',true) ?? 30,urgenteDias=number('ct_urgente_dias',true) ?? 7;
         if(urgenteDias>avisoDias)throw Error('O aviso urgente deve ser igual ou inferior à antecedência do aviso.');
         for(const p of plano){const e=(dados.equipamentos || []).find(e=>e.id===p.equipamentoId && e.adminId===draftContract().adminId);if(e)e.fichaTecnica={...e.fichaTecnica,manutencao:{...e.fichaTecnica?.manutencao,periodicidade:p.periodicidade,proximaData:p.proximaData}};}
-        return {...draft,versao:3,plano,servicos:srv,alertas:{...obj(draft.alertas),avisoDias,urgenteDias},comercial:{...obj(draft.comercial),faturacao:read('ct_faturacao'),prazoPagamento:number('ct_pagamento',true),metodo:read('ct_metodo').trim(),renovacao:read('ct_renovacao'),avisoDias:number('ct_aviso',true) ?? 30,notas:read('ct_com_notas').trim()}};
+        const revisions=window.TGRenewTrack?.revision(editing,valor,read('ct_validade'),read('ct_faturacao'));
+        return {...draft,...(revisions?{revisoes:revisions}:{}),versao:3,plano,servicos:srv,alertas:{...obj(draft.alertas),avisoDias,urgenteDias},comercial:{...obj(draft.comercial),faturacao:read('ct_faturacao'),prazoPagamento:number('ct_pagamento',true),metodo:read('ct_metodo').trim(),renovacao:read('ct_renovacao'),avisoDias:number('ct_aviso',true) ?? 30,notas:read('ct_com_notas').trim()}};
     }
     function recordLocation(r,c) {
         if(r.localId != null || Array.isArray(r.sistemasIds))return r.localId || '';

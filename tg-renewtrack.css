@@ -1,0 +1,66 @@
+#tg-renewtrack{position:fixed;inset:0;z-index:9900;margin:0;box-sizing:border-box;width:auto;height:auto;max-width:none;max-height:none;overscroll-behavior:contain;padding:24px;border:0;border-radius:0;background:#f3f6fa;color:#14243c;overflow:auto;font:14px/1.5 system-ui}
+@media(min-width:901px){
+ body.com-sidebar #tg-renewtrack{left:248px}
+ body.com-sidebar.tg-nexus #tg-renewtrack{left:228px}
+ body.com-sidebar.tg-sidebar-collapsed #tg-renewtrack{left:72px}
+}
+html:has(#tg-renewtrack[open]),body:has(#tg-renewtrack[open]){overflow:hidden}
+body:has(#tg-renewtrack[open]) #tgSidebarNav [data-renewtrack]{background:#087567;color:white}
+#tg-renewtrack *{box-sizing:border-box}
+#tg-renewtrack :is(h2,h3,p){margin:0;color:inherit}
+#tg-renewtrack header{display:flex;align-items:center;gap:15px;background:linear-gradient(116deg,#10213b 34%,#164650 71%,#1d6773 71% 75%,#10b799 75% 79%,#087e74 79% 83%,#075450 83%);padding:22px;border-radius:16px;color:#dcf7f5}
+#tg-renewtrack header i{font-size:36px;color:#65f0cd}
+#tg-renewtrack h2{color:white;font-size:28px;letter-spacing:-.7px}
+#tg-renewtrack header button{margin-left:auto;background:#10213980;color:white;border-color:#ffffff60}
+#tg-renewtrack :is(button,input,select,textarea,article,form,aside){border:1px solid #dce5ed;border-radius:10px;background:white;color:#14243c;font:inherit;padding:10px 13px}
+#tg-renewtrack button{cursor:pointer;font-weight:600}
+#tg-renewtrack button:enabled:hover{border-color:#087568;background:#e8faf6;color:#086356}
+#tg-renewtrack input,#tg-renewtrack select,#tg-renewtrack textarea{width:100%;margin:12px 0;font-size:16px}
+#tg-renewtrack textarea{height:150px}
+#tg-renewtrack nav{display:grid;grid-template-columns:repeat(6,1fr);gap:10px;position:static;background:none}
+#tg-renewtrack nav button{text-align:left}
+#tg-renewtrack :is(nav,.rt-money) strong{display:block;font-size:24px;line-height:1.4}
+#tg-renewtrack [data-group=expired]{color:#b8283b}
+#tg-renewtrack button[aria-pressed=true],#tg-renewtrack button[type=submit]{background:#086b60;color:white;border-color:#086b60}
+#tg-renewtrack .rt-body{display:grid;grid-template-columns:minmax(290px,29%) minmax(0,1fr);gap:18px;margin-top:18px;align-items:start}
+#tg-renewtrack aside{padding:16px}
+#tg-renewtrack section{display:block;min-width:0;padding:0;text-align:left;background:none}
+#tg-renewtrack :is(.rt-month,.rt-heading,.rt-actions){display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+#tg-renewtrack :is(.rt-month strong,h3)::first-letter{text-transform:uppercase}
+#tg-renewtrack .rt-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px;margin:14px 0;text-align:center}
+#tg-renewtrack .rt-grid b{color:#5d7087;font-size:12px}
+#tg-renewtrack .rt-grid button{padding:3px 0;min-height:44px;background:#d6f6ed;color:#08594e;border:0}
+#tg-renewtrack .rt-grid button:disabled{background:transparent;color:#607388;cursor:default;opacity:1}
+#tg-renewtrack .rt-grid button[aria-pressed=true]{color:white;background:#09675d}
+#tg-renewtrack em{display:block;font:700 11px system-ui}
+#tg-renewtrack .rt-money{margin-top:16px;padding:14px;color:#115d53;border-radius:12px;background:#e6f6f1;font-size:13px}
+#tg-renewtrack :is(form,article){margin-top:10px;padding:18px;overflow-wrap:anywhere}
+#tg-renewtrack article{display:grid;grid-template-columns:2fr 1fr 1fr;gap:12px}
+#tg-renewtrack article p,#tg-renewtrack summary{color:#52657e;font-size:13px}
+#tg-renewtrack summary{cursor:pointer}
+#tg-renewtrack .rt-actions,#tg-renewtrack details{grid-column:1/-1;justify-content:flex-start}
+#tg-renewtrack article span{font-weight:650}
+#tg-renewtrack .rt-red{color:#ae2339}
+#tg-renewtrack .rt-gold{color:#965300}
+#tg-renewtrack .rt-green{color:#067363}
+#tg-renewtrack label{display:block;margin-top:14px}
+#tg-renewtrack form p{margin:8px 0}
+@media(max-width:1160px){#tg-renewtrack nav{grid-template-columns:repeat(3,1fr)}}
+@media(max-width:980px){
+ #tg-renewtrack{padding:14px}
+ #tg-renewtrack .rt-body{grid-template-columns:100%}
+ #tg-renewtrack header{padding:14px;gap:8px;font-size:12px}
+ #tg-renewtrack h2{font-size:21px}
+ #tg-renewtrack header i{font-size:21px}
+ #tg-renewtrack nav{gap:5px}
+ #tg-renewtrack nav button{font-size:12px;padding:7px}
+ #tg-renewtrack article{grid-template-columns:1fr 1fr}
+ #tg-renewtrack article div:first-child{grid-column:1/-1}
+}
+#tg-renewtrack header,#tg-renewtrack aside{text-align:left}
+#tg-renewtrack header i{min-width:24px}
+@media(max-width:980px){
+ #tg-renewtrack{padding-bottom:calc(120px + env(safe-area-inset-bottom))}
+ #tg-renewtrack .rt-body{display:flex;flex-direction:column;align-items:stretch}
+ #tg-renewtrack .rt-body:has(form) aside{display:none}
+}

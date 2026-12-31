@@ -271,7 +271,7 @@
                 <span>${formatDate(item.dataCriacao)}${item.valor != null ? ' · ' + moneyFormat.format(item.valor) : ''}</span></li>`
             ).join('')}</ul>` : '<p>Sem movimentos de licença registados.</p>');
         }
-        const modules = [['FireTrack','SCIE',window.TGFireAccess],['SecureTrack','Segurança eletrónica',window.TGSecureAccess]];
+        const modules = [['FireTrack','SCIE',window.TGFireAccess],['SecureTrack','Segurança eletrónica',window.TGSecureAccess],['RenewTrack','Renovações',window.TGRenewAccess]];
         const addons = _addonsAtivosDe(admin).map(addon => addon.label)
             .concat(modules.filter(([, ,api])=>api?.enabled(admin.id)&&api.eligible(admin)).map(([name])=>name)).join(', ');
         const extras = modules.map(([name,area,api])=>{
@@ -505,6 +505,11 @@
             case 'securetrack-off':
                 if (layout === 'novo' && value === companyId) void window.TGSecureAccess?.toggle(byId(value), action === 'securetrack-on');
                 return;
+            case 'renewtrack-reload': void window.TGRenewAccess?.refresh(true); return;
+            case 'renewtrack-on':
+            case 'renewtrack-off':
+                if (layout === 'novo' && value === companyId) void window.TGRenewAccess?.toggle(byId(value), action === 'renewtrack-on');
+                return;
             case 'license-pack': abrirAlterarPackSuper(value); return;
             case 'license-email':
             case 'license-access': void manageLicense(action, byId(value)); return;
@@ -519,6 +524,7 @@
 
     document.addEventListener('tg:firetrack-access', () => { if (layout === 'novo') refresh(); });
     document.addEventListener('tg:securetrack-access', () => { if (layout === 'novo') refresh(); });
+    document.addEventListener('tg:renewtrack-access', () => { if (layout === 'novo') refresh(); });
     document.addEventListener('tg:interface-updated', refresh);
     let wasOpen = section.classList.contains('active');
     new MutationObserver(() => {

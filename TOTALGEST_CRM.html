@@ -3592,6 +3592,21 @@
                 _aplicarZoomGuardadoCRM();
                 _atualizarSaudacaoCRM();
                 renderizarTudo();
+                if (window.parent !== window && _ehGestorComercial()) {
+                    try {
+                        const proposal = window.parent.TGRenewTrack?.takeProposal(window,tenantId);
+                        if (proposal && dados.clientes.some(c=>c.id===proposal.client && c.adminId===tenantId)) {
+                            abrirEditorProposta();
+                            document.getElementById('orc_cliente').value=proposal.client;
+                            _orcAoMudarCliente();
+                            document.getElementById('orc_nome').value=proposal.title;
+                            document.getElementById('orc_descricao').value=proposal.detail;
+                            _orcAtual.outrosItens.push({nome:proposal.title,descricao:proposal.period,preco:proposal.amount,quantidade:1});
+                            _orcRenderLinhasOutros();
+                            recalcularOrcamento();
+                        }
+                    } catch(error) { console.warn('Preparação da renovação',error); }
+                }
                 _verificacoesDiariasCRM();
             } catch (e) {
                 console.error('Arranque do CRM falhou:', e);
