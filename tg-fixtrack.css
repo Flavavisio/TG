@@ -1,0 +1,47 @@
+#tg-fixtrack{position:fixed;inset:0;z-index:9900;margin:0;box-sizing:border-box;width:auto;height:auto;max-width:none;max-height:none;overscroll-behavior:contain;padding:24px;border:0;border-radius:0;background:#f5f7fb;color:#14243c;overflow:auto;font:14px/1.5 system-ui}
+@media(min-width:901px){
+ body.com-sidebar #tg-fixtrack{left:248px;transition:left .2s ease}
+ body.com-sidebar.tg-nexus #tg-fixtrack{left:228px}
+ body.com-sidebar.tg-sidebar-collapsed #tg-fixtrack{left:72px}
+}
+html:has(#tg-fixtrack[open]),body:has(#tg-fixtrack[open]){overflow:hidden}
+body:has(#tg-fixtrack[open]) #tgSidebarNav [data-fixtrack]{background:#984408;color:white}
+#tg-fixtrack *{box-sizing:border-box}
+#tg-fixtrack :is(h2,h3,p){margin:0;color:inherit}
+#tg-fixtrack header,#tg-fixtrack article,#tg-fixtrack .fx-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;text-align:left}
+#tg-fixtrack header{border-radius:16px;background:linear-gradient(116deg,#10213b 34%,#30354b 69%,#644037 69% 75%,#ffb239 75% 79%,#e97014 79% 83%,#923812 83%);color:white;padding:20px 24px}
+#tg-fixtrack h2{font-size:30px;font-weight:800;letter-spacing:-.7px}
+#tg-fixtrack :is(button,input,select,textarea,article,form){font:inherit;background:white;border:1px solid #dce5ed;color:#14243c;border-radius:11px;padding:11px 14px}
+#tg-fixtrack button{cursor:pointer;font-weight:600;min-height:42px}
+#tg-fixtrack header button{background:#10213b88;color:white}
+#tg-fixtrack button:hover{border-color:#b04a12;background:#fff2e4;color:#92400e}
+#tg-fixtrack :is(nav,.fx-fields){display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px;position:static;background:none;margin:16px 0}
+#tg-fixtrack nav button{text-align:left}
+#tg-fixtrack nav strong{display:block;font:800 26px system-ui}
+#tg-fixtrack :is([data-i=criticas],.fx-critica){color:#ba223b}
+#tg-fixtrack :is([data-i=atraso],.fx-moderada){color:#a44905}
+#tg-fixtrack .fx-baixa{color:#067265}
+#tg-fixtrack :is(button[aria-pressed=true],[data-fix=edit],form button:not([type])){background:#9e4108;color:white;border-color:#9e4108}
+#tg-fixtrack .fx-bar input{flex:1;min-width:210px}
+#tg-fixtrack section{display:block;text-align:left;padding:0;margin-top:16px;background:transparent}
+#tg-fixtrack article,#tg-fixtrack form{padding:18px;margin:10px 0;overflow-wrap:anywhere}
+#tg-fixtrack article div:first-child{flex:1;min-width:min(100%,290px)}
+#tg-fixtrack h3{margin:5px 0;font-size:17px}
+#tg-fixtrack small{font-size:13px;color:#51647a}
+#tg-fixtrack span{font-weight:700}
+#tg-fixtrack button+button{margin:4px}
+#tg-fixtrack :is(nav,.fx-bar) button{margin:0}
+#tg-fixtrack label{display:block;margin:10px 0}
+#tg-fixtrack :is(select,textarea,input){width:100%;font-size:16px}
+#tg-fixtrack .fx-fields{grid-template-columns:repeat(3,minmax(0,1fr))}
+@media(max-width:1100px){#tg-fixtrack nav{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:700px){
+ #tg-fixtrack{padding:12px 12px calc(120px + env(safe-area-inset-bottom))}
+ #tg-fixtrack nav{gap:4px}
+ #tg-fixtrack .fx-fields{display:block}
+ #tg-fixtrack .fx-bar{gap:6px}
+ #tg-fixtrack button{font-size:12px;padding:8px}
+ #tg-fixtrack header{padding:12px}
+ #tg-fixtrack h2{font-size:24px}
+ #tg-fixtrack .fx-bar input{flex-basis:100%}
+}

@@ -3,7 +3,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const {PGlite}=require('@electric-sql/pglite');
 const vm=require('node:vm');
-for(const [name,api,table,stamp] of [['FireTrack','TGFireAccess','tg_firetrack','20261230132000'],['SecureTrack','TGSecureAccess','tg_securetrack','20261231090000'],['RenewTrack','TGRenewAccess','tg_renewtrack','20261231110000']]){
+for(const [name,api,table,stamp] of [['FireTrack','TGFireAccess','tg_firetrack','20261230132000'],['SecureTrack','TGSecureAccess','tg_securetrack','20261231090000'],['RenewTrack','TGRenewAccess','tg_renewtrack','20261231110000'],['FixTrack','TGFixAccess','tg_fixtrack','20261231120000']]){
 test(name+' só mostra o menu a utilizadores da empresa com extra e licença ativa',async()=>{
  const a={id:'a',ativo:true,licenca:{ativa:true,plano:'30_10',dataExpiracao:Date.now()+86400000}};
  let grants=[];

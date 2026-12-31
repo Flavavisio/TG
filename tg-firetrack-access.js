@@ -72,4 +72,5 @@
  window.TGFireAccess=createAccess('FireTrack');
  window.TGSecureAccess=createAccess('SecureTrack');
  window.TGRenewAccess=createAccess('RenewTrack');
+ window.TGFixAccess=createAccess('FixTrack');
 })();
