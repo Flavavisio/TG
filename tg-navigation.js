@@ -201,25 +201,33 @@
         const items=[['home','fa-sun','O Meu Dia',true],['agenda','fa-calendar-days','Agenda',calendars.some(([id])=>permitted(card(id)))],['work','fa-briefcase','Trabalhos',entries('operacoes').length>0],['alerts','fa-bell','Alertas',true],['more','fa-bars','Mais',true]];
         nav.classList.add('tgn-mobile');nav.innerHTML=items.map(([id,icon,label,enabled])=>`<button type="button" class="menu-inf-item" data-tgn-nav="${id}" ${id==='home'?'id="menuInfHome"':''} ${enabled?'':'disabled'}><i class="fas ${icon}" aria-hidden="true"></i><span>${label}</span></button>`).join('');mark(current);
     }
-    function fireButton(sidebar) {
-        const ft=document.createElement('button');
-        ft.type='button';ft.className=sidebar?'tg-nav-item':'btn btn-outline';ft.dataset.firetrack='';
-        ft.title='FireTrack · SCIE';ft.setAttribute('aria-label','FireTrack');
-        ft.innerHTML='<i class="fas fa-fire" style="color:#f35c41" aria-hidden="true"></i><span>FireTrack</span>';
-        return ft;
+    function trackButton(sidebar, secure) {
+        const button=document.createElement('button');
+        const name=secure?'SecureTrack':'FireTrack';
+        button.type='button';
+        button.className=sidebar?'tg-nav-item':'btn btn-outline';
+        button.dataset[name.toLowerCase()]='';
+        button.title=name+(secure?' · Segurança eletrónica':' · SCIE');
+        button.setAttribute('aria-label',name);
+        const icon=secure?'fa-shield-alt':'fa-fire';
+        button.innerHTML='<i class="fas '+icon+'" style="color:'+(secure?'#3095ed':'#f35c41')+'" aria-hidden="true"></i><span>'+name+'</span>';
+        return button;
     }
     function fireMenu(){
         const nav=$('tgSidebarNav');
-        document.querySelectorAll('#tgSidebarNav [data-firetrack],.tgn-more-title [data-firetrack],#headerExtras [data-firetrack]').forEach(el=>el.remove());
-        if(!window.TGFireAccess?.allowed())return;
+        document.querySelectorAll(':is(#tgSidebarNav,.tgn-more-title,#headerExtras) :is([data-firetrack],[data-securetrack])').forEach(el=>el.remove());
         const flat=[...(nav?.querySelectorAll('.tg-nav-group')||[])].find(el=>el.textContent.trim()==='Comercial');
         let anchor=nav?.querySelector('[data-grupo-sub="comercial"]')||flat||nav?.querySelector('[data-secao="__inicio"]');
         if(flat&&anchor===flat)while(anchor.nextElementSibling?.classList.contains('tg-nav-item'))anchor=anchor.nextElementSibling;
-        if(anchor)anchor.after(fireButton(true));
-        document.querySelector('.tgn-more-title')?.append(fireButton(false));
-        if(!window.TGTechnician?.enabled()&&(legacyMobile()||!anchor||!_layoutUsaSidebarShell()))$('headerExtras')?.prepend(fireButton(false));
+        for(const secure of [true,false]){
+            if(!(secure?window.TGSecureAccess:window.TGFireAccess)?.allowed())continue;
+            if(anchor)anchor.after(trackButton(true,secure));
+            document.querySelector('.tgn-more-title')?.append(trackButton(false,secure));
+            if(!window.TGTechnician?.enabled()&&(legacyMobile()||!anchor||!_layoutUsaSidebarShell()))$('headerExtras')?.prepend(trackButton(false,secure));
+        }
     }
     document.addEventListener('tg:firetrack-access',fireMenu);
+    document.addEventListener('tg:securetrack-access',fireMenu);
     function decorateSidebar() {
         fireMenu();
         if(legacyMobile())return;

@@ -271,16 +271,18 @@
                 <span>${formatDate(item.dataCriacao)}${item.valor != null ? ' · ' + moneyFormat.format(item.valor) : ''}</span></li>`
             ).join('')}</ul>` : '<p>Sem movimentos de licença registados.</p>');
         }
-        const ft = window.TGFireAccess;
-        const enabled = ft?.enabled(admin.id);
-        const eligible = ft?.eligible(admin);
+        const modules = [['FireTrack','SCIE',window.TGFireAccess],['SecureTrack','Segurança eletrónica',window.TGSecureAccess]];
         const addons = _addonsAtivosDe(admin).map(addon => addon.label)
-            .concat(enabled && eligible ? ['FireTrack'] : []).join(', ');
-        const extra = !ft || admin.ehDistribuidor ? '' :
-            ft.state === 'error' ? button('Recarregar FireTrack', 'firetrack-reload') :
-            ft.state !== 'ready' ? 'A verificar…' :
-            enabled ? button('Desativar FireTrack', 'firetrack-off', admin.id) + (eligible ? '' : ' Suspenso pela licença') :
-            eligible ? button('Ativar FireTrack', 'firetrack-on', admin.id) : 'Requer licença ativa Pro, Pro+ ou Supreme';
+            .concat(modules.filter(([, ,api])=>api?.enabled(admin.id)&&api.eligible(admin)).map(([name])=>name)).join(', ');
+        const extras = modules.map(([name,area,api])=>{
+            if(!api||admin.ehDistribuidor)return '';
+            const slug=name.toLowerCase(), eligible=api.eligible(admin);
+            const control=api.state==='error'?button('Recarregar '+name,slug+'-reload'):
+                api.state!=='ready'?'A verificar…':
+                api.enabled(admin.id)?button('Desativar '+name,slug+'-off',admin.id)+(eligible?'':' Suspenso pela licença'):
+                eligible?button('Ativar '+name,slug+'-on',admin.id):'Requer licença ativa Pro, Pro+ ou Supreme';
+            return '<dt>'+name+' · '+area+'</dt><dd class="tg-sa-actions">'+control+'</dd>';
+        }).join('');
         const pending = admin.licenca && (admin.licenca.ativa === false || admin.licenca.aguardaPagamento);
         return header + `<dl>
             <dt>Administrador</dt><dd>${esc(admin.nome)}<br>${esc(admin.email)}</dd>
@@ -288,7 +290,7 @@
             <dt>Início da licença</dt><dd>${formatDate(admin.licenca?.dataInicio)}</dd>
             <dt>Fim da licença</dt><dd>${formatDate(admin.licenca?.dataExpiracao)}</dd>
             <dt>Extras ativos</dt><dd>${esc(addons || '—')}</dd>
-            ${extra ? '<dt>FireTrack · SCIE</dt><dd class="tg-sa-actions">'+extra+'</dd>' : ''}
+            ${extras}
             ${admin.licenca ? `<dt>Valor da licença</dt><dd>${moneyFormat.format(_valorTotalLicenca(admin))}</dd>
                 <dt>Referência</dt><dd>${esc(refPagamento(admin.id))}</dd>` : ''}
             </dl>
@@ -498,6 +500,11 @@
             case 'firetrack-off':
                 if (layout === 'novo' && value === companyId) void window.TGFireAccess?.toggle(byId(value), action === 'firetrack-on');
                 return;
+            case 'securetrack-reload': void window.TGSecureAccess?.refresh(true); return;
+            case 'securetrack-on':
+            case 'securetrack-off':
+                if (layout === 'novo' && value === companyId) void window.TGSecureAccess?.toggle(byId(value), action === 'securetrack-on');
+                return;
             case 'license-pack': abrirAlterarPackSuper(value); return;
             case 'license-email':
             case 'license-access': void manageLicense(action, byId(value)); return;
@@ -511,6 +518,7 @@
     });
 
     document.addEventListener('tg:firetrack-access', () => { if (layout === 'novo') refresh(); });
+    document.addEventListener('tg:securetrack-access', () => { if (layout === 'novo') refresh(); });
     document.addEventListener('tg:interface-updated', refresh);
     let wasOpen = section.classList.contains('active');
     new MutationObserver(() => {

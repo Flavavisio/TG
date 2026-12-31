@@ -146,7 +146,7 @@ function reportRows(rows,type,month){
  }
  return result.sort((a,b)=>a.date.localeCompare(b.date)||a.r.client.localeCompare(b.r.client,'pt'))
 }
-function download(items,type,scope,month){
+function download(items,type,scope,month,name){
  const contract=type==='expired';
  const header=['Distrito / Região','Concelho','Freguesia','Cliente','Instalação','Contrato','Validade do contrato','Estado do contrato'];
  if(!contract)header.push('Equipamento','N.º de série','Periodicidade','Data de manutenção','Origem','Estado da manutenção','OS');
@@ -162,13 +162,13 @@ function download(items,type,scope,month){
  const csv=[header,...lines].map(row=>row.map(cell).join(';')).join('\r\n');
  const link=document.createElement('a');
  link.href=URL.createObjectURL(new Blob(['\uFEFF',csv],{type:'text/csv;charset=utf-8'}));
- link.download=['FireTrack',scope,exportsPT[type],type==='month'?month:getDataHoje()].join('_').replace(/ /g,'-')+'.csv';
+ link.download=[name,scope,exportsPT[type],type==='month'?month:getDataHoje()].join('_').replace(/ /g,'-')+'.csv';
  document.body.append(link);link.click();link.remove();
  setTimeout(()=>URL.revokeObjectURL(link.href),30000)
 }
 
-window.makeFTMap=(allowedNow)=>{
- const prefKey='tg.firetrack.district.'+JSON.stringify([usuarioLogado.adminId||usuarioLogado.id,usuarioLogado.id]);
+window.makeFTMap=(allowedNow,name='FireTrack')=>{
+ const prefKey='tg.'+name.toLowerCase()+'.district.'+JSON.stringify([usuarioLogado.adminId||usuarioLogado.id,usuarioLogado.id]);
  let favorite='',type='late',month=getDataHoje().slice(0,7);
  try{
   const saved=localStorage.getItem(prefKey);
@@ -240,7 +240,7 @@ window.makeFTMap=(allowedNow)=>{
   const tools=detail?'<div class="ft-map-tools">'+(m?'<button data-back>← '+d+'</button>':'')+'<button data-zoom="1" aria-label="Ampliar">+</button><button data-zoom="-1" aria-label="Reduzir">−</button></div>':'';
   const previous=el.querySelector('.ft-pan');
   const offset=previous?[previous.scrollLeft,previous.scrollTop]:[0,0];
-  el.innerHTML='<div class="ft-chart">'+tools+'<div class="ft-pan">'+cache.get(key)+'</div><small>DGT · CAOP '+(parishes?'2025 ':'')+'simplificada</small></div><div class="ft-side"><small>CONTRATOS SCIE</small><h3>'+(f||m||d||'Portugal')+' · '+aggregate(filtered).size+'</h3>'+
+  el.innerHTML='<div class="ft-chart">'+tools+'<div class="ft-pan">'+cache.get(key)+'</div><small>DGT · CAOP '+(parishes?'2025 ':'')+'simplificada</small></div><div class="ft-side"><small>'+(name==='FireTrack'?'CONTRATOS SCIE':'SEGURANÇA ELETRÓNICA')+'</small><h3>'+(f||m||d||'Portugal')+' · '+aggregate(filtered).size+'</h3>'+
   '<select aria-label="Prazo" data-choose="date"><option>Próxima manutenção</option><option '+(validity?'selected':'')+'>Validade do contrato</option></select>'+
   '<div class="ft-chips">'+chip('','Todos',all.size)+['vencido','a_vencer','em_dia','sem'].map(k=>chip(k,labels[k],[...all.values()].filter(s=>s===k).length)).join('')+'</div>'+
   '<select aria-label="Distrito ou região" data-choose="district"><option value="">Portugal inteiro</option>'+opts([...districts.map(g=>g[0]),unknown],d)+'</select>'+
@@ -270,7 +270,7 @@ window.makeFTMap=(allowedNow)=>{
    panel.querySelector('small').textContent=(items.length?items.length+(items.length===1?' registo':' registos'):'Sem registos')+
     (type==='month'?' · Inclui previsões pela periodicidade até ao fim do contrato.':type==='expired'?' · Uma linha por contrato e instalação.':' · Uma linha por equipamento e plano.');
    save.onclick=()=>{
-    if(items.length&&allowedNow())download(items,type,scope,month)
+    if(items.length&&allowedNow())download(items,type,scope,month,name)
    }
   }
   input.oninput=()=>{month=input.value;preview()};

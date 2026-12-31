@@ -8,11 +8,13 @@
  const superAdmin=()=>user()?.role==='superadmin';
  const candidate=()=>!!user()?.id&&['admin','subadmin','encarregado'].includes(user().role)
   &&!!tenant()&&eligible(adminDoUtilizador());
+ function createAccess(name){
+ const slug=name.toLowerCase();
  let identity='',ids=new Set(),lastCheck=0,serial=0,pending=null,state='loading',saving=false;
  const enabled=id=>identity===key()&&state==='ready'&&ids.has(id);
  const allowed=()=>candidate()&&enabled(tenant())&&Date.now()-lastCheck<90000;
  function notify(){
-  document.dispatchEvent(new Event('tg:firetrack-access'));
+  document.dispatchEvent(new Event('tg:'+slug+'-access'));
  }
  async function refresh(force=false){
   const current=key();
@@ -28,7 +30,7 @@
   const ticket=++serial;
   pending=(async()=>{
    try{
-    let request=supa.from('tg_firetrack').select('admin_id');
+    let request=supa.from('tg_'+slug).select('admin_id');
     if(!superAdmin())request=request.eq('admin_id',tenant());
     const {data,error}=await request;
     if(error||!Array.isArray(data))throw Error();
@@ -47,22 +49,26 @@
  async function toggle(admin,turnOn){
   if(!superAdmin()||saving||state!=='ready'||identity!==key()||!admin||turnOn===enabled(admin.id))return;
   if(turnOn&&!eligible(admin))return;
-  if(!confirm((turnOn?'Ativar':'Desativar')+' o FireTrack para '+(admin.empresa||admin.nome)+'?'))return;
+  if(!confirm((turnOn?'Ativar':'Desativar')+' o '+name+' para '+(admin.empresa||admin.nome)+'?'))return;
   saving=true;notify();
   try{
-   const table=supa.from('tg_firetrack');
+   const table=supa.from('tg_'+slug);
    const request=turnOn?table.insert({admin_id:admin.id}):table.delete().eq('admin_id',admin.id);
    const {error,data}=await request.select('admin_id');
    if(error||data?.[0]?.admin_id!==admin.id)throw Error()
-  }catch{alert('Não foi possível confirmar a alteração do FireTrack. Verifica a ficha da empresa.')}
+  }catch{alert('Não foi possível confirmar a alteração do '+name+'. Verifica a ficha da empresa.')}
   finally{
    if(pending)await pending;
    saving=false;await refresh(true)
   }
  }
- window.TGFireAccess={eligible,allowed,enabled,refresh,toggle,get state(){return saving?'saving':state}};
+ const api={eligible,allowed,enabled,refresh,toggle,get state(){return saving?'saving':state}};
  document.addEventListener('tg:interface-updated',()=>refresh());
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh(true)});
  setInterval(()=>{if(!document.hidden)refresh()},30000);
- refresh()
+ refresh();
+ return api
+ }
+ window.TGFireAccess=createAccess('FireTrack');
+ window.TGSecureAccess=createAccess('SecureTrack');
 })();
