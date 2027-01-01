@@ -206,7 +206,7 @@
 
         button.type='button';
         button.className=sidebar?'tg-nav-item':'btn btn-outline';
-        button.dataset[name.toLowerCase()]='';
+        button.dataset[name.toLowerCase().replace(' ','')]='';
         button.title=name+' · '+area;
         button.setAttribute('aria-label',name);
 
@@ -214,13 +214,18 @@
         return button;
     }
     document.addEventListener('click',event=>{
+        if(event.target.closest('[data-crm360]')&&window.TGCRM360Access?.allowed()){
+            window.open('TOTALGEST_CRM.html?vista=360','_blank','noopener');
+            if(event.target.closest('#tgSidebarNav'))_fecharSidebarMobile();
+            return;
+        }
         if(!event.target.closest('[data-plantrack]')||!window.TGPlanAccess?.allowed())return;
         window.open('TOTALGEST_PLANTRACK.html','_blank','noopener');
         if(event.target.closest('#tgSidebarNav'))_fecharSidebarMobile();
     });
     function fireMenu(){
         const nav=$('tgSidebarNav');
-        document.querySelectorAll(':is(#tgSidebarNav,.tgn-more-title,#headerExtras) :is([data-firetrack],[data-securetrack],[data-renewtrack],[data-fixtrack],[data-plantrack])').forEach(el=>el.remove());
+        document.querySelectorAll(':is(#tgSidebarNav,.tgn-more-title,#headerExtras) :is([data-firetrack],[data-securetrack],[data-renewtrack],[data-fixtrack],[data-plantrack],[data-crm360])').forEach(el=>el.remove());
         const flat=[...(nav?.querySelectorAll('.tg-nav-group')||[])].find(el=>el.textContent.trim()==='Comercial');
         let anchor=nav?.querySelector('[data-grupo-sub="comercial"]')||flat||nav?.querySelector('[data-secao="__inicio"]');
         if(flat&&anchor===flat)while(anchor.nextElementSibling?.classList.contains('tg-nav-item'))anchor=anchor.nextElementSibling;
@@ -229,6 +234,7 @@
             {name:'PlanTrack',area:'Plantas',icon:'fa-layer-group',color:'#12b6b0',access:window.TGPlanAccess},
             {name:'RenewTrack',area:'Renovações',icon:'fa-calendar-check',color:'#16ad94',access:window.TGRenewAccess},
             {name:'SecureTrack',area:'Segurança eletrónica',icon:'fa-shield-alt',color:'#3095ed',access:window.TGSecureAccess},
+            {name:'CRM 360',area:'Comercial',icon:'fa-chart-line',color:'#ff8536',access:window.TGCRM360Access},
             {name:'FireTrack',area:'SCIE',icon:'fa-fire',color:'#f35c41',access:window.TGFireAccess}
         ]){
             if(!item.access?.allowed())continue;
@@ -242,6 +248,7 @@
     document.addEventListener('tg:renewtrack-access',fireMenu);
     document.addEventListener('tg:fixtrack-access',fireMenu);
     document.addEventListener('tg:plantrack-access',fireMenu);
+    document.addEventListener('tg:crm360-access',fireMenu);
     function decorateSidebar() {
         fireMenu();
         if(legacyMobile())return;

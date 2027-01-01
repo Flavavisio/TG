@@ -814,6 +814,10 @@
         async function carregarDadosCRM(tenantId, ehSuperAdmin) {
             const resultados = await Promise.all(ORDEM_CRM.map(col => {
                 const meta = M[col];
+                if (window.iniciarCRM360 && ['propostas','leads','visitas','oportunidades','clientes','atividadesComerciais','encomendas'].includes(col)) {
+                    return window.lerCarteira360(()=>supa.from(meta.tabela).select('*').eq('admin_id',tenantId).order('id'))
+                        .then(data=>({data})).catch(error=>({error}));
+                }
                 let q = supa.from(meta.tabela).select('*');
                 if (!ehSuperAdmin && tenantId) {
                     const coluna = (col === 'administradores') ? 'id' : 'admin_id';
@@ -823,6 +827,7 @@
             }));
             ORDEM_CRM.forEach((col, i) => {
                 const { data, error } = resultados[i];
+                if (error && window.iniciarCRM360 && ['propostas','visitas','clientes','leads','oportunidades'].includes(col)) throw error;
                 if (error) { console.warn('carregar ' + col + ':', error.message); dados[col] = dados[col] || []; return; }
                 dados[col] = (data || []).map(M[col].from);
             });
@@ -917,6 +922,7 @@
             renderizarComissoes();
             renderizarComissoesOrcamentos();
             renderizarDashboardComercial();
+            window.atualizarCRM360?.();
         }
         const _crmMeta = {
             'leads': { titulo: 'Leads', icone: 'fa-filter-circle-dollar', botao: '<button class="btn btn-outline btn-sm" onclick="exportarLeadsCSV()" title="Exportar para Excel/CSV"><i class="fas fa-file-export"></i> Exportar</button> <button class="btn btn-primary" onclick="abrirModalLead(null)"><i class="fas fa-plus"></i> Novo Lead</button>' },
@@ -946,6 +952,7 @@
                 document.getElementById('crmTopIcon').innerHTML = '<i class="fas ' + meta.icone + '"></i>';
                 document.getElementById('crmTopAcoes').innerHTML = '<a href="index.html" class="btn btn-sm btn-voltar-tg"><i class="fas fa-arrow-left"></i> <span>Voltar ao Total Gest</span></a>' + meta.botao;
             }
+            if (nome === 'crm360') window.atualizarCRM360?.();
             if (nome === 'leads') renderizarLeads();
             else if (nome === 'oportunidades') renderizarOportunidades();
             else if (nome === 'propostas') { document.getElementById('propostasLista').style.display = 'block'; document.getElementById('propostaEditor').style.display = 'none'; renderizarPropostas(); }
@@ -1543,7 +1550,7 @@
             const cont = document.getElementById('oportunidadesKanban');
             if (!cont) return;
             const tid = _tenantId();
-            const oports = (dados.oportunidades || []).filter(o => o.adminId === tid);
+            const oports = (dados.oportunidades || []).filter(o => o.adminId === tid && (!window.iniciarCRM360 || _ehGestorComercial() || o.responsavel === usuarioLogado.id));
             document.getElementById('emptyOportunidades').style.display = oports.length ? 'none' : 'block';
             const abertas = oports.filter(o => o.estado !== 'perdido');
             const total = abertas.reduce((s, o) => s + (Number(o.valor) || 0), 0);
@@ -3567,6 +3574,13 @@
                 };
                 // o CRM só faz sentido para quem gere a empresa (admin/sub-admin) — os restantes
                 // podem consultar, mas a criação/edição fica pensada para esse perfil.
+                const vista360 = new URLSearchParams(location.search).get('vista')==='360';
+                if (vista360) {
+                    const module360 = await import('./tg-crm360.js?v=1');
+                    if (!await module360.authorize(tenantId,user.id)) return;
+                    window.iniciarCRM360=module360.mount;
+                    window.lerCarteira360=module360.pages;
+                }
                 await carregarDadosCRM(tenantId, superAdmin);
                 // Verifica aqui mesmo (não só no menu da app principal) se a empresa tem o
                 // add-on CRM Comercial realmente ativo — o menu só esconde o cartão, o que não
@@ -3607,6 +3621,7 @@
                         }
                     } catch(error) { console.warn('Preparação da proposta',error); }
                 }
+                if(vista360) await window.iniciarCRM360();
                 _verificacoesDiariasCRM();
             } catch (e) {
                 console.error('Arranque do CRM falhou:', e);

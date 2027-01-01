@@ -1,0 +1,48 @@
+.crm360{--ink:#091b39;--paper:#fff;--line:#dbe4f0;--soft:#516586;--accent:#095cdb;background:#eef4fb}
+.crm360.dark-mode{--ink:#edf5ff;--paper:#182745;--line:#374765;--soft:#becce4;--accent:#88b9ff;background:#0d1930}
+.crm360 .crm-sidebar{background:linear-gradient(165deg,#031c41,#020c21)}
+.crm360 .crm-nav{overflow:auto}
+.crm360 .crm-nav-item{width:100%;border:0;background:transparent;color:#eaf1ff;font-family:inherit;padding:11px 12px}
+.crm360 .crm-nav-item:hover{background:#ffffff17}
+.crm360 .crm-nav-item.ativo{background:#075be2}
+.crm360 .crm-nav-item.ativo i{color:#fff}
+.crm360 .crm-nav-item.ativo:before{display:none}
+.crm360 .crm-topbar{padding:12px 24px}
+.crm360 .crm-body{padding:24px}
+#cSearch,.crTools select,.crTools input,#cAmount{font:inherit;color:var(--ink);background:var(--paper);padding:11px;border:1px solid var(--line);border-radius:10px;max-width:100%;min-width:0}
+#cSearch{margin-left:auto;width:240px}
+#secao-crm360,.crm360 dialog{font-size:14px;color:var(--ink)}
+.crTools,.crCards,.crMid,.crBottom,.crProgress,.crLine{display:grid;gap:16px;align-items:stretch}
+.crTools{grid-template-columns:1fr auto minmax(155px,220px) auto;align-items:center;margin-bottom:20px}
+.crTools h2{font-size:clamp(23px,2.4vw,36px);letter-spacing:-.04em;margin:0}
+#secao-crm360 button,.crm360 dialog button{cursor:pointer;color:var(--accent);border:0;font:inherit;font-weight:650;background:transparent}
+#secao-crm360 #cNew,.crm360 dialog button[type=submit]{background:#d64b04;color:white;border-radius:10px;padding:13px 15px}
+.crCards{grid-template-columns:repeat(4,minmax(0,1fr))}
+.crMid,.crBottom{margin:18px 0;grid-template-columns:minmax(0,1.55fr) minmax(335px,1fr)}
+.crBottom{grid-template-columns:repeat(2,minmax(0,1fr))}
+.crBox,#secao-crm360 button.crBox,.crm360 dialog{padding:19px;border-radius:16px;border:1px solid var(--line);background:var(--paper);color:var(--ink);text-align:left;box-shadow:0 4px 12px #0e315706}
+#secao-crm360 button.crBox:hover{border-color:var(--accent)}
+.crBox h3{margin:0 0 12px;font-size:19px;letter-spacing:-.03em}
+.crBox h3 button{float:right;font-size:13px!important}
+.crBox strong{display:block;font-size:clamp(17px,1.8vw,30px);letter-spacing:-.04em;margin:12px 0;overflow-wrap:anywhere}
+.crCards i,.crLine i{color:#1663d1;background:#e6efff;border-radius:10px;padding:10px;margin-right:8px}
+.crCards button:nth-child(odd) i,.crLine:nth-child(odd) i{color:#078843;background:#ddf8e9}
+.crCards button:nth-child(3) i{color:#d64b04;background:#ffeddb}
+#cGrid small,.crBox p,.crProgress{color:var(--soft)}
+.crBox svg{width:100%;display:block;max-height:270px;margin:9px auto 0}
+.crBox text{fill:var(--soft);font-size:12px}
+.crProgress{grid-template-columns:1fr 1fr;align-items:center;min-height:200px}
+.crProgress>div:first-child{aspect-ratio:1;border-radius:100%;background:conic-gradient(#f25a07 var(--pct),var(--line) 0);display:grid;place-items:center}
+.crProgress b{background:var(--paper);width:80%;aspect-ratio:1;display:grid;place-items:center;border-radius:100%;font-size:clamp(21px,2.7vw,42px);letter-spacing:-.05em;color:var(--ink)}
+.crProgress strong{color:var(--ink);font-size:clamp(16px,1.4vw,24px)}
+#secao-crm360 .crLine,.crm360 dialog .crLine{display:flex;width:100%;align-items:center;border-top:1px solid var(--line);padding:12px 0;color:var(--ink);text-align:left;gap:8px;overflow-wrap:anywhere}
+.crLine b{flex:1}
+.crLine em{font-style:normal;color:#ac4307;padding:3px 9px;border-radius:8px;background:#ffebdb}
+.crLine:not(:disabled):hover b{color:var(--accent)}
+.crm360 dialog{margin:auto;width:min(560px,92vw);max-height:80dvh;overflow:auto}
+.crm360 dialog::backdrop{background:#05183280}
+.crm360 dialog h2{margin-bottom:16px}
+.crm360 dialog button,.crm360 dialog p{margin:10px 0}
+@media(max-width:1180px){.crCards{grid-template-columns:repeat(2,minmax(0,1fr))}.crMid{grid-template-columns:100%}.crProgress{max-width:400px;margin:auto}.crTools{grid-template-columns:1fr 1fr}}
+@media(max-width:720px){.crm360 .crm-body,.crm360 .crm-topbar{padding:12px}.crBottom{grid-template-columns:100%}.crBox,#secao-crm360 button.crBox{padding:12px;font-size:13px}.crBox i{display:none}.crTools,.crCards{gap:8px}.crTools{grid-template-columns:repeat(2,minmax(0,1fr))}.crTools h2,#cSearch{grid-column:span 2;width:100%}#cSearch{order:3}#secao-crm360 #cNew{grid-column:span 2}.crBox h3{font-size:16px}.crProgress{min-height:160px}.crLine{flex-wrap:wrap}}
+#cGrid small.crTrend{display:block;color:#058346;margin-top:6px}#cGrid small.crTrend.negative{color:#bf4626}
