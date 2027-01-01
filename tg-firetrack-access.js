@@ -2,14 +2,16 @@
  'use strict';
  const user=()=>typeof usuarioLogado==='undefined'?null:usuarioLogado;
  const key=()=>JSON.stringify([user()?.id,user()?.role,user()?.adminId]);
- const eligible=a=>!!(a?.ativo&&!a.ehDistribuidor&&['pro','pro_plus','supreme'].includes(a.packAtual)
+ const validPack=a=>!!(a?.ativo&&!a.ehDistribuidor&&['pro','pro_plus','supreme'].includes(a.packAtual)
   &&a.licenca?.ativa&&a.licenca.dataExpiracao>Date.now()&&a.licenca.plano&&!ehPlanoDemo(a.licenca.plano));
  const tenant=()=>user()?.role==='admin'?user().id:user()?.adminId;
  const superAdmin=()=>user()?.role==='superadmin';
- const candidate=()=>!!user()?.id&&['admin','subadmin','encarregado'].includes(user().role)
-  &&!!tenant()&&eligible(adminDoUtilizador());
  function createAccess(name){
- const slug=name.toLowerCase();
+ const commercial=name==='CRM 360';
+ const eligible=a=>validPack(a)&&(!commercial||!!(a.crmPlano&&a.crmExpiracao>Date.now()));
+ const candidate=()=>!!user()?.id&&(commercial?['admin','subadmin','vendedor']:['admin','subadmin','encarregado']).includes(user().role)
+  &&!!tenant()&&eligible(adminDoUtilizador());
+ const slug=name.toLowerCase().replace(' ','');
  let identity='',ids=new Set(),lastCheck=0,serial=0,pending=null,state='loading',saving=false;
  const enabled=id=>identity===key()&&state==='ready'&&ids.has(id);
  const allowed=()=>candidate()&&enabled(tenant())&&Date.now()-lastCheck<90000;
@@ -73,5 +75,6 @@
  window.TGSecureAccess=createAccess('SecureTrack');
  window.TGRenewAccess=createAccess('RenewTrack');
  window.TGFixAccess=createAccess('FixTrack');
+ window.TGCRM360Access=createAccess('CRM 360');
  window.TGPlanAccess=createAccess('PlanTrack');
 })();

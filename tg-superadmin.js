@@ -271,16 +271,16 @@
                 <span>${formatDate(item.dataCriacao)}${item.valor != null ? ' · ' + moneyFormat.format(item.valor) : ''}</span></li>`
             ).join('')}</ul>` : '<p>Sem movimentos de licença registados.</p>');
         }
-        const modules = [['FireTrack','SCIE',window.TGFireAccess],['SecureTrack','Segurança eletrónica',window.TGSecureAccess],['RenewTrack','Renovações',window.TGRenewAccess],['FixTrack','Não conformidades',window.TGFixAccess],['PlanTrack','Plantas',window.TGPlanAccess]];
+        const modules = [['FireTrack','SCIE',window.TGFireAccess],['SecureTrack','Segurança eletrónica',window.TGSecureAccess],['RenewTrack','Renovações',window.TGRenewAccess],['FixTrack','Não conformidades',window.TGFixAccess],['PlanTrack','Plantas',window.TGPlanAccess],['CRM 360','Comercial',window.TGCRM360Access]];
         const addons = _addonsAtivosDe(admin).map(addon => addon.label)
             .concat(modules.filter(([, ,api])=>api?.enabled(admin.id)&&api.eligible(admin)).map(([name])=>name)).join(', ');
         const extras = modules.map(([name,area,api])=>{
             if(!api||admin.ehDistribuidor)return '';
-            const slug=name.toLowerCase(), eligible=api.eligible(admin);
+            const slug=name.toLowerCase().replace(' ',''), eligible=api.eligible(admin);
             const control=api.state==='error'?button('Recarregar '+name,slug+'-reload'):
                 api.state!=='ready'?'A verificar…':
                 api.enabled(admin.id)?button('Desativar '+name,slug+'-off',admin.id)+(eligible?'':' Suspenso pela licença'):
-                eligible?button('Ativar '+name,slug+'-on',admin.id):'Requer licença ativa Pro, Pro+ ou Supreme';
+                eligible?button('Ativar '+name,slug+'-on',admin.id):'Requer licença ativa Pro, Pro+ ou Supreme'+(slug==='crm360'?' e CRM Comercial ativo':'');
             return '<dt>'+name+' · '+area+'</dt><dd class="tg-sa-actions">'+control+'</dd>';
         }).join('');
         const pending = admin.licenca && (admin.licenca.ativa === false || admin.licenca.aguardaPagamento);
@@ -511,11 +511,17 @@
                 if (layout === 'novo' && value === companyId) void window.TGRenewAccess?.toggle(byId(value), action === 'renewtrack-on');
                 return;
             case 'fixtrack-reload': void window.TGFixAccess?.refresh(true); return;
-            case 'plantrack-reload': void window.TGPlanAccess?.refresh(true); return;
+            case 'crm360-reload': void window.TGCRM360Access?.refresh(true); return;
             case 'fixtrack-on':
             case 'fixtrack-off':
                 if (layout === 'novo' && value === companyId) void window.TGFixAccess?.toggle(byId(value), action === 'fixtrack-on');
                 return;
+            case 'crm360-on':
+            case 'crm360-off':
+                if (layout === 'novo' && value === companyId) void window.TGCRM360Access?.toggle(byId(value), action === 'crm360-on');
+                return;
+
+            case 'plantrack-reload': void window.TGPlanAccess?.refresh(true); return;
             case 'plantrack-on':
             case 'plantrack-off':
                 if (layout === 'novo' && value === companyId) void window.TGPlanAccess?.toggle(byId(value), action === 'plantrack-on');
@@ -536,6 +542,7 @@
     document.addEventListener('tg:securetrack-access', () => { if (layout === 'novo') refresh(); });
     document.addEventListener('tg:renewtrack-access', () => { if (layout === 'novo') refresh(); });
     document.addEventListener('tg:fixtrack-access', () => { if (layout === 'novo') refresh(); });
+    document.addEventListener('tg:crm360-access', () => { if (layout === 'novo') refresh(); });
     document.addEventListener('tg:plantrack-access', () => { if (layout === 'novo') refresh(); });
     document.addEventListener('tg:interface-updated', refresh);
     let wasOpen = section.classList.contains('active');

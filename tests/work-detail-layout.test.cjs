@@ -47,7 +47,7 @@ test('fotos apenas quando permitidas, reabrir ficha não duplica menus e outros 
 });
 test('versões da ficha coerentes no índice, login e cache',()=>{
  const files=['index.html','login.html','sw.js'];
- for(const file of files)for(const asset of ['tg-navigation.js?v=20261231-plantrack','tg-navigation.css?v=1.1.1-ficha-os','tg-entity-photos.js?v=1.0.1-ficha-obra'])assert(fs.readFileSync(file,'utf8').includes(asset),file+' '+asset);
+ for(const file of files)for(const asset of ['tg-navigation.js?v=20270101-crm360','tg-navigation.css?v=1.1.1-ficha-os','tg-entity-photos.js?v=1.0.1-ficha-obra'])assert(fs.readFileSync(file,'utf8').includes(asset),file+' '+asset);
  const versions=files.map(file=>{const match=fs.readFileSync(file,'utf8').match(/app-principal\.js\?v=([\w.-]+)/);assert(match,file+' app-principal version');return match[1];});
  assert.equal(new Set(versions).size,1,'versão da aplicação deve coincidir no índice, login e cache');
 });
